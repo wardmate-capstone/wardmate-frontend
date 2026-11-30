@@ -429,6 +429,9 @@ function DocumentCard({ cardId, highlight, forcedBy, index, row, caseOptions, ca
   const applicableForms = forms.filter(form => { const fc = caseKey(text(form.caseCode)); return fc === null || fc === own; });
   const formOptions = applicableForms.map(form => text(form.formCode)).filter(Boolean);
   const formLabels = Object.fromEntries(applicableForms.map(form => [text(form.formCode), text(form.formName) || text(form.formCode)]));
+  const selectedCodes = Array.isArray(row.formCodes) ? row.formCodes.map(text).filter(Boolean) : [];
+  const unmatchedCodes = [...new Set(selectedCodes.filter(code => !formOptions.includes(code)))];
+  const unmatchedLabels = Object.fromEntries(unmatchedCodes.map(code => [code, `Mã chưa khớp: ${code}`]));
   const name = text(row.itemName).trim();
   const mandatory = row.isMandatory !== false;
   const path = `checklistSchema.${index}.`;
@@ -473,7 +476,7 @@ function DocumentCard({ cardId, highlight, forcedBy, index, row, caseOptions, ca
                 {own && !caseOptions.includes(own) && <option value={own}>{own} (không tồn tại)</option>}
               </select>
             </label>
-            {DOCUMENT_FIELDS(formOptions, formLabels).map(field => (
+            {DOCUMENT_FIELDS([...formOptions, ...unmatchedCodes], { ...formLabels, ...unmatchedLabels }).map(field => (
               <div key={field.key} className={field.rows || field.kind === 'multi' ? 'sm:col-span-2' : undefined}>
                 <FieldInput field={field} value={row[field.key]} change={next => onChange({ [field.key]: next })} />
               </div>

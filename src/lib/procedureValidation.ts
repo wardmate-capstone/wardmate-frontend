@@ -122,7 +122,7 @@ const saveSchema = procedureInputSchema.superRefine((data, context) => {
     if ((item.formCodes?.length ?? 0) > PROCEDURE_LIMITS.formCodes) context.addIssue({ code: 'custom', path: ['checklistSchema', i, 'formCodes'], message: 'Một giấy tờ gắn tối đa 20 mẫu.' });
     for (const formCode of item.formCodes ?? []) {
       const linked = (data.formDefinitions ?? []).some(form => form.formCode === formCode && (!form.caseCode?.trim() || form.caseCode === item.caseCode));
-      if (!linked) context.addIssue({ code: 'custom', path: ['checklistSchema', i, 'formCodes'], message: `Mẫu "${formCode}" không có ở tab Biểu mẫu hoặc thuộc trường hợp khác với giấy tờ.` });
+      if (!linked) context.addIssue({ code: 'custom', path: ['checklistSchema', i, 'formCodes'], message: `Mẫu "${formCode}" không khớp với biểu mẫu áp dụng cho giấy tờ. Bỏ chọn mã chưa khớp rồi chọn lại mẫu phù hợp.` });
     }
     if (item.caseCode && !codes.has(item.caseCode.trim())) {
       context.addIssue({ code: 'custom', path: ['checklistSchema', i, 'caseCode'], message: 'Mã trường hợp của giấy tờ phải thuộc thủ tục.' });
@@ -182,7 +182,6 @@ const saveSchema = procedureInputSchema.superRefine((data, context) => {
       if (fee.caseCode && !codes.has(fee.caseCode.trim())) context.addIssue({ code: 'custom', path: ['contentPayload', 'submissionMethods', i, 'fees', j, 'caseCode'], message: 'Trường hợp của mức phí phải thuộc thủ tục; chọn lại hoặc để trống (áp dụng chung).' });
       if ((fee.amount ?? 0) < 0) context.addIssue({ code: 'custom', path: ['contentPayload', 'submissionMethods', i, 'fees', j, 'amount'], message: 'Số tiền phải lớn hơn hoặc bằng 0.' });
       if (fee.percent != null && (fee.percent < 0 || fee.percent > 100)) context.addIssue({ code: 'custom', path: ['contentPayload', 'submissionMethods', i, 'fees', j, 'percent'], message: 'Tỷ lệ phải từ 0 đến 100.' });
-      if (fee.amount == null && fee.percent == null && !fee.description?.trim()) context.addIssue({ code: 'custom', path: ['contentPayload', 'submissionMethods', i, 'fees', j, 'amount'], message: 'Nhập số tiền, tỷ lệ % hoặc mô tả; dòng trống thì xóa đi.' });
       maxLength(fee.unit, 50, ['contentPayload', 'submissionMethods', i, 'fees', j, 'unit']);
     });
     if ((method.processingTime?.value ?? 0) < 0) context.addIssue({ code: 'custom', path: ['contentPayload', 'submissionMethods', i, 'processingTime', 'value'], message: 'Thời hạn phải lớn hơn hoặc bằng 0.' });

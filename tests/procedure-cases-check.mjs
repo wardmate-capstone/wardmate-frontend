@@ -163,6 +163,27 @@ try {
   eq('sau khi gắn: TH-2 = 1 chung + 1 tờ khai (5 mẫu, điền 1 là đủ)', cases.workflowRows(fixed.checklistSchema, fixed.formDefinitions, 'TH-2').map(r => [r.key, r.forms.length]), [['c:CT', 0], ['c:TK-DT', 5]]);
   eq('sau khi gắn: dữ liệu hợp lệ với Catalog', validation.getProcedureIssues({ ...base, contentPayload: { ...base.contentPayload, cases: tcCases.map(c => ({ ...c, steps: [] })) }, checklistSchema: fixed.checklistSchema, formDefinitions: fixed.formDefinitions.map(f => ({ ...f, formType: 'DOCX_TEMPLATE', quantity: 1 })) }).map(i => i.path), []);
 
+  const taxForms = [
+    { formCode: '05QTT-TNCN' },
+    { formCode: '05-1BK-QTT-TNCN', caseCode: 'TH-1' },
+    { formCode: '05-2BK-QTT-TNCN', caseCode: 'TH-2' },
+    { formCode: '05-3BK-QTT-TNCN' },
+    { formCode: '05/3BK-QTT-TNCN' },
+    { formCode: '05-4/BK-QTT-TNCN', caseCode: 'TH-2' },
+    { formCode: '05-4BK-QTT-TNCN' },
+  ];
+  const taxReferences = [
+    { caseCode: 'TH-1', formCodes: ['05/QTT-TNCN', '05QTT-TNCN', '05-1/BK-QTT-TNCN'] },
+    { caseCode: 'TH-1', formCodes: ['05-2/BK-QTT-TNCN', '05-3/BK-QTT-TNCN', '05-4/BK-QTT-TNCN', '05-5/BK-QTT-TNCN'] },
+    { caseCode: null, formCodes: ['05-1/BK-QTT-TNCN'] },
+  ];
+  eq('sửa mã khác dấu khi có đúng một mẫu áp dụng và gộp mã trùng', edits.relinkChecklistFormCodes(taxReferences, taxForms), [
+    { caseCode: 'TH-1', formCodes: ['05QTT-TNCN', '05-1BK-QTT-TNCN'] },
+    taxReferences[1],
+    taxReferences[2],
+  ]);
+  eq('khớp khác hoa/thường, khoảng trắng và dấu gạch Unicode', edits.relinkChecklistFormCodes([{ formCodes: [' 05 / qtt–tncn '] }], taxForms), [{ formCodes: ['05QTT-TNCN'] }]);
+
   // Xuất bản bản nháp: đổi lỗi kỹ thuật của BE thành mục dễ hiểu, chỉ tới đúng ô; lấy số từ dữ liệu đã nhập
   const publish = await server.ssrLoadModule('/src/lib/draftPublishChecks.ts');
   const draft = { contentPayload: { submissionMethods: [
@@ -179,7 +200,17 @@ try {
   eq('cách nộp 2 đã nhập 5 ngày làm việc → không còn lỗi (lấy đúng số đã nhập)', serverIssues[1].recheck(draft), false);
   const prepared = publish.prepareDraftPayloadForPublish(draft).contentPayload.submissionMethods[1];
   eq('lấy số ngày và mức phí thấp nhất từ dữ liệu đã nhập', [prepared.estimatedDays, prepared.feeAmount, prepared.feeUnit], [5, 10000, 'VND']);
-  eq('thời hạn theo giờ hoặc chỉ ghi chữ: không tự điền, phải báo', publish.draftPublishIssues(draft).map(i => i.label), ['Cách nộp 1 (Trực tiếp) – Thời hạn giải quyết', 'Cách nộp 3 (Bưu chính) – Thời hạn giải quyết']);
+  const methods = [
+    { methodName: 'Trực tiếp', processingTime: { text: 'Theo quy định' }, fees: [{ unit: 'VND' }] },
+    { methodName: 'Trực tuyến', fees: [{ percent: 0.5 }] },
+    { methodName: 'Bưu chính' },
+  ];
+  const optionalNumbers = { ...base, checklistSchema: [], contentPayload: { ...base.contentPayload, submissionMethods: methods } };
+  eq('cho lưu thời hạn chỉ có chữ, mức phí trống, phí theo tỷ lệ và cách nộp chỉ có tên', validation.getProcedureIssues(optionalNumbers), []);
+  eq('số tiền âm vẫn bị báo lỗi', validation.getProcedureIssues({
+    ...optionalNumbers,
+    contentPayload: { ...optionalNumbers.contentPayload, submissionMethods: [{ methodName: 'Trực tiếp', fees: [{ amount: -1 }] }] },
+  }).map(i => i.path), ['contentPayload.submissionMethods.0.fees.0.amount']);
 
   console.log(`${checks}/${checks} procedure case checks passed; 0 network requests.`);
 } finally {

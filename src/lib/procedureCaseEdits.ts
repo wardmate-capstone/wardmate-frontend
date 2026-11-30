@@ -1,10 +1,40 @@
-import { caseKey } from '@/lib/procedureCases';
+import { applicableItems, caseKey } from '@/lib/procedureCases';
 
 /** Thao tác dữ liệu trường hợp trong trình sửa thủ tục (WF-CASE-01). Dữ liệu là JSON thô của form, không phải DTO đã kiểm tra. */
 type Row = Record<string, unknown>;
 const record = (value: unknown): Row => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Row) : {});
 const rows = (value: unknown): Row[] => (Array.isArray(value) ? value.map(record) : []);
 const text = (value: unknown) => (value == null ? '' : String(value));
+
+const foldFormCode = (code: string) => code.toLocaleUpperCase('vi').replace(/[\s/\p{Pd}]+/gu, '');
+
+/** Đổi mã tham chiếu trích từ PDF sang mã thực khi chỉ có một mẫu áp dụng viết khác dấu phân cách hoặc hoa/thường. */
+export function relinkChecklistFormCodes(checklist: unknown[], forms: Row[]): unknown[] {
+  const definitions = forms.flatMap(form => typeof form.formCode === 'string' && form.formCode.trim()
+    ? [{ code: form.formCode, caseCode: text(form.caseCode) }]
+    : []);
+  const exactCodes = new Set(definitions.map(form => form.code));
+  let changed = false;
+  const next = checklist.map(row => {
+    const item = record(row);
+    if (!Array.isArray(item.formCodes)) return row;
+    const applicable = applicableItems(definitions, text(item.caseCode));
+    let relinked = false;
+    const formCodes = item.formCodes.map((code: unknown) => {
+      if (typeof code !== 'string' || exactCodes.has(code)) return code;
+      const folded = foldFormCode(code);
+      if (!folded) return code;
+      const matches = new Set(applicable.filter(form => foldFormCode(form.code) === folded).map(form => form.code));
+      if (matches.size !== 1) return code;
+      relinked = true;
+      return matches.values().next().value;
+    });
+    if (!relinked) return row;
+    changed = true;
+    return { ...item, formCodes: [...new Set(formCodes)] };
+  });
+  return changed ? next : checklist;
+}
 
 /** Đổi mã trường hợp và mọi chỗ đang trỏ tới mã cũ (giấy tờ, biểu mẫu, cách nộp, mức phí). */
 export function renameCase(value: Row, index: number, nextCode: string): Row {

@@ -1,11 +1,5 @@
 import { procedureIssue, type ProcedureIssue } from '@/lib/procedureValidation';
 
-/**
- * Xuất bản BẢN NHÁP (POST /procedure-manager/drafts/{id}/publish): Catalog `DraftPayloadRequirements` bắt mỗi cách nộp
- * phải có `feeAmount`, `feeUnit`, `estimatedDays` khác null (luồng tạo/sửa thủ tục thường thì cho null).
- * FE không đổi BE và không tự điền giá trị mặc định: chỉ lấy đúng số người dùng đã nhập (giống cách BE tự suy ra
- * ở luồng thường), còn thiếu thì chỉ rõ ô cần điền trước khi gửi.
- */
 type Row = Record<string, unknown>;
 const record = (v: unknown): Row => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Row) : {});
 const rows = (v: unknown): Row[] => (Array.isArray(v) ? v.map(record) : []);
@@ -53,18 +47,6 @@ function methodIssue(i: number, field: 'estimatedDays' | 'feeAmount' | 'feeUnit'
     return { path: hasFees ? `${base}.fees.0.amount` : `${base}.fees`, step: 3, label: `${methodLabel(method, i)} – Phí, lệ phí`, message: hasFees ? 'Nhập số tiền ở mức phí (nhập 0 nếu miễn phí).' : 'Bấm “Thêm mức phí” và nhập số tiền (nhập 0 nếu miễn phí).', recheck: stillMissing };
   }
   return { path: hasFees ? `${base}.fees.0.unit` : `${base}.fees`, step: 3, label: `${methodLabel(method, i)} – Đơn vị phí`, message: 'Nhập đơn vị ở mức phí, VD: VND.', recheck: stillMissing };
-}
-
-/** Các điều kiện xuất bản bản nháp mà kiểm tra lưu thông thường không bắt (số liệu cách nộp). */
-export function draftPublishIssues(payload: Row): ProcedureIssue[] {
-  const prepared = prepareDraftPayloadForPublish(payload);
-  const issues: ProcedureIssue[] = [];
-  rows(record(prepared.contentPayload).submissionMethods).forEach((method, i) => {
-    (['estimatedDays', 'feeAmount', 'feeUnit'] as const).forEach(field => {
-      if (missing(method[field])) issues.push(methodIssue(i, field, prepared));
-    });
-  });
-  return issues;
 }
 
 /**

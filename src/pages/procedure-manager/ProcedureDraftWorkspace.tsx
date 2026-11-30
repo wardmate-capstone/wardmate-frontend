@@ -1,5 +1,6 @@
-import { ProcedureValidationError, type ProcedureIssue } from '@/lib/procedureValidation';
-import { draftPublishIssues, issuesFromServerErrors, prepareDraftPayloadForPublish } from '@/lib/draftPublishChecks';
+import { ProcedureValidationError } from '@/lib/procedureValidation';
+import { issuesFromServerErrors, prepareDraftPayloadForPublish } from '@/lib/draftPublishChecks';
+import { relinkChecklistFormCodes } from '@/lib/procedureCaseEdits';
 import { formatDateTime } from '@/lib/dateFormat';
 import axios from "axios";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -263,31 +264,6 @@ function normalizeDraftPayload(rawPayload: Record<string, unknown>): Record<stri
   const result: Record<string, unknown> = { ...rawPayload, formDefinitions };
   if (Array.isArray(rawPayload.checklistSchema)) result.checklistSchema = relinkChecklistFormCodes(rawPayload.checklistSchema, formDefinitions);
   return result;
-}
-
-/**
- * Sửa liên kết giấy tờ ↔ biểu mẫu bị lệch hoa/thường.
- * Bản nháp cũ khi tạo phôi DOCX bị đổi mã biểu mẫu sang chữ hoa ("Mẫu số 3" → "MẪU SỐ 3") trong khi
- * giấy tờ vẫn giữ mã gốc, nên báo "không có ở tab Biểu mẫu". Chỉ đổi khi khớp đúng một mã (không phân biệt hoa thường).
- */
-function relinkChecklistFormCodes(checklist: unknown, forms: Record<string, unknown>[]): unknown {
-  if (!Array.isArray(checklist)) return checklist;
-  const codes = [...new Set(forms.map(f => f.formCode).filter((c): c is string => typeof c === 'string' && c.length > 0))];
-  const fold = (code: string) => code.trim().toLocaleUpperCase('vi');
-  let changed = false;
-  const next = checklist.map((row: unknown) => {
-    const item = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>;
-    if (!Array.isArray(item.formCodes)) return row;
-    const formCodes = item.formCodes.map((code: unknown) => {
-      if (typeof code !== 'string' || codes.includes(code)) return code;
-      const matches = codes.filter(c => fold(c) === fold(code));
-      if (matches.length !== 1) return code;
-      changed = true;
-      return matches[0];
-    });
-    return { ...item, formCodes: [...new Set(formCodes)] };
-  });
-  return changed ? next : checklist;
 }
 
 export function ProcedureDraftWorkspace({
@@ -672,7 +648,7 @@ export function ProcedureDraftWorkspace({
                       categories={categories}
                       disabled={!editable || busy}
                       onTemplateCreated={async (newTemplate, updatedForms) => {
-                        const updatedPayload = { ...payload, formDefinitions: updatedForms };
+                        const updatedPayload = normalizeDraftPayload({ ...payload, formDefinitions: updatedForms });
                         setPayload(updatedPayload);
                         try {
                           const next = await procedureApi.saveDraft(
@@ -759,7 +735,7 @@ export function ProcedureDraftWorkspace({
                                 const next = await procedureApi.saveDraft(
                                   draft.id,
                                   draft.revision,
-                                  payload,
+                                  normalizeDraftPayload(payload),
                                 );
                                 setDraft(next);
                                 setPayload(next.payload);
@@ -786,18 +762,8 @@ export function ProcedureDraftWorkspace({
                               void run(async () => {
                                 setPublishingDraft(true);
                                 try {
-                                  // Lấy số ngày/số tiền từ chính dữ liệu đã nhập; thiếu thì chỉ rõ ô cần điền, không gửi lên BE
                                   const prepared = prepareDraftPayloadForPublish(normalizeDraftPayload(payload));
-                                  let validated: ReturnType<typeof validateProcedure> | undefined;
-                                  let pending: ProcedureIssue[] = [];
-                                  try {
-                                    validated = validateProcedure(prepared);
-                                  } catch (e) {
-                                    if (!(e instanceof ProcedureValidationError)) throw e;
-                                    pending = e.issues;
-                                  }
-                                  pending = [...pending, ...draftPublishIssues(prepared).filter(issue => !pending.some(x => x.path === issue.path))];
-                                  if (pending.length || !validated) throw new ProcedureValidationError(pending);
+                                  const validated = validateProcedure(prepared);
                                   const saved = await procedureApi.saveDraft(
                                     draft.id,
                                     draft.revision,
@@ -1036,7 +1002,8 @@ export function ProcedureDraftWorkspace({
                       previewController.current = controller;
                       setPreviewing(true);
                       try {
-                        setPreview(await procedureApi.preview(file!, controller.signal));
+                        const extracted = await procedureApi.preview(file!, controller.signal);
+                        setPreview({ ...extracted, payload: normalizeDraftPayload(extracted.payload) });
                       } finally {
                         if (previewController.current === controller) previewController.current = null;
                         setPreviewing(false);

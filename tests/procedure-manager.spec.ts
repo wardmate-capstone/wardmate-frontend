@@ -538,33 +538,71 @@ test('WF-CASE-01: trang công khai ẩn biểu mẫu chưa gắn giấy tờ, b�
   expect(state.requests.filter(r => r.method === 'PUT')).toHaveLength(0);
 });
 
-test('xuất bản bản nháp thiếu số ngày/phí: chỉ rõ ô cần điền, không gửi lên BE; điền xong thì xuất bản được', async ({ page }) => {
+test('xuất bản bản nháp khi để trống ô số ngày và số tiền', async ({ page }) => {
   await mockWorkspaceAuth(page, ['PROCEDURE_MANAGER']); const state = await mockCatalog(page);
-  // Như bản nháp AI thật: thời hạn chỉ có chữ, chưa có số ngày; phí chưa có số tiền
   state.detail.contentPayload.submissionMethods = [{ methodName: 'Trực tiếp', feeAmount: null, feeUnit: null, estimatedDays: null, processingTime: { value: null, unit: null, text: 'Theo quy định' } }];
   await page.goto(`/procedure-manager?draft=${draftId}`);
   await expect(page.getByRole('button', { name: 'Lưu bản nháp', exact: true })).toBeVisible({ timeout: 12000 });
-  await page.getByRole('checkbox', { name: /Tôi đã đối soát kỹ thông tin/ }).check();
-  await page.getByRole('button', { name: 'Xác nhận xuất bản' }).click();
-  const summary = page.getByRole('alert').first();
-  await expect(summary).toContainText('Cách nộp 1 (Trực tiếp) – Thời hạn giải quyết');
-  await expect(summary).toContainText('Cách nộp 1 (Trực tiếp) – Phí, lệ phí');
-  await expect(summary).not.toContainText('estimatedDays');
-  await expect(summary).not.toContainText('submissionMethods');
-  // Tự chuyển tới phần 4 và đánh dấu đúng ô
-  await expect(page.getByRole('button', { name: /4 Thời hạn & lệ phí/ })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByText('Nhập số ngày ở ô “Số” và chọn đơn vị “Ngày” hoặc “Ngày làm việc”.').first()).toBeVisible();
-  expect(state.requests.some(r => r.path.includes('/drafts/') && ['PUT', 'POST'].includes(r.method))).toBe(false);
-
-  // Người dùng điền số ngày và mức phí → danh sách lỗi tự bớt, xuất bản gửi đúng số đã nhập
-  await page.getByLabel('Số', { exact: true }).fill('5');
-  await page.getByLabel('Đơn vị', { exact: true }).selectOption('WORKING_DAY');
-  await expect(page.getByText('Nhập số ngày ở ô “Số” và chọn đơn vị “Ngày” hoặc “Ngày làm việc”.')).toHaveCount(0);
+  await page.getByRole('button', { name: /4 Thời hạn & lệ phí/ }).click();
   await page.getByRole('button', { name: 'Thêm mức phí', exact: true }).click();
-  await page.getByLabel('Số tiền (0 = miễn phí)', { exact: true }).fill('0');
+  await expect(page.getByLabel('Số', { exact: true })).toHaveValue('');
+  await expect(page.getByLabel('Số tiền (0 = miễn phí)', { exact: true })).toHaveValue('');
   await page.getByRole('checkbox', { name: /Tôi đã đối soát kỹ thông tin/ }).check();
   await page.getByRole('button', { name: 'Xác nhận xuất bản' }).click();
-  await expect.poll(() => state.requests.some(r => r.method === 'POST' && r.path.endsWith('/publish'))).toBe(true);
+  await expect(page.getByText('Đã xuất bản và cập nhật thủ tục đang công khai.', { exact: false })).toBeVisible();
   const saved = state.requests.find(r => r.method === 'PUT' && r.path.includes('/drafts/'))?.body as { payload: { contentPayload: { submissionMethods: Record<string, unknown>[] } } };
-  expect(saved.payload.contentPayload.submissionMethods[0]).toEqual(expect.objectContaining({ estimatedDays: 5, feeAmount: 0, feeUnit: 'VND' }));
+  expect(saved.payload.contentPayload.submissionMethods[0]).toMatchObject({
+    estimatedDays: null,
+    feeAmount: null,
+    processingTime: { value: null, text: 'Theo quy định' },
+    fees: [{ amount: null, percent: null }],
+  });
+  expect(state.requests.find(r => r.method === 'POST' && r.path.endsWith('/publish'))?.body).toEqual({ revision: savedRevision, confirmed: true });
+});
+
+test('xuất bản dùng mã biểu mẫu đã thêm khi mã trong PDF khác dấu phân cách', async ({ page }) => {
+  await mockWorkspaceAuth(page, ['PROCEDURE_MANAGER']);
+  const state = await mockCatalog(page);
+  const formCodes = ['05QTT-TNCN', '05-1BK-QTT-TNCN'];
+  const [form] = state.detail.formDefinitions!;
+  state.detail.formDefinitions = formCodes.map(formCode => ({ ...form, formCode }));
+  const [document] = state.detail.checklistSchema!;
+  state.detail.checklistSchema = [{ ...document, formCodes: ['05/QTT-TNCN', '05-1/BK-QTT-TNCN'] }];
+
+  await page.goto(`/procedure-manager?draft=${draftId}`);
+  await page.getByRole('checkbox', { name: /Tôi đã đối soát kỹ thông tin/ }).check();
+  await page.getByRole('button', { name: 'Xác nhận xuất bản' }).click();
+  await expect(page.getByText('Đã xuất bản và cập nhật thủ tục đang công khai.', { exact: false })).toBeVisible();
+  const saved = state.requests.find(request => request.method === 'PUT' && request.path.endsWith(`/drafts/${draftId}`));
+  expect(saved?.body?.payload).toMatchObject({ checklistSchema: [{ formCodes }], formDefinitions: formCodes.map(formCode => ({ formCode })) });
+});
+
+test('chọn lại mã biểu mẫu khi hai mẫu cùng khớp cách viết trong PDF', async ({ page }) => {
+  await mockWorkspaceAuth(page, ['PROCEDURE_MANAGER']);
+  const state = await mockCatalog(page);
+  const [form] = state.detail.formDefinitions!;
+  state.detail.formDefinitions = [
+    { ...form, formCode: '05-3BK-QTT-TNCN', formName: 'Phụ lục 05-3' },
+    { ...form, formCode: '05/3BK-QTT-TNCN', formName: 'Phụ lục còn lại' },
+  ];
+  const [document] = state.detail.checklistSchema!;
+  state.detail.checklistSchema = [{ ...document, formCodes: ['05-3/BK-QTT-TNCN'] }];
+
+  await page.goto(`/procedure-manager?draft=${draftId}`);
+  const confirm = page.getByRole('checkbox', { name: /Tôi đã đối soát kỹ thông tin/ });
+  const publish = page.getByRole('button', { name: 'Xác nhận xuất bản' });
+  await confirm.check();
+  await publish.click();
+  const unmatched = page.getByRole('checkbox', { name: 'Mã chưa khớp: 05-3/BK-QTT-TNCN', exact: true });
+  await expect(unmatched).toBeChecked();
+  expect(state.requests.some(request => request.method === 'POST' && request.path.endsWith('/publish'))).toBe(false);
+
+  await unmatched.click();
+  await expect(unmatched).toHaveCount(0);
+  await page.getByRole('checkbox', { name: 'Phụ lục 05-3', exact: true }).check();
+  await confirm.check();
+  await publish.click();
+  await expect(page.getByText('Đã xuất bản và cập nhật thủ tục đang công khai.', { exact: false })).toBeVisible();
+  const saved = state.requests.find(request => request.method === 'PUT' && request.path.endsWith(`/drafts/${draftId}`));
+  expect(saved?.body?.payload).toMatchObject({ checklistSchema: [{ formCodes: ['05-3BK-QTT-TNCN'] }] });
 });

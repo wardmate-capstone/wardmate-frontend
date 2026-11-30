@@ -1,5 +1,17 @@
 # Tiến độ và bàn giao WardMate
 
+## PROC-DRAFT-FORM-CODES — Nối lại mã biểu mẫu khi PDF viết khác dấu | 2026-12-01 01:20 (Asia/Saigon, UTC+07:00)
+
+- `src/lib/procedureCaseEdits.ts` và `src/pages/procedure-manager/ProcedureDraftWorkspace.tsx` sửa mã tham chiếu trong bản nháp và bản xem trước PDF khi thiếu mã chính xác và chỉ có một mã mẫu áp dụng viết khác hoa/thường, khoảng trắng, gạch ngang hoặc gạch chéo.
+- `src/pages/procedure-manager/ProcedureChecklistCasesEditor.tsx` và `src/lib/procedureValidation.ts` hiển thị mã chưa khớp có thể bỏ chọn và hướng dẫn chọn lại mẫu. Payload gửi mã đúng trong `checklistSchema[].formCodes`. Luồng lưu/xuất bản dùng DTO, ProblemDetails và Bearer token hiện có.
+- `tests/procedure-cases-check.mjs` và `tests/procedure-manager.spec.ts` kiểm tra sửa mã tự động, giữ phạm vi trường hợp, tránh chọn nhầm khi có nhiều mã và cho chọn lại thủ công. Build, lint và 75/75 kiểm tra logic đạt. Playwright Edge với API giả lập đạt 29 ca ở lần chạy nhóm và đạt 1/1 khi chạy lại ca chọn thủ công sau khi chỉnh thao tác kiểm thử. Vite còn cảnh báo về chú thích trong dependency và kích thước bundle. Chưa triển khai.
+
+## PROC-DRAFT-OPTIONAL-NUMBERS — Số ngày và số tiền tùy chọn | 2026-12-01 01:11 (Asia/Saigon, UTC+07:00)
+
+- `src/pages/procedure-manager/ProcedureDraftWorkspace.tsx` và `src/lib/draftPublishChecks.ts` bỏ bước chặn xuất bản khi thiếu số ngày, số tiền hoặc đơn vị phí. `src/lib/procedureValidation.ts` cho lưu dòng mức phí để trống số tiền, tỷ lệ và mô tả. Số tiền 0 vẫn biểu thị miễn phí. Dữ liệu dạng chữ hoặc tỷ lệ được giữ khi gửi.
+- Luồng xuất bản lưu `PUT /api/v1/procedure-manager/drafts/{id}` với `{revision,payload}`, rồi gửi `POST /api/v1/procedure-manager/drafts/{id}/publish` với `{revision,confirmed:true}`. Cách nộp có thể thiếu giá trị số trong DTO hiện có. Cơ chế Bearer token và đọc lỗi ProblemDetails được sử dụng như trước.
+- `tests/procedure-manager.spec.ts` và `tests/procedure-cases-check.mjs` xác minh luồng để trống, giữ nội dung dạng chữ, chấp nhận phí theo tỷ lệ và vẫn chặn số tiền âm. Playwright Edge với API giả lập đạt 28/28 ca, kiểm tra logic đạt 73/73. Lint và build đạt. Vite có cảnh báo về chú thích trong dependency và kích thước bundle.
+
 ## FE-PUBLIC-FORMS — Ẩn biểu mẫu tham khảo trên trang chi tiết thủ tục | 2026-12-01 00:29 (Asia/Saigon, UTC+07:00)
 
 - `src/components/procedures/ProcedureDocumentsView.tsx` gỡ toàn bộ khối “Biểu mẫu khác để tham khảo” trên `/thu-tuc/{id}`. Mẫu gắn với giấy tờ vẫn hiển thị trong bảng; bản xem trước của Quản lý thủ tục vẫn cảnh báo về mẫu chưa gắn.
