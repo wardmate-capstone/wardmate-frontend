@@ -36,6 +36,13 @@ export function relinkChecklistFormCodes(checklist: unknown[], forms: Row[]): un
   return changed ? next : checklist;
 }
 
+export function relinkProcedureFormCodes<T>(value: T): T {
+  const { checklistSchema, formDefinitions } = record(value);
+  if (!Array.isArray(checklistSchema) || !Array.isArray(formDefinitions)) return value;
+  const linkedChecklist = relinkChecklistFormCodes(checklistSchema, rows(formDefinitions));
+  return linkedChecklist === checklistSchema ? value : { ...value, checklistSchema: linkedChecklist };
+}
+
 /** Đổi mã trường hợp và mọi chỗ đang trỏ tới mã cũ (giấy tờ, biểu mẫu, cách nộp, mức phí). */
 export function renameCase(value: Row, index: number, nextCode: string): Row {
   const content = record(value.contentPayload);

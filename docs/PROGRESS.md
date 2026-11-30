@@ -1,5 +1,10 @@
 # Tiến độ và bàn giao WardMate
 
+## PROC-FORM-CODES-EDITOR — Sửa mã biểu mẫu ở màn chỉnh sửa thủ tục | 2026-12-01 01:54 (Asia/Saigon, UTC+07:00)
+
+- `src/lib/procedureCaseEdits.ts`, `src/lib/procedureValidation.ts` và `src/pages/procedure-manager/ProcedureApiEditor.tsx` dùng chung cách nối lại mã PDF với mã mẫu hiện có ngay khi hiển thị và khi chuẩn bị payload lưu. `src/pages/procedure-manager/ProcedureDraftWorkspace.tsx` dùng chung hàm này cho bản nháp. Nếu có cả mã PDF và mã đã tick, payload chỉ giữ một tham chiếu sau khi xác định được mẫu duy nhất.
+- `tests/procedure-manager.spec.ts` kiểm tra màn hình chỉnh sửa đã tick đúng mẫu, không còn mã cũ trong payload PUT và lưu thành công với API giả lập. Playwright Edge đạt 30 ca trong lượt chạy nhóm và 1/1 ca chạy lại sau khi giới hạn bộ chọn kiểm thử vào đúng tiêu đề giấy tờ. Build, lint và 75/75 kiểm tra logic đạt. Vite báo cảnh báo về chú thích trong dependency và kích thước bundle. Chưa triển khai bản sửa này.
+
 ## PROC-DRAFT-FORM-CODES — Nối lại mã biểu mẫu khi PDF viết khác dấu | 2026-12-01 01:20 (Asia/Saigon, UTC+07:00)
 
 - `src/lib/procedureCaseEdits.ts` và `src/pages/procedure-manager/ProcedureDraftWorkspace.tsx` sửa mã tham chiếu trong bản nháp và bản xem trước PDF khi thiếu mã chính xác và chỉ có một mã mẫu áp dụng viết khác hoa/thường, khoảng trắng, gạch ngang hoặc gạch chéo.

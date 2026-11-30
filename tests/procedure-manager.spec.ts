@@ -104,6 +104,41 @@ test('manager edit preserves unseen nested data and uses PUT with effective date
   expect(request?.authorization).toBe('Bearer ui-test-token');
 });
 
+test('lưu chỉnh sửa thủ tục khi giấy tờ chứa cả mã PDF và mã biểu mẫu đã tick', async ({ page }) => {
+  await mockWorkspaceAuth(page, ['PROCEDURE_MANAGER']);
+  const state = await mockCatalog(page);
+  const [form] = state.detail.formDefinitions!;
+  state.detail.formDefinitions = [
+    { ...form, formCode: '05QTT-TNCN', formName: '05QTT-TNCN' },
+    { ...form, formCode: '05-1BK-QTT-TNCN', formName: '05-1BK-QTT-TNCN' },
+  ];
+  const [common, firstCase, secondCase] = state.detail.checklistSchema!;
+  state.detail.checklistSchema = [
+    { ...common, formCodes: ['05/QTT-TNCN', '05QTT-TNCN'] },
+    { ...firstCase, formCodes: ['05-1/BK-QTT-TNCN'] },
+    secondCase,
+  ];
+
+  await page.goto('/procedure-manager');
+  await page.getByRole('button', { name: 'Danh sách thủ tục', exact: true }).click();
+  await page.getByRole('button', { name: 'Chi tiết', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Chỉnh sửa', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: /2 Thành phần hồ sơ/ }).click();
+  await dialog.locator('summary').getByText(common.itemName, { exact: true }).click();
+  await expect(dialog.getByRole('checkbox', { name: '05QTT-TNCN', exact: true })).toBeChecked();
+  await expect(dialog.getByText('Mã chưa khớp: 05/QTT-TNCN', { exact: true })).toHaveCount(0);
+  await dialog.getByLabel('Ngày hiệu lực của thay đổi').fill('2026-10-06');
+  await dialog.getByRole('button', { name: 'Lưu thay đổi' }).click();
+  await expect(dialog).toHaveCount(0);
+  const saved = state.requests.find(request => request.method === 'PUT');
+  expect(saved?.body?.checklistSchema).toEqual([
+    { ...common, formCodes: ['05QTT-TNCN'] },
+    { ...firstCase, formCodes: ['05-1BK-QTT-TNCN'] },
+    secondCase,
+  ]);
+});
+
 test('inactive procedure uses manager detail and remains editable', async ({ page }) => {
   await mockWorkspaceAuth(page, ['IT_ADMIN']); const state = await mockCatalog(page); state.detail.isActive = false;
   await page.goto('/procedure-manager');

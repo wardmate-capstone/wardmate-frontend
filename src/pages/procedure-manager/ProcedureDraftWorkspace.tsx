@@ -1,6 +1,6 @@
 import { ProcedureValidationError } from '@/lib/procedureValidation';
 import { issuesFromServerErrors, prepareDraftPayloadForPublish } from '@/lib/draftPublishChecks';
-import { relinkChecklistFormCodes } from '@/lib/procedureCaseEdits';
+import { relinkProcedureFormCodes } from '@/lib/procedureCaseEdits';
 import { formatDateTime } from '@/lib/dateFormat';
 import axios from "axios";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -261,9 +261,7 @@ function normalizeDraftPayload(rawPayload: Record<string, unknown>): Record<stri
       formTemplateId: item.formTemplateId || null,
     };
   });
-  const result: Record<string, unknown> = { ...rawPayload, formDefinitions };
-  if (Array.isArray(rawPayload.checklistSchema)) result.checklistSchema = relinkChecklistFormCodes(rawPayload.checklistSchema, formDefinitions);
-  return result;
+  return relinkProcedureFormCodes({ ...rawPayload, formDefinitions });
 }
 
 export function ProcedureDraftWorkspace({

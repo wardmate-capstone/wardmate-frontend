@@ -1,5 +1,7 @@
 import { createContext } from 'react';
+import { z } from 'zod';
 import { PROCEDURE_LIMITS, procedureInputSchema, type ProcedureInput, type ChecklistUpdateInput } from '@/lib/api/procedures';
+import { relinkProcedureFormCodes } from '@/lib/procedureCaseEdits';
 
 // Trần BE-H (10/11/2026): trường một dòng 10.000 ký tự, số quyết định 255
 const LINE = PROCEDURE_LIMITS.singleLine;
@@ -38,7 +40,7 @@ export function procedureIssue(path: string, message?: string): ProcedureIssue {
 }
 
 // Strict save validation: never invent names, legal fees, durations or quantities.
-const saveSchema = procedureInputSchema.superRefine((data, context) => {
+const validatedProcedureSchema = procedureInputSchema.superRefine((data, context) => {
   const required = (text: string, path: (string | number)[]) => {
     if (!text.trim()) context.addIssue({ code: 'custom', path, message: 'Thông tin này không được để trống.' });
   };
@@ -189,6 +191,7 @@ const saveSchema = procedureInputSchema.superRefine((data, context) => {
   });
   data.contentPayload.results.forEach((result, i) => required(result, ['contentPayload', 'results', i]));
 });
+const saveSchema = z.preprocess(relinkProcedureFormCodes, validatedProcedureSchema);
 
 export function validateChecklistItems(
   items: unknown,

@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { Eye, Plus } from '@phosphor-icons/react';
+import { relinkProcedureFormCodes } from '@/lib/procedureCaseEdits';
 import { getProcedureIssues, ProcedureErrorsContext, ProcedureFieldPrefix, type ProcedureValidationError } from "@/lib/procedureValidation";
 export { validateProcedure } from "@/lib/procedureValidation";
 import { ProcedureFormPicker as FormDefinitionsEditor } from './ProcedureFormPicker';
@@ -201,7 +202,7 @@ export const emptyProcedure = (): Row => ({
 });
 
 export function ProcedureApiEditor({
-  value,
+  value: rawValue,
   onChange,
   categories: baseCategories,
   disabled = false,
@@ -224,6 +225,7 @@ export function ProcedureApiEditor({
   /** Cảnh báo AI bóc tách về giấy tờ/trường hợp, hiện ở phần Thành phần hồ sơ. */
   extractionNotes?: string[];
 }) {
+  const value = relinkProcedureFormCodes(rawValue);
   // Gộp thêm danh mục vừa tạo nhanh bằng nút "Tạo danh mục"
   const categories = useMergedCategories(baseCategories);
   const [step, setStep] = useState(initialStep);
