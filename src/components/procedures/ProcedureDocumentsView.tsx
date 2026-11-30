@@ -53,7 +53,7 @@ export function ProcedureDocumentsView({ checklist, forms, cases, renderForms, c
     return (
       <div className="space-y-3">
         <p className="rounded-md border border-dashed border-slate-300 bg-white p-4 text-center text-xs text-slate-500 sm:text-sm">Thủ tục chưa cập nhật thành phần hồ sơ.</p>
-        {showOrphans ? <Standalone checklist={checklist} forms={forms} cases={validCases} /> : <StandaloneDownloads checklist={checklist} forms={forms} cases={validCases} renderForms={renderForms} />}
+        {showOrphans && <Standalone checklist={checklist} forms={forms} cases={validCases} />}
       </div>
     );
   }
@@ -69,7 +69,7 @@ export function ProcedureDocumentsView({ checklist, forms, cases, renderForms, c
         {present.length > 0 && <Group title="* Giấy tờ phải xuất trình:"><DocumentTable rows={present} renderForms={renderForms} /></Group>}
         {validCases.length > 1 && <p className="text-xs text-slate-500">Thủ tục có {validCases.length} trường hợp, giấy tờ giống nhau cho mọi trường hợp.</p>}
         {showOrphans && <Orphans items={orphans} />}
-        {showOrphans ? <Standalone checklist={checklist} forms={forms} cases={validCases} /> : <StandaloneDownloads checklist={checklist} forms={forms} cases={validCases} renderForms={renderForms} />}
+        {showOrphans && <Standalone checklist={checklist} forms={forms} cases={validCases} />}
       </div>
     );
   }
@@ -137,7 +137,7 @@ export function ProcedureDocumentsView({ checklist, forms, cases, renderForms, c
       </Group>
       )}
       {showOrphans && <Orphans items={orphans} />}
-      {showOrphans ? <Standalone checklist={checklist} forms={forms} cases={validCases} /> : <StandaloneDownloads checklist={checklist} forms={forms} cases={validCases} renderForms={renderForms} />}
+      {showOrphans && <Standalone checklist={checklist} forms={forms} cases={validCases} />}
     </div>
   );
 }
@@ -148,20 +148,6 @@ const isPresent = (row: Row) => row.item?.submissionType === 'XUAT_TRINH';
  * (thường là các mẫu thay thế của một tờ khai chưa được chọn ở giấy tờ), Quản lý thủ tục thấy cảnh báo để sửa.
  */
 const documentRows = (rows: Row[]) => rows.filter(row => row.item);
-
-/**
- * Trang công khai: biểu mẫu chưa gắn giấy tờ không hiện thành dòng giấy tờ, chỉ để tải về tham khảo
- * (giữ đường tải mẫu cho người dân, tránh hiểu nhầm là giấy tờ phải nộp thêm).
- */
-function StandaloneDownloads({ checklist, forms, cases, renderForms }: { checklist: readonly DocumentItem[]; forms: readonly DocumentForm[]; cases: readonly CaseRef[]; renderForms: (forms: DocumentForm[]) => ReactNode }) {
-  const list = standaloneForms(checklist, forms, cases);
-  if (!list.length) return null;
-  return (
-    <Group title="Biểu mẫu khác để tham khảo" hint="Tải về khi cần; cán bộ sẽ hướng dẫn nếu biểu mẫu áp dụng cho hồ sơ của bạn.">
-      <div className="rounded-md border border-slate-200 bg-white p-3 text-xs text-slate-700 shadow-2xs sm:text-sm">{renderForms(list.map(x => x.form))}</div>
-    </Group>
-  );
-}
 
 /** Cảnh báo cho Quản lý thủ tục: biểu mẫu chưa gắn giấy tờ sẽ bị Workflow tách thành mục riêng trong hồ sơ. */
 function Standalone({ checklist, forms, cases }: { checklist: readonly DocumentItem[]; forms: readonly DocumentForm[]; cases: readonly CaseRef[] }) {

@@ -1,5 +1,11 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-PUBLIC-FORMS — Ẩn biểu mẫu tham khảo trên trang chi tiết thủ tục | 2026-12-01 00:29 (Asia/Saigon, UTC+07:00)
+
+- `src/components/procedures/ProcedureDocumentsView.tsx` gỡ toàn bộ khối “Biểu mẫu khác để tham khảo” trên `/thu-tuc/{id}`. Mẫu gắn với giấy tờ vẫn hiển thị trong bảng; bản xem trước của Quản lý thủ tục vẫn cảnh báo về mẫu chưa gắn.
+- `tests/procedure-manager.spec.ts` kiểm tra mục công khai đã ẩn và cảnh báo vẫn xuất hiện. Playwright Edge với API giả lập đạt 2/2 ca, 0 lỗi. Lint và build đạt. Vite báo cảnh báo về chú thích trong dependency và kích thước bundle.
+- Thay đổi chỉ ở giao diện. Hợp đồng API, DTO, ProblemDetails và cách dùng token giữ nguyên.
+
 ## Bỏ lựa chọn SMS trong lịch sử phát thông báo | 30/11/2026
 
 - Bộ lọc FE chỉ cho chọn Email và Thông báo ứng dụng, cùng mục Tất cả kênh. Dữ liệu lịch sử vẫn đọc được và lượt SMS cũ vẫn bị chặn gửi lại.

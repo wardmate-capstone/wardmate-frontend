@@ -511,16 +511,14 @@ test('WF-CASE-01: giấy tờ chung, trường hợp (accordion), đổi mã, x�
   expect(body.checklistSchema.map(x => [x.itemName, x.caseCode])).toEqual([['Tờ khai chung', null], ['Giấy chứng sinh', 'LAN-DAU'], ['Đơn trình báo mất', 'LAN-DAU']]);
 });
 
-test('WF-CASE-01: biểu mẫu chưa gắn giấy tờ không hiện thành dòng giấy tờ; bản xem trước của Quản lý thủ tục có cảnh báo', async ({ page }) => {
-  // Trang công khai: "Tờ khai từ API" (biểu mẫu không giấy tờ nào chọn) không còn hiện như một giấy tờ nộp chung
+test('WF-CASE-01: trang công khai ẩn biểu mẫu chưa gắn giấy tờ, bản xem trước của Quản lý thủ tục có cảnh báo', async ({ page }) => {
   await mockCatalog(page);
   await page.goto(`/thu-tuc/${procedureId}`);
   const docs = page.locator('section', { has: page.getByRole('heading', { name: 'Thành phần hồ sơ', exact: true }) });
   await expect(docs.getByText('Giấy tờ dùng chung', { exact: true })).toBeVisible();
   await expect(docs.getByText('Giấy tờ nộp chung', { exact: true })).toHaveCount(0);
-  await expect(docs.locator('table').getByText('Tờ khai từ API')).toHaveCount(0);
-  // Vẫn tải được để tham khảo, nhưng không phải dòng giấy tờ
-  await expect(docs.getByText('Biểu mẫu khác để tham khảo', { exact: true })).toBeVisible();
+  await expect(docs.getByText('Tờ khai từ API', { exact: true })).toHaveCount(0);
+  await expect(docs.getByText('Biểu mẫu khác để tham khảo', { exact: true })).toHaveCount(0);
 
   // Quản lý thủ tục: khối "gắn nhanh" đã bỏ theo yêu cầu; chỉ còn cảnh báo trong bản xem trước
   await mockWorkspaceAuth(page, ['PROCEDURE_MANAGER']); const state = await mockCatalog(page);
