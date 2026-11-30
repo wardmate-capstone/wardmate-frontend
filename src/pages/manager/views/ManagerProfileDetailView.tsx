@@ -13,7 +13,6 @@ import {
   FileText,
   ClockCounterClockwise,
   PencilSimple,
-  Printer,
   CheckCircle,
   Clock,
   WarningCircle,
@@ -138,15 +137,6 @@ export const ManagerProfileDetailView: React.FC<ManagerProfileDetailViewProps> =
         </button>
 
         <div className="flex items-center gap-2">
-          {!isEditing && (
-            <button
-              type="button"
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50"
-              onClick={() => window.print()}
-            >
-              <Printer size={16} /> In phiếu thông tin
-            </button>
-          )}
           {onSave && !isEditing && (
             <button
               type="button"

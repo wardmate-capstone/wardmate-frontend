@@ -1,5 +1,14 @@
 # Tiến độ và bàn giao WardMate
 
+## Bỏ lựa chọn SMS trong lịch sử phát thông báo | 30/11/2026
+
+- Bộ lọc FE chỉ cho chọn Email và Thông báo ứng dụng, cùng mục Tất cả kênh. Dữ liệu lịch sử vẫn đọc được và lượt SMS cũ vẫn bị chặn gửi lại.
+
+## Gỡ nút in phiếu thông tin | 30/11/2026
+
+- Gỡ nút in ở màn hồ sơ cá nhân dùng chung và màn chi tiết hồ sơ do quản lý mở. Cập nhật ca Playwright của hồ sơ cán bộ.
+- Kiểm tra mã nguồn cho thấy quét CCCD dùng timeout HTTP mặc định 15 giây. IAM trả `iam.email_unavailable` khi kênh email OTP tắt. Cần đối chiếu thời gian xử lý OCR và cấu hình email trong môi trường triển khai.
+
 ## FE-CITIZEN-PRESENTATION — Ẩn khung xác nhận xuất trình | 2026-11-28 22:50 (Asia/Saigon, UTC+07:00)
 
 - `src/pages/citizen/components/DossierChecklistView.tsx` bỏ khung xanh và nút xác nhận mang bản chính trên các mục chỉ xuất trình. Nhãn "Xuất trình khi đến quầy" và ô chọn tệp vẫn hiển thị. Workflow hiện trả 422 `application.documents_incomplete` khi đánh dấu hoàn tất mà thiếu bằng chứng tệp.

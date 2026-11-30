@@ -9,7 +9,7 @@ const timestamp = z.string().datetime({ offset: true });
 export const deliveryStates = { Pending: 'Đang chờ phát', Dispatching: 'Đang điều phối gửi', Sent: 'Đã gửi thành công', Sandbox: 'Gửi thử nghiệm', Blocked: 'Bị chặn', Unknown: 'Không xác định', Dead: 'Ngừng thử', Suppressed: 'Đã hủy bỏ' } as const;
 export const deliveryFilterSchema = z.object({
   state: z.union([z.literal(''), z.enum(['Pending', 'Dispatching', 'Sent', 'Sandbox', 'Blocked', 'Unknown', 'Dead', 'Suppressed'])]),
-  channel: z.union([z.literal(''), z.enum(['IN_APP', 'EMAIL', 'SMS'])]),
+  channel: z.union([z.literal(''), z.enum(['IN_APP', 'EMAIL'])]),
   notificationId: z.string().trim().pipe(z.union([z.literal(''), guid])),
   externalMessageId: z.string().trim().refine(value => !value || /^[A-Za-z0-9_-]{1,100}$/.test(value), 'Mã nhà cung cấp gồm tối đa 100 chữ, số, dấu gạch ngang hoặc gạch dưới.'),
 });
@@ -157,7 +157,7 @@ const deliveryErrorLabels: Record<string, string> = {
   'push.invalid_token': 'Thiết bị đã hết hạn đăng ký nhận thông báo',
   'push.invalid_version': 'Phiên bản ứng dụng không hợp lệ',
   'push.provider_unavailable': 'Dịch vụ thông báo đẩy tạm ngừng',
-  'sms.removed': 'Kênh SMS đã ngừng sử dụng',
+  'sms.removed': 'Kênh này đã ngừng sử dụng',
   channel_disabled: 'Kênh gửi đang tắt',
   channel_removed: 'Kênh gửi đã bị gỡ',
 };

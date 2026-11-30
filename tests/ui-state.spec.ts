@@ -48,13 +48,11 @@ test('danh sách hồ sơ có lỗi và thử lại, phân trang gọi đúng pa
   expect(requestedPages).toContain('2');
 });
 
-test('hồ sơ cán bộ chặn tên sai trước PUT và nút in gọi trình duyệt', async ({ page }) => {
+test('hồ sơ cán bộ không có nút in và chặn tên sai trước PUT', async ({ page }) => {
   const auth = await mockWorkspaceAuth(page, ['FRONT_DESK_OFFICER']);
-  await page.addInitScript(() => { window.print = () => { document.body.dataset.printed = 'true'; }; });
   await page.goto('/officer');
   await page.getByRole('button', { name: 'Hồ sơ cá nhân', exact: true }).click();
-  await page.getByRole('button', { name: 'In phiếu thông tin' }).click();
-  await expect(page.locator('body')).toHaveAttribute('data-printed', 'true');
+  await expect(page.getByRole('button', { name: 'In phiếu thông tin' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Chỉnh sửa hồ sơ' }).click();
   const name = page.getByLabel('Họ và tên khai sinh');
   await name.fill('123');

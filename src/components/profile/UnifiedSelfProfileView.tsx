@@ -7,7 +7,6 @@ import {
   ShieldCheck,
   IdentificationCard,
   PencilSimple,
-  Printer,
   Copy,
   MapPin,
   UserCircle,
@@ -221,14 +220,6 @@ export const UnifiedSelfProfileView: React.FC<{ variant?: 'staff' | 'citizen' }>
           )}
           {activeTab === 'personal' ? (
             !isEditing ? (
-              <>
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
-                  onClick={() => window.print()}
-                >
-                  <Printer size={16} /> In phiếu thông tin
-                </button>
                 <button
                   type="button"
                   className="admin-primary-action"
@@ -236,7 +227,6 @@ export const UnifiedSelfProfileView: React.FC<{ variant?: 'staff' | 'citizen' }>
                 >
                   <PencilSimple size={16} /> Chỉnh sửa hồ sơ
                 </button>
-              </>
             ) : (
               <>
                 <button
