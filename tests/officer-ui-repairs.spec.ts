@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { authReply, mockWorkspaceAuth } from './fixtures/auth';
 import { mockDocumentWorkflow, documentIds } from './fixtures/documentWorkflow';
+import { createPreviewDocx } from './fixtures/formTemplateDocx';
 import { accountRoleLabel } from '../src/lib/personName';
 import { compareSubmissionSnapshots, diffValueText, diffFieldLabel, formDataFields } from '../src/lib/api/workflowAdapters';
 
@@ -81,21 +82,26 @@ test('danh bạ cán bộ lấy tên phường thay mã nội bộ', async ({ pa
   await expect(page.getByText('WARD_A', { exact: true })).toHaveCount(0);
 });
 
-test('tham vấn xem giấy tờ chỉ đọc và giải thích khi API tải Word trả 403', async ({ page }) => {
+test('tham vấn tự mở tờ khai Word chỉ đọc và xử lý khi quyền xem thay đổi', async ({ page }) => {
   const state = await mockDocumentWorkflow(page, 'officer', 'UNDER_REVIEW');
   state.submissionStatus = 'Submitted'; state.evidenceQuantity = 2;
   await page.route('**/users/me', route => authReply(route, { json: { id: documentIds.officer, username: 'chuyenvien', roles: ['FRONT_DESK_OFFICER'], permissions: ['workflow.consultation.read', 'workflow.consultation.respond'], profile: { fullName: 'Chuyên viên' } } }));
   const consultation = { id: documentIds.evidence, applicationId: documentIds.application, specialistId: documentIds.officer, requestedBy: documentIds.citizen, applicationVersion: 1, assignmentVersion: 1, question: 'Nhờ kiểm tra giấy tờ', status: 'OPEN', version: 1, createdAtUtc: '2026-11-13T01:00:00Z' };
   await page.route('**/staffing/consultations?*', route => authReply(route, { json: { items: [consultation], total: 1, page: 1, pageSize: 20 } }));
   await page.route('**/consultations/document-access', route => authReply(route, { json: { applicationId: documentIds.application, allowed: true, version: 1 } }));
-  await page.route('**/officer/submissions/*/download-docx', route => route.request().method() === 'OPTIONS' ? authReply(route, { status: 204 }) : authReply(route, { status: 403, json: { title: 'Hồ sơ không thuộc người đăng nhập.' } }));
+  const docx = await createPreviewDocx();
+  let denied = false;
+  await page.route('**/officer/submissions/*/download-docx', route => route.request().method() === 'OPTIONS' ? authReply(route, { status: 204 }) : denied ? authReply(route, { status: 403, json: { title: 'Hồ sơ không thuộc người đăng nhập.' } }) : authReply(route, { body: docx, contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
   await page.goto('/officer?section=consultations');
   await page.getByRole('button', { name: 'Xem tài liệu', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Tài liệu tham vấn', exact: true });
+  await expect(dialog.getByRole('button', { name: 'to-khai.docx', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.frameLocator('iframe[title="Nội dung biểu mẫu Word"]').getByText('ĐƠN ĐỀ NGHỊ KIỂM THỬ', { exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: 'giay-to.pdf', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Tải xuống giay-to.pdf' })).toBeVisible();
+  denied = true;
   await dialog.getByRole('button', { name: 'to-khai.docx', exact: true }).click();
-  await expect(dialog.getByRole('alert')).toContainText('chưa hỗ trợ chuyên viên tham vấn');
+  await expect(dialog.getByRole('alert')).toContainText('Không còn quyền xem tài liệu tham vấn');
   await expect(dialog.getByText('Hồ sơ không thuộc người đăng nhập.', { exact: true })).toHaveCount(0);
   expect(state.writes).toEqual([]);
 });

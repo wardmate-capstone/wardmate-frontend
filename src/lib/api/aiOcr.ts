@@ -396,6 +396,7 @@ export const aiOcrApi = {
         data,
         {
           signal,
+          timeout: 95000,
           suppressSessionExpiry: true,
           headers: { "Content-Type": undefined },
         },
@@ -405,6 +406,9 @@ export const aiOcrApi = {
     } catch (err: unknown) {
       if (axios.isAxiosError(err)) {
         const status = err.response?.status;
+        if (err.code === "ECONNABORTED" || err.code === "ETIMEDOUT" || status === 504) {
+          throw new Error("Hệ thống quét CCCD phản hồi quá lâu. Bạn có thể thử lại hoặc nhập thông tin thủ công.");
+        }
         if (status === 401) {
           throw new Error(
             "Dịch vụ nhận diện giấy tờ tự động tạm thời chưa sẵn sàng. Bạn vui lòng thử lại sau hoặc nhập thông tin thủ công vào biểu mẫu.",

@@ -1,26 +1,116 @@
 import { useState } from 'react';
+import { isAxiosError } from 'axios';
 import { personName } from '@/lib/personName';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Modal, RefreshButton } from '@/components/ui';
+import { Button, EmptyState, Modal, RefreshButton } from '@/components/ui';
 import { staffingApi, type Consultation, type ConsultationDecision, type DispatchApplication } from '@/lib/api/staffing';
 import { officerBlockers } from '@/lib/api/staffingError';
 import { documentFormApi } from '@/lib/api/documentForms';
+import { workflowApi } from '@/lib/api/workflow';
+import { formDataFields, workflowStatusLabel } from '@/lib/api/workflowAdapters';
 import { DocumentFilePreview } from '@/components/documents/DocumentFilePreview';
-import { ActionForm, ShiftCheckTestNotice, StaffHeading, StaffStatus, dateText, fieldClass, Pager, QueryState, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
+import { ActionForm, ShiftCheckTestNotice, StaffHeading, StaffStatus, dateText, fieldClass, Pager, QueryState, useStaffAccess, useStaffQuery } from './shared';
+
+// Tóm tắt hồ sơ chỉ đọc cho chuyên viên tham vấn. Lỗi quyền/không tìm thấy chỉ ẩn khối này, không chặn phần xem tài liệu.
+function ConsultationApplicationSummary({ applicationId }: { applicationId: string }) {
+  const { can } = useStaffAccess();
+  const allowed = can('workflow.read');
+  const detail = useStaffQuery(['consultation-application', applicationId], signal => workflowApi.getOfficerApplication(applicationId, signal), allowed);
+  const note = (text: string) => <p role="note" className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm text-slate-600">{text}</p>;
+  if (!allowed) return note('Tài khoản của bạn chưa được cấp quyền xem thông tin hồ sơ. Bạn vẫn xem được tài liệu và tờ khai ở thẻ bên cạnh.');
+  if (detail.isError) {
+    const status = isAxiosError(detail.error) ? detail.error.response?.status : undefined;
+    return status === 403 || status === 404 ? note('Chưa xem được thông tin hồ sơ với tài khoản hiện tại. Bạn vẫn xem được tài liệu và tờ khai ở thẻ bên cạnh.') : <QueryState query={detail} />;
+  }
+  if (!detail.data) return <QueryState query={detail} />;
+  const app = detail.data;
+  const fields = formDataFields(app.formData).filter(field => field.value.trim());
+  const checklists = [...(app.checklists ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
+  const info: [string, string][] = [
+    ['Mã hồ sơ', app.applicationCode || 'Chưa có mã hồ sơ'],
+    ['Thủ tục', app.procedureTitle || 'Chưa có tên thủ tục'],
+    ['Trường hợp', app.caseCode || 'Không phân trường hợp'],
+    ['Trạng thái', workflowStatusLabel(app.status)],
+    ['Cán bộ phụ trách', app.assignedOfficerName || 'Chưa phân công'],
+  ];
+  return <div className="space-y-4">
+    <dl className="grid gap-3 sm:grid-cols-2">{info.map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="break-words text-sm font-semibold text-slate-900">{value}</dd></div>)}</dl>
+    <div className="space-y-2"><h4 className="text-sm font-semibold">Thông tin công dân khai</h4>
+      {fields.length ? <dl className="divide-y rounded-lg border">{fields.map(field => <div key={field.key} className="grid gap-1 px-3 py-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"><dt className="break-words text-sm text-slate-600">{field.label}</dt><dd className="break-words text-sm text-slate-900">{field.value}</dd></div>)}</dl>
+        : <EmptyState title="Hồ sơ chưa có thông tin tờ khai trực tuyến." />}
+    </div>
+    <div className="space-y-2"><h4 className="text-sm font-semibold">Thành phần hồ sơ</h4>
+      {checklists.length ? <ul className="divide-y rounded-lg border">{checklists.map(item => <li key={item.id} className="px-3 py-2 text-sm">
+        <p className="break-words font-medium text-slate-900">{item.title || 'Giấy tờ chưa có tên'}{item.isRequired && <span className="ml-1 text-red-600" aria-label="bắt buộc">*</span>}</p>
+        <p className="text-slate-600">{[item.submissionType && workflowStatusLabel(item.submissionType), item.documentCopyType && item.documentCopyType !== 'OTHER' && workflowStatusLabel(item.documentCopyType), item.quantityText || `Số lượng: ${item.quantity}`].filter(Boolean).join(' · ')}</p>
+      </li>)}</ul> : <EmptyState title="Hồ sơ chưa có danh sách thành phần." />}
+    </div>
+  </div>;
+}
+
+function ConsultationWorkspace({ applicationId }: { applicationId: string }) {
+  const [tab, setTab] = useState<'documents' | 'summary'>('documents');
+  const tabs = [{ value: 'documents', label: 'Tài liệu & Tờ khai' }, { value: 'summary', label: 'Thông tin hồ sơ' }] as const;
+  return <div className="space-y-4">
+    <p className="text-sm text-slate-600">Hồ sơ ở chế độ tham khảo chuyên môn. Bạn có thể xem chi tiết nhưng không chỉnh sửa thay cán bộ phụ trách.</p>
+    <div role="tablist" aria-label="Nội dung tham vấn" className="flex flex-wrap gap-2">{tabs.map(item => <Button key={item.value} role="tab" aria-selected={tab === item.value} size="small"
+      variant={tab === item.value ? 'primary' : 'outline'} onClick={() => setTab(item.value)}>{item.label}</Button>)}</div>
+    {tab === 'documents' ? <ConsultationDocuments applicationId={applicationId} /> : <ConsultationApplicationSummary applicationId={applicationId} />}
+  </div>;
+}
 
 function ConsultationDocuments({ applicationId }: { applicationId: string }) {
   const { user } = useStaffAccess();
-  const access = useQuery({ queryKey: ['staffing', user?.id, 'document-access', applicationId], queryFn: ({ signal }) => staffingApi.documentAccess(applicationId, signal), enabled: Boolean(user), retry: false, refetchInterval: 15000, refetchOnWindowFocus: 'always', refetchOnReconnect: 'always' });
+  const access = useQuery({ queryKey: ['staffing', user?.id, 'document-access', applicationId], queryFn: ({ signal }) => staffingApi.documentAccess(applicationId, signal), enabled: Boolean(user), retry: false, refetchOnMount: 'always', refetchOnWindowFocus: 'always', refetchOnReconnect: 'always' });
   const contents = useStaffQuery(['contents', applicationId, access.data?.version], signal => documentFormApi.getContents(applicationId, signal), access.isSuccess && access.data.allowed && access.isFetchedAfterMount);
-  const [selected, setSelected] = useState<{ id: string; fileName: string; form: boolean; version: number }>();
-  return <section className="space-y-3"><h3 className="font-bold">Tài liệu chỉ đọc</h3><p className="text-sm text-slate-600">Hồ sơ ở chế độ tham khảo chuyên môn. Bạn có thể xem chi tiết nhưng không chỉnh sửa thay cán bộ phụ trách.</p><QueryState query={access} />
-    {access.isSuccess && !access.data.allowed && <p role="alert">Bạn không còn quyền xem tài liệu.</p>}
-    {access.isSuccess && access.data.allowed && access.isFetchedAfterMount && <><p className="text-sm text-amber-800">Nếu tệp bị từ chối truy cập, vui lòng liên hệ quản trị viên để kiểm tra quyền xem.</p><QueryState query={contents} />{!contents.isError && contents.data && [...contents.data.submissions.map(d => ({ ...d, form: true })), ...contents.data.supportingDocuments.map(d => ({ ...d, form: false }))].map(d => <div key={d.id} className="rounded-lg border p-3"><Button variant="outline" disabled={!d.fileExists} onClick={() => setSelected({ ...d, version: access.data.version })}>{d.fileName}{!d.fileExists ? ' (tệp không khả dụng)' : ''}</Button></div>)}
-      {selected && selected.version === access.data.version && <DocumentFilePreview key={`${selected.id}-${selected.version}`} fileId={selected.id} fileName={selected.fileName} revision={`consultation-${applicationId}-${selected.version}`} accessDeniedMessage={selected.form ? 'Hiện chỉ cán bộ phụ trách hồ sơ mới mở được tờ khai Word; chuyên viên tham vấn chưa xem được. Vui lòng nhờ cán bộ phụ trách kiểm tra tài liệu hoặc báo quản trị viên để được cấp quyền.' : 'Dịch vụ tài liệu từ chối quyền xem giấy tờ này. Vui lòng báo quản trị viên kiểm tra quyền tham vấn.'} load={async signal => {
-        const latest = await staffingApi.documentAccess(applicationId, signal);
-        if (!latest.allowed || latest.version !== access.data.version) { setSelected(undefined); throw new Error('Quyền hoặc phiên bản tài liệu đã thay đổi. Vui lòng tải lại.'); }
-        return selected.form ? documentFormApi.officerDownloadSubmission(selected.id, signal) : documentFormApi.downloadSupportingDocument(selected.id, signal);
-      }} />}
+  const [choice, setChoice] = useState<{ id: string; version: number }>();
+  const version = access.data?.version;
+  const groups = [
+    { label: 'Tờ khai', form: true, files: contents.data?.submissions ?? [] },
+    { label: 'Giấy tờ đính kèm', form: false, files: contents.data?.supportingDocuments ?? [] },
+  ];
+  const files = groups.flatMap(group => group.files.map(file => ({ ...file, form: group.form })));
+  const available = files.filter(file => file.fileExists);
+  const selected = available.find(file => choice?.version === version && choice?.id === file.id) ?? available[0];
+  const deniedMessage = 'Không còn quyền xem tài liệu tham vấn. Phiếu có thể đã đóng hoặc hồ sơ đã thay đổi phiên bản hay người phụ trách.';
+  return <section className="space-y-3">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 className="font-bold">Tài liệu chỉ đọc</h3>
+      <RefreshButton label="Kiểm tra lại quyền xem" loading={access.isFetching} onClick={() => void access.refetch()} />
+    </div>
+    <QueryState query={access} />
+    {access.isSuccess && !access.data.allowed && <p role="alert">{deniedMessage}</p>}
+    {access.isSuccess && access.data.allowed && access.isFetchedAfterMount && <>
+      <QueryState query={contents} />
+      {contents.isSuccess && (files.length === 0 ? <EmptyState title="Hồ sơ chưa có tệp đính kèm hoặc tờ khai." />
+        : !selected ? <EmptyState title="Tệp không còn trên kho lưu trữ." />
+        : <>
+          {files.length > 1 && <p className="text-sm text-slate-600">Chọn tệp bên dưới để xem trước.</p>}
+          {groups.filter(group => group.files.length).map(group => <div key={group.label} className="space-y-2">
+            <h4 className="text-sm font-semibold">{group.label}</h4>
+            <div className="flex flex-wrap gap-2">{group.files.map(file => <Button key={file.id}
+              variant={selected.id === file.id ? 'primary' : 'outline'} aria-pressed={selected.id === file.id}
+              disabled={!file.fileExists} title={file.fileName} className="max-w-full"
+              onClick={() => setChoice({ id: file.id, version: access.data.version })}>
+              <span className="truncate">{file.fileName}{!file.fileExists ? ' (tệp không khả dụng)' : ''}</span>
+            </Button>)}</div>
+          </div>)}
+          <DocumentFilePreview key={`${selected.id}-${version}`} fileId={selected.id} fileName={selected.fileName}
+            revision={`consultation-${applicationId}-${version}`} accessDeniedMessage={deniedMessage}
+            load={async signal => {
+              const latest = await staffingApi.documentAccess(applicationId, signal);
+              if (!latest.allowed || latest.version !== version) {
+                void access.refetch();
+                throw new Error(deniedMessage);
+              }
+              try {
+                return await (selected.form ? documentFormApi.officerDownloadSubmission(selected.id, signal) : documentFormApi.downloadSupportingDocument(selected.id, signal));
+              } catch (error) {
+                if (isAxiosError(error) && [403, 404].includes(error.response?.status ?? 0)) void access.refetch();
+                throw error;
+              }
+            }} />
+        </>)}
     </>}
   </section>;
 }
@@ -110,14 +200,15 @@ function ConsultationCards({ items, onViewApplication }: { items: Consultation[]
     {officer && item.specialistId === user?.id && item.status !== 'CLOSED' && can('workflow.consultation.respond') && <Button variant="outline" onClick={() => setDocuments(item.applicationId)}>Xem tài liệu</Button>}
   </div></article>)}
     {action && renderForm(action)}
-    {documents && officer && can('workflow.consultation.respond') && <Modal open onOpenChange={open => !open && setDocuments(undefined)} title="Tài liệu tham vấn" className="sm:max-w-4xl"><ConsultationDocuments applicationId={documents} /></Modal>}
+    {documents && officer && can('workflow.consultation.respond') && <Modal open onOpenChange={open => !open && setDocuments(undefined)} title="Tài liệu tham vấn" className="sm:max-w-4xl"><ConsultationWorkspace applicationId={documents} /></Modal>}
   </div>;
 }
 export function ConsultationPanel({ application }: { application: DispatchApplication }) {
   const { manager, can } = useStaffAccess();
   const query = useStaffQuery(['consultations', application.id], signal => staffingApi.consultations(application.id, signal));
   const [create, setCreate] = useState(false);
-  const directory = useStaffDirectory(create && manager);
+  const candidates = useStaffQuery(['specialist-candidates', application.id], signal => staffingApi.specialistCandidates(application.id, signal), create && manager && can('workflow.dispatch.write'));
+  const candidatesReady = candidates.isSuccess && !candidates.isFetching;
   return <section className="space-y-3"><RefreshButton label="Làm mới tham vấn" loading={query.isFetching} onClick={() => void query.refetch()} />
     {manager && can('workflow.dispatch.write') && application.status === 'UNDER_REVIEW' && application.assignedOfficerId && <Button onClick={() => setCreate(true)}>Gửi yêu cầu tham vấn</Button>}
     {/* Backend chỉ cho tham vấn hồ sơ đang kiểm tra và đã có cán bộ phụ trách: giải thích khi chưa đủ điều kiện */}
@@ -127,9 +218,9 @@ export function ConsultationPanel({ application }: { application: DispatchApplic
     </p>}
     <QueryState query={query} empty={!query.data?.length} />{!query.isError && <ConsultationCards items={query.data ?? []} />}
     {create && <ActionForm title="Gửi yêu cầu tham vấn" description="Hệ thống sẽ chuyển yêu cầu đến chuyên viên cùng lĩnh vực đang trong ca trực để hỗ trợ giải đáp." fields={[
-      { name: 'specialistId', label: 'Chuyên viên', type: 'listbox', placeholder: 'Chọn chuyên viên', options: directory.isError || directory.isFetching ? [] : directory.data?.filter(o => o.isActive && o.roles.includes('FRONT_DESK_OFFICER') && !o.roles.includes('MANAGER') && o.id !== application.assignedOfficerId && (!application.procedureCategoryId || o.assignedCategories.includes(application.procedureCategoryId))).map(o => ({ value: o.id, label: o.fullName || o.username })) },
+      { name: 'specialistId', label: 'Chuyên viên', type: 'listbox', placeholder: 'Chọn chuyên viên', options: candidatesReady ? candidates.data.items.map(o => ({ value: o.officerId, label: o.fullName || 'Cán bộ chưa cập nhật tên', disabled: !o.eligible, description: o.blockingReasons.map(reason => officerBlockers[reason] || reason).join(' · ') })) : [] },
       { name: 'question', label: 'Câu hỏi', type: 'textarea', max: 4000 },
-    ]} validate={v => directory.isFetching || directory.isError || !directory.data?.some(o => o.id === v.specialistId) ? 'Danh sách cán bộ chưa tải xong. Vui lòng thử lại.' : undefined} submit={v => staffingApi.createConsultation(application.id, { specialistId: v.specialistId, expectedAssignmentVersion: application.assignmentVersion, question: v.question })} onClose={() => setCreate(false)}><QueryState query={directory} /></ActionForm>}
+    ]} validate={v => !candidatesReady || !candidates.data.items.some(o => o.officerId === v.specialistId && o.eligible) ? 'Vui lòng chọn chuyên viên đủ điều kiện.' : undefined} submit={v => staffingApi.createConsultation(application.id, { specialistId: v.specialistId, expectedAssignmentVersion: application.assignmentVersion, question: v.question })} onClose={() => setCreate(false)}><QueryState query={candidates} empty={candidatesReady && !candidates.data.items.length} />{candidates.data?.shiftCheckSkipped && <ShiftCheckTestNotice />}</ActionForm>}
   </section>;
 }
 const inboxFilters = [{ value: '', label: 'Tất cả trạng thái' }, { value: 'PENDING_DISPATCH', label: 'Chờ điều phối' }, { value: 'OPEN', label: 'Chờ trả lời' }, { value: 'ANSWERED', label: 'Đã trả lời' }, { value: 'CLOSED', label: 'Đã đóng' }];
