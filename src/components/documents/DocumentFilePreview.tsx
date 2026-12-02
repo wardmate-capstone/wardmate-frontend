@@ -22,7 +22,7 @@ export function DocumentFilePreview({ fileId, fileName, load, revision = '', acc
     {binary.isError && (isDocumentFileMissing(binary.error)
       ? <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{fileMissingMessage ?? documentFormError(binary.error)}</p>
       : <div role="alert"><p>{accessDeniedMessage && axios.isAxiosError(binary.error) && binary.error.response?.status === 403 ? accessDeniedMessage : documentFormError(binary.error)}</p><Button variant="outline" onClick={() => void binary.refetch()}>Thử tải lại tệp</Button></div>)}
-    {binary.data && <><Button size="small" variant="outline" onClick={() => downloadBlob(binary.data.blob, binary.data.fileName === 'tai-lieu' ? fileName : binary.data.fileName)}>Tải xuống {fileName}</Button><BinaryPreview key={`${fileId}-${revision}`} blob={binary.data.blob} fileName={fileName} /></>}
+    {binary.data && <><Button size="small" variant="outline" title={fileName} aria-label={`Tải xuống ${fileName}`} onClick={() => downloadBlob(binary.data.blob, binary.data.fileName === 'tai-lieu' ? fileName : binary.data.fileName)}>Tải xuống</Button><BinaryPreview key={`${fileId}-${revision}`} blob={binary.data.blob} fileName={fileName} /></>}
   </div>;
 }
 

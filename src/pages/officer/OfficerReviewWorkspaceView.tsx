@@ -126,7 +126,6 @@ export function OfficerReviewWorkspaceView({
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   const [commentError, setCommentError] = useState('');
-  const [isGeneratingAiReason, setIsGeneratingAiReason] = useState(false);
   const [dossierAiResult, setDossierAiResult] = useState<DossierAssistResultDto | null>(null);
   const [dossierAiLoading, setDossierAiLoading] = useState(false);
   const [dossierAiError, setDossierAiError] = useState<string | null>(null);
@@ -306,60 +305,6 @@ export function OfficerReviewWorkspaceView({
       setDossierAiLoading(false);
     }
   };
-
-  async function handleGenerateAiReason() {
-    if (isGeneratingAiReason || busy) return;
-    const wardCode = detail.data?.wardCode;
-    if (!wardCode) {
-      toast.error('Chưa xác định được phường/xã của hồ sơ. Vui lòng nhập lý do thủ công.');
-      return;
-    }
-    setIsGeneratingAiReason(true);
-    try {
-      const missingDocs = mandatoryChecklists
-        .filter((c) => c.status !== 'COMPLETED')
-        .map((c) => c.title || c.code);
-
-      const commentsList = openComments.map((c) => `${c.fieldLabel}: ${c.commentText}`);
-
-      const issues: string[] = [];
-      if (missingDocs.length > 0) {
-        issues.push(`Giấy tờ bắt buộc chưa đạt hoặc thiếu: ${missingDocs.join(', ')}`);
-      }
-      if (commentsList.length > 0) {
-        issues.push(`Chi tiết sai sót: ${commentsList.join('; ')}`);
-      }
-      if (issues.length === 0) {
-        issues.push('Hồ sơ cần rà soát lại thông tin theo quy định thủ tục hành chính');
-      }
-
-      const prompt = `Bạn đóng vai Cán bộ Một cửa tiếp nhận hồ sơ hành chính cấp Xã/Phường.
-Thủ tục: "${application.procedureName}".
-Hồ sơ của công dân có các điểm chưa đạt yêu cầu sau:
-${issues.map((it, idx) => `${idx + 1}. ${it}`).join('\n')}
-
-Hãy soạn 1 đoạn ngắn (dưới 120 từ), văn phong hành chính trang trọng, lịch sự, nêu rõ lý do từ chối tạm thời và hướng dẫn công dân bổ sung hoặc tải lên lại đúng giấy tờ để được tiền kiểm lại.
-Chỉ trả về nội dung lý do để gửi cho người dân, không thêm lời chào/kết thừa.`;
-
-      const res = await aiOcrApi.chat({
-        message: prompt,
-        wardCode,
-      });
-
-      if (res.answer) {
-        reasonForm.setValue('reason', res.answer.trim(), {
-          shouldValidate: true,
-          shouldDirty: true,
-        });
-        toast.success('Đã tạo gợi ý lý do bổ sung từ AI!');
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Không thể kết nối AI. Vui lòng nhập lý do thủ công.';
-      toast.error(msg);
-    } finally {
-      setIsGeneratingAiReason(false);
-    }
-  }
 
   async function confirmDecision() {
     if (decisionLock.current || !decision || !decisionContext || !editable) return;
@@ -1248,21 +1193,9 @@ Chỉ trả về nội dung lý do để gửi cho người dân, không thêm l
 
           {decision === 'revision' && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="text-sm font-semibold text-slate-800" htmlFor="decision-revision-reason">
-                  Lý do yêu cầu bổ sung <span className="text-red-500">*</span>
-                </label>
-                <button
-                  type="button"
-                  disabled={isGeneratingAiReason || busy}
-                  onClick={() => void handleGenerateAiReason()}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-purple-700 bg-purple-50 hover:bg-purple-100 rounded-lg border border-purple-200 transition-colors disabled:opacity-50"
-                  title="AI soạn lý do từ các mục chưa đạt"
-                >
-                  <Sparkle className={`size-3.5 ${isGeneratingAiReason ? 'animate-spin text-purple-600' : ''}`} />
-                  <span>{isGeneratingAiReason ? 'Đang tạo văn bản...' : 'AI gợi ý lý do'}</span>
-                </button>
-              </div>
+              <label className="block text-sm font-semibold text-slate-800" htmlFor="decision-revision-reason">
+                Lý do yêu cầu bổ sung <span className="text-red-500">*</span>
+              </label>
 
               {/* Mẫu nhanh hành chính */}
               <div className="flex flex-wrap items-center gap-1.5">

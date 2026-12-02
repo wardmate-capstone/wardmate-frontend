@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Skeleton, ErrorAlert } from '@/components/ui';
+import { appendDocxEmbeddedHtml, readDocxEmbeddedHtml } from '@/lib/docxEmbeddedHtml';
 
 const frameHtml = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:;"><style>html,body{margin:0;background:#e2e8f0}body{overflow:auto}.docx-wrapper{width:max-content;min-width:100%;box-sizing:border-box;padding:20px!important}section.docx{margin-bottom:20px!important}a{pointer-events:none}</style></head><body><div id="styles"></div><div id="document"></div></body></html>`;
 
@@ -42,6 +43,15 @@ export function DocxPreview({ blob }: { blob: Blob }) {
       await renderAsync(bytes, body, styles, { useBase64URL: true, renderAltChunks: false, renderComments: false });
       if (!element.isConnected || generation.current !== current) return;
       document.querySelectorAll('a').forEach(link => link.removeAttribute('href'));
+      if (!body.textContent?.trim() && !body.querySelector('img, svg, table, canvas')) {
+        const html = await readDocxEmbeddedHtml(bytes);
+        if (!element.isConnected || generation.current !== current) return;
+        if (html) appendDocxEmbeddedHtml(body.querySelector('section.docx article') ?? body, html);
+      }
+      if (!body.textContent?.trim() && !body.querySelector('img, svg, table, canvas')) {
+        setStatus('error');
+        return;
+      }
       setStatus('ready');
     } catch {
       if (element.isConnected && generation.current === current) setStatus('error');
@@ -69,7 +79,7 @@ export function DocxPreview({ blob }: { blob: Blob }) {
         </div>
       </div>
     )}
-    {status === 'error' && <ErrorAlert retryLabel="Thử dựng lại" onRetry={() => void render()}>Không thể xem trước tệp Word này. Bạn vẫn có thể tải mẫu về để mở bằng Word.</ErrorAlert>}
+    {status === 'error' && <ErrorAlert retryLabel="Thử dựng lại" onRetry={() => void render()}>Không thể xem trước tệp Word này trên web. Hãy tải tệp xuống và mở bằng Word.</ErrorAlert>}
     <iframe ref={frame} title="Nội dung biểu mẫu Word" sandbox="allow-same-origin" referrerPolicy="no-referrer" srcDoc={frameHtml} onLoad={() => void render()} className={`h-[55dvh] min-h-72 w-full rounded-xl border border-slate-200 bg-slate-200 ${status === 'error' ? 'hidden' : status === 'loading' ? 'invisible' : ''}`} />
   </div>;
 }

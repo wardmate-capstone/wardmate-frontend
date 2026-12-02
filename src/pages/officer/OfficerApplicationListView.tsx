@@ -464,7 +464,7 @@ export const OfficerApplicationListView: React.FC<OfficerApplicationListViewProp
                     {/* Thủ tục */}
                     <td>
                       {/* FE-18: giới hạn bề rộng ở phần tử bên trong (bảng tự giãn bỏ qua max-width của ô), tên dài cắt 2 dòng. */}
-                      <span className="block max-w-[14rem] font-medium text-slate-900 line-clamp-2 2xl:max-w-xs" title={app.procedureName}>
+                      <span className="line-clamp-2 max-w-[14rem] break-words font-medium text-slate-900 2xl:max-w-xs" title={app.procedureName}>
                         {app.procedureName}
                       </span>
                       <span className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">

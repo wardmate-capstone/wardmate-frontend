@@ -317,15 +317,16 @@ export function DossierChecklistView({ procedureName, checklist, applicationId, 
             {documents.map(x => (
               <div key={x.id} className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/40 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex max-w-full items-center gap-2.5 min-w-0">
                     <Paperclip size={18} className="shrink-0 text-slate-500" aria-hidden />
                     <div className="min-w-0">
                       <button
                         type="button"
-                        className="inline-flex items-center gap-1.5 break-all text-left text-xs sm:text-sm font-semibold text-slate-800 underline decoration-slate-300 underline-offset-4 hover:text-red-700"
+                        className="flex max-w-full items-center gap-1.5 text-left text-xs sm:text-sm font-semibold text-slate-800 underline decoration-slate-300 underline-offset-4 hover:text-red-700"
+                        title={x.fileName}
                         onClick={() => void download(x.id, false, x.fileName)}
                       >
-                        <span>{displayDocumentFileName(x.fileName)}</span>
+                        <span className="truncate">{displayDocumentFileName(x.fileName)}</span>
                         <DownloadSimple size={14} className="shrink-0 text-slate-400" aria-hidden />
                       </button>
                       <p className="text-[11px] text-slate-500">{x.quantity} bản{x.fileExists ? ' · Đã tải lên' : ' · Không tìm thấy tệp'}</p>
@@ -337,8 +338,8 @@ export function DossierChecklistView({ procedureName, checklist, applicationId, 
                       Xem giấy tờ
                     </Button>
                     {editable && (
-                      <Button variant="ghost" size="small" className="text-slate-400 hover:text-red-700 text-xs" disabled={busy} onClick={() => setRemoving({ id: x.id, name: x.fileName, item })}>
-                        Xóa {displayDocumentFileName(x.fileName)}
+                      <Button variant="ghost" size="small" aria-label={`Xóa giấy tờ ${x.fileName}`} className="text-slate-400 hover:text-red-700 text-xs" disabled={busy} onClick={() => setRemoving({ id: x.id, name: x.fileName, item })}>
+                        Xóa giấy tờ
                       </Button>
                     )}
                   </div>

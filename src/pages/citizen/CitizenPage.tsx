@@ -45,6 +45,7 @@ import {
   QrCode,
   Receipt,
   SidebarSimple,
+  Star,
   UserCircle,
   WarningCircle,
   XCircle,
@@ -451,7 +452,7 @@ export function CitizenPage({ embedded = false, initialSection = 'dashboard' }: 
     ] },
     { title: 'Tiện ích & Hỗ trợ', items: [
       { id: 'notifications', label: 'Thông báo', icon: Bell, fallbackRoles: citizenRole },
-      // Đánh giá dịch vụ gắn với từng hồ sơ nên chỉ mở từ nút trên dòng hồ sơ (danh sách, Tổng quan); section vẫn giữ.
+      { id: 'feedback', label: 'Đánh giá dịch vụ', icon: Star, permissions: ['document.submissions.read'] },
       { id: 'profile', label: 'Hồ sơ cá nhân', icon: UserCircle, permissions: ['iam.profile.read', 'iam.profile.write'] },
     ] },
   ];

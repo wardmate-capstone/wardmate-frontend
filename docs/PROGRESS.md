@@ -1,5 +1,42 @@
 # Tiến độ và bàn giao WardMate
 
+## Biểu mẫu "áp dụng chung" lọt sang trường hợp khác | 2026-12-02
+
+- Thủ tục trợ cấp xã hội hàng tháng (`947fae72-…`) để 4 biểu mẫu (Mẫu số 2a, 2b, 03, 1d) áp dụng chung nhưng mỗi mẫu chỉ gắn giấy tờ của một trường hợp. Workflow và bản xem trước tách mẫu không được giấy tờ nào trong trường hợp đang chọn tham chiếu thành mục riêng, nên TH-1 thừa 1 tờ khai và TH-2 thừa 3 tờ khai.
+- `scopeFormsToReferencingCases` (`src/lib/procedureCases.ts`): mẫu chung chỉ được giấy tờ theo trường hợp tham chiếu thì thuộc về đúng trường hợp đó, nhiều trường hợp dùng thì tách mỗi trường hợp một bản. `workflowRows` dùng hàm này nên bước chọn trường hợp khi tạo hồ sơ hiển thị TH-1 = 5 chung + 3 riêng, TH-2 = 5 + 1, khớp trang chi tiết thủ tục. `relinkProcedureFormCodes` cũng gọi hàm này khi mở trình sửa và khi lưu để sửa dữ liệu Catalog. Ca kiểm tra B1 cũ (mẫu của TH-1 thành dòng riêng ở TH-2) đổi theo quy tắc mới.
+- `node tests/procedure-cases-check.mjs` đạt 78/78, `npm run typecheck` đạt. Chạy hàm lọc với dữ liệu thật của 4 thủ tục nhiều trường hợp trên Azure: sau chuẩn hóa đều khớp. Dữ liệu chỉ đúng sau khi mở thủ tục trong trang quản lý và lưu lại; hồ sơ đã tạo trước đó vẫn giữ danh mục cũ.
+
+## Xem tài liệu tham vấn và timeout CCCD | 2026-12-01
+
+- Modal tự mở tệp khả dụng đầu tiên, ưu tiên tờ khai. Phân nhóm tệp, báo trạng thái trống hoặc mất tệp, kiểm tra lại quyền trước tải và sau lỗi 403/404. Danh sách ứng viên khi tạo tham vấn dùng endpoint eligibility của Workflow.
+- Quét CCCD chờ tối đa 95 giây và hướng dẫn thử lại hoặc nhập thủ công khi timeout. TypeScript và Playwright Edge với backend giả lập đạt cho tự mở DOCX, đổi sang PDF và thông báo 403.
+- Modal có thêm thẻ “Thông tin hồ sơ” chỉ đọc (mã hồ sơ, thủ tục, trường hợp, trạng thái, cán bộ phụ trách, dữ liệu tờ khai, thành phần hồ sơ) qua `GET /officer/applications/{id}` khi có quyền `workflow.read`. Lỗi 403/404 chỉ hiện ghi chú, không chặn phần xem tài liệu. `npm run typecheck` đạt.
+- Chưa xác minh production. Cần bản Workflow và DocumentForm tương ứng nhánh bàn giao cùng migration cho tham vấn nhiều lượt. Chưa tích hợp lịch sử phiên bản tệp (`file-versions`) trong modal.
+
+## Giới hạn tên thủ tục trong bảng hồ sơ cán bộ | 2026-12-01
+
+- `OfficerApplicationListView.tsx` bỏ lớp `block` xung đột với `line-clamp-2`. Tên dài hiển thị tối đa hai dòng và giữ tên đầy đủ trong tooltip. Chưa triển khai.
+
+## Hiển thị nội dung MHTML trong bản xem trước Word | 2026-12-01
+
+- `DocxPreview.tsx` dùng `docxEmbeddedHtml.ts` khi bản xem trước trống. Bộ đọc hỗ trợ phần HTML UTF-8 mã quoted-printable trong `.mht` hoặc `.mhtml` gắn qua `altChunk`, cùng dạng với tệp người dùng đã gửi. Chỉ sao chép văn bản và các phần tử định dạng được phép vào khung cách ly.
+- Playwright Edge đạt các ca DOCX thông thường, DOCX lỗi và DOCX altChunk giả lập với văn bản tiếng Việt, bảng, liên kết và script. Kiểm tra TypeScript và diff đạt. Chưa chạy Playwright bằng chính tệp người dùng hoặc triển khai.
+
+## Xem trước DOCX và tên tệp đính kèm | 2026-12-01
+
+- Tệp thử nghiệm chứa nội dung Word nhúng dạng MHTML qua `altChunk`. Trình xem web bỏ qua nội dung này. Khi không dựng được nội dung, `DocxPreview.tsx` hướng dẫn tải tệp xuống để mở bằng Word.
+- Danh sách giấy tờ rút tên tệp còn một dòng, dùng nhãn “Xóa giấy tờ” và “Tải xuống” ngắn gọn. Tệp tải về giữ tên gốc. `git diff --check` và `npm run typecheck` đạt. Chưa xác minh trên trình duyệt hoặc triển khai.
+
+## Khôi phục lối vào đánh giá dịch vụ | 2026-12-01
+
+- `src/pages/citizen/CitizenPage.tsx` đưa “Đánh giá dịch vụ” trở lại nhóm “Tiện ích & Hỗ trợ” cho công dân có quyền đọc hồ sơ. Mục này mở trang chọn hồ sơ để đánh giá. Chưa triển khai.
+- `npm run typecheck` đạt. Chưa kiểm tra trên trình duyệt.
+
+## Gỡ AI gợi ý lý do bổ sung | 2026-12-01
+
+- `src/pages/officer/OfficerReviewWorkspaceView.tsx` gỡ nút và hàm gọi AI soạn lý do trong hộp thoại yêu cầu bổ sung. Cán bộ vẫn có thể chọn mẫu nhanh hoặc nhập lý do rồi gửi yêu cầu. Chưa triển khai.
+- `npm run build` đạt. Vite báo cảnh báo từ thư viện phụ thuộc và kích thước bundle. Chưa kiểm tra trực tiếp trên trình duyệt.
+
 ## PROC-FORM-CODES-EDITOR — Sửa mã biểu mẫu ở màn chỉnh sửa thủ tục | 2026-12-01 01:54 (Asia/Saigon, UTC+07:00)
 
 - `src/lib/procedureCaseEdits.ts`, `src/lib/procedureValidation.ts` và `src/pages/procedure-manager/ProcedureApiEditor.tsx` dùng chung cách nối lại mã PDF với mã mẫu hiện có ngay khi hiển thị và khi chuẩn bị payload lưu. `src/pages/procedure-manager/ProcedureDraftWorkspace.tsx` dùng chung hàm này cho bản nháp. Nếu có cả mã PDF và mã đã tick, payload chỉ giữ một tham chiếu sau khi xác định được mẫu duy nhất.

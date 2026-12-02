@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import JSZip from 'jszip';
 import { mockWorkspaceAuth, authReply } from './fixtures/auth';
 import { mockCatalog, catalogReply, procedureId, formTemplateId, sampleProcedure } from './fixtures/procedures';
 import { createPreviewDocx } from './fixtures/formTemplateDocx';
@@ -39,7 +40,7 @@ async function openWarehouse(page: Page, permissions?: string[]) {
   const state = await mockForms(page);
   await page.goto('/procedure-manager?section=procedures');
   await page.getByRole('button', { name: 'Danh sách biểu mẫu', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Kho biểu mẫu Word' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Danh sách biểu mẫu', exact: true })).toBeVisible();
   await expect(page.getByText('Tờ khai kiểm thử', { exact: true })).toBeVisible();
   return state;
 }
@@ -395,6 +396,28 @@ test('invalid DOCX shows an honest preview failure and retains the download acti
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('alert')).toContainText('Không thể xem trước tệp Word');
   await expect(dialog.getByRole('button', { name: 'Tải mẫu Word', exact: true })).toBeEnabled();
+});
+
+test('MHTML altChunk DOCX shows its text and table without active HTML', async ({ page }) => {
+  await openWarehouse(page);
+  const zip = await JSZip.loadAsync(await createPreviewDocx());
+  zip.file('word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:altChunk r:id="htmlChunk"/></w:body></w:document>');
+  zip.file('word/_rels/document.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="htmlChunk" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/aFChunk" Target="/word/afchunk.mht"/></Relationships>');
+  zip.file('word/afchunk.mht', [
+    'Content-Type: multipart/related; boundary="test-part"', '',
+    '--test-part', 'Content-Type: text/html; charset=utf-8',
+    'Content-Transfer-Encoding: quoted-printable', '',
+    '<!doctype html><html><head><style>p{display:none}</style></head><body><p>T=E1=BB=9D khai nhúng</p><table><tr><td>Thông tin hồ sơ</td></tr></table><a href=3D"https://example.test">Liên kết</a><script>throw 1</script></body></html>',
+    '--test-part--', '',
+  ].join('\r\n'));
+  const body = await zip.generateAsync({ type: 'nodebuffer' });
+  await page.route('**/download-docx', route => authReply(route, { body, contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
+  await page.getByRole('button', { name: 'Xem mẫu Tờ khai kiểm thử', exact: true }).click();
+  const preview = page.frameLocator('iframe[title="Nội dung biểu mẫu Word"]');
+  await expect(preview.getByText('Tờ khai nhúng', { exact: true })).toBeVisible();
+  await expect(preview.getByRole('table')).toContainText('Thông tin hồ sơ');
+  await expect(preview.getByRole('link')).toHaveCount(0);
+  await expect(preview.locator('script')).toHaveCount(0);
 });
 
 test('save validation rejects missing or invalid business values without inventing defaults', async ({ page }) => {
