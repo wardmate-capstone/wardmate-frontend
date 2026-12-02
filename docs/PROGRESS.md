@@ -1,5 +1,13 @@
 # Tiến độ và bàn giao WardMate
 
+## Kho kiến thức AI: nút "Dùng lại" theo lý do ngừng dùng (KB-STALE-02) | 2026-12-02
+
+- `aiOcr.ts` nhận thêm `inactiveReason` ở danh sách/chi tiết nguồn, outcome `REACTIVATED` khi đồng bộ một thủ tục và số `reactivated` khi đồng bộ tất cả (mặc định 0 nếu BE chưa trả).
+- `isDeactivatedByProcedure` (`KnowledgeModals.tsx`): chỉ nguồn `PROCEDURE_UNPUBLISHED` hiện "Theo thủ tục" kèm gợi ý "Tự dùng lại khi thủ tục công khai lại và bấm Đồng bộ"; nguồn `MANUAL` (mọi loại: thủ tục, PDF, văn bản, FAQ) hiện nút "Dùng lại". Bản ghi thiếu lý do xử lý giống migration BE (thủ tục → theo thủ tục, loại khác → tắt tay). Chi tiết tài liệu hiện "Ngừng dùng · Theo thủ tục" và gợi ý.
+- "Dùng lại"/"Ngừng dùng" gặp 409 `knowledge.revision_conflict` thì tải lại tài liệu lấy revision mới và thử lại một lần; `knowledge.no_change` báo và tải lại danh sách như cũ.
+- Đồng bộ một thủ tục: `REACTIVATED` báo "Thủ tục đã công khai lại, nguồn AI được dùng lại."; câu báo `DEACTIVATED` bỏ ý "không tự bật lại". Đồng bộ tất cả thêm ô "Dùng lại".
+- `npx tsc --noEmit` đạt. Đã đối chiếu code BE nhánh `origin/kha`. Chưa chạy Playwright và chưa kiểm trên môi trường thật theo 3 bước trong bàn giao.
+
 ## Biểu mẫu "áp dụng chung" lọt sang trường hợp khác | 2026-12-02
 
 - Thủ tục trợ cấp xã hội hàng tháng (`947fae72-…`) để 4 biểu mẫu (Mẫu số 2a, 2b, 03, 1d) áp dụng chung nhưng mỗi mẫu chỉ gắn giấy tờ của một trường hợp. Workflow và bản xem trước tách mẫu không được giấy tờ nào trong trường hợp đang chọn tham chiếu thành mục riêng, nên TH-1 thừa 1 tờ khai và TH-2 thừa 3 tờ khai.

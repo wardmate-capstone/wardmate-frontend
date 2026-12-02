@@ -31,6 +31,20 @@ export const statusLabels: Record<string, { label: string; variant: 'neutral' | 
   EMBEDDING_FAILED: { label: 'Lỗi chuẩn bị cho AI', variant: 'danger' },
 };
 
+/** KB-STALE-02: gợi ý cho nguồn bị hệ thống tắt vì thủ tục bị ẩn. */
+export const PROCEDURE_UNPUBLISHED_HINT = 'Tự dùng lại khi thủ tục công khai lại và bấm Đồng bộ';
+
+/**
+ * KB-STALE-02: nguồn bị hệ thống tắt vì thủ tục không còn công khai → không cho "Dùng lại" tay,
+ * chỉ tự bật lại khi thủ tục công khai lại và bấm Đồng bộ. Nguồn tắt tay (MANUAL) thì được "Dùng lại".
+ * Bản ghi thiếu lý do (dữ liệu cũ) xử lý như BE đã backfill: thủ tục → do hệ thống, loại khác → tắt tay.
+ */
+export function isDeactivatedByProcedure(doc: Pick<KnowledgeDocumentSummary, 'isActive' | 'inactiveReason' | 'sourceType'>) {
+  if (doc.isActive) return false;
+  if (doc.inactiveReason) return doc.inactiveReason === 'PROCEDURE_UNPUBLISHED';
+  return doc.sourceType === 'PROCEDURE';
+}
+
 export function formatDateTime(value?: string | null) {
   return vnDateTime(value, value || '—');
 }
@@ -408,7 +422,8 @@ export function KnowledgeDetailModal({ documentId, onClose }: { documentId: stri
         <div className="grid gap-4 text-sm">
           <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
             <div><dt className="text-xs text-slate-500">Loại nguồn</dt><dd className="font-semibold">{sourceTypeLabels[doc.sourceType] ?? doc.sourceType}</dd></div>
-            <div><dt className="text-xs text-slate-500">Trạng thái</dt><dd className="flex flex-wrap gap-2"><Badge variant={statusLabels[doc.status]?.variant ?? 'neutral'}>{statusLabels[doc.status]?.label ?? doc.status}</Badge><Badge variant={doc.isActive ? 'success' : 'neutral'}>{doc.isActive ? 'Đang dùng' : 'Ngừng dùng'}</Badge></dd></div>
+            <div><dt className="text-xs text-slate-500">Trạng thái</dt><dd className="flex flex-wrap gap-2"><Badge variant={statusLabels[doc.status]?.variant ?? 'neutral'}>{statusLabels[doc.status]?.label ?? doc.status}</Badge><Badge variant={doc.isActive ? 'success' : 'neutral'}>{doc.isActive ? 'Đang dùng' : isDeactivatedByProcedure(doc) ? 'Ngừng dùng · Theo thủ tục' : 'Ngừng dùng'}</Badge></dd>
+              {isDeactivatedByProcedure(doc) && <dd className="mt-1 text-xs text-slate-500">{PROCEDURE_UNPUBLISHED_HINT}.</dd>}</div>
             <div><dt className="text-xs text-slate-500">Số đoạn</dt><dd className="font-semibold">{doc.chunkCount}</dd></div>
             <div><dt className="text-xs text-slate-500">Cập nhật</dt><dd className="font-semibold">{formatDateTime(doc.updatedAt)}</dd></div>
             {doc.sourceReference && <div className="sm:col-span-2"><dt className="text-xs text-slate-500">Nguồn</dt><dd className="break-all">{doc.sourceReference}</dd></div>}
@@ -478,7 +493,20 @@ const actionCopy: Record<KnowledgeAction, { title: string; description: string; 
 export function KnowledgeActionModal({ target, onClose }: { target: { action: KnowledgeAction; doc: KnowledgeDocumentSummary } | null; onClose: () => void }) {
   const [error, setError] = useState('');
   const run = useKnowledgeMutation(async ({ action, doc }: { action: KnowledgeAction; doc: KnowledgeDocumentSummary }) => {
-    if (action === 'activate' || action === 'deactivate') return knowledgeApi.setActive(doc.id, { expectedRevision: doc.revision, isActive: action === 'activate' });
+    if (action === 'activate' || action === 'deactivate') {
+      const isActive = action === 'activate';
+      try {
+        return await knowledgeApi.setActive(doc.id, { expectedRevision: doc.revision, isActive });
+      } catch (err) {
+        // KB-STALE-02: 409 revision_conflict → tải lại tài liệu lấy revision mới rồi thử lại một lần.
+        if (aiErrorCode(err) !== 'knowledge.revision_conflict') throw err;
+        const fresh = await knowledgeApi.get(doc.id);
+        if (fresh.isActive === isActive) throw err;
+        // Nguồn vừa bị hệ thống tắt theo thủ tục thì không bật tay được nữa → báo xung đột để người dùng xem lại.
+        if (isActive && isDeactivatedByProcedure(fresh)) throw err;
+        return knowledgeApi.setActive(doc.id, { expectedRevision: fresh.revision, isActive });
+      }
+    }
     return action === 'rechunk' ? knowledgeApi.rechunk(doc.id, doc.revision) : knowledgeApi.reindex(doc.id, doc.revision);
   });
   const busy = run.isPending;
@@ -524,7 +552,9 @@ const syncOutcomeMessages = {
   CREATED: 'Đã thêm thủ tục vào kho kiến thức.',
   UPDATED: 'Nội dung thủ tục đã thay đổi; đã chia đoạn lại.',
   UNCHANGED: 'Thủ tục không có thay đổi.',
-  DEACTIVATED: 'Thủ tục đã ngừng áp dụng hoặc bị xóa trong danh mục; tài liệu đã được ngừng dùng. Hệ thống không tự bật lại khi thủ tục áp dụng lại.',
+  DEACTIVATED: 'Thủ tục đang ẩn hoặc đã bị gỡ khỏi danh mục; nguồn AI đã ngừng dùng. Tự dùng lại khi thủ tục công khai lại và bấm Đồng bộ.',
+  // KB-STALE-02
+  REACTIVATED: 'Thủ tục đã công khai lại, nguồn AI được dùng lại.',
 } as const;
 
 export function ProcedureSyncModal({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -602,7 +632,7 @@ export function SyncAllModal({ open, onOpenChange }: { open: boolean; onOpenChan
       {result ? (
         <div className="grid gap-3 text-sm">
           <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {([['Đã quét', result.scanned], ['Thêm mới', result.created], ['Cập nhật', result.updated], ['Không đổi', result.unchanged], ['Ngừng dùng', result.deactivated], ['Lỗi', result.failed]] as const).map(([label, value]) => (
+            {([['Đã quét', result.scanned], ['Thêm mới', result.created], ['Cập nhật', result.updated], ['Không đổi', result.unchanged], ['Ngừng dùng', result.deactivated], ['Dùng lại', result.reactivated ?? 0], ['Lỗi', result.failed]] as const).map(([label, value]) => (
               <div key={label} className="rounded-xl bg-slate-50 p-3"><dt className="text-xs text-slate-500">{label}</dt><dd className="text-lg font-bold">{value}</dd></div>
             ))}
           </dl>

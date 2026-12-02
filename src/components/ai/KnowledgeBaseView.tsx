@@ -11,6 +11,8 @@ import {
 } from '@/hooks/useAiKnowledge';
 import {
   formatDateTime,
+  isDeactivatedByProcedure,
+  PROCEDURE_UNPUBLISHED_HINT,
   KnowledgeActionModal,
   KnowledgeCreateTextModal,
   KnowledgeDetailModal,
@@ -280,6 +282,7 @@ export function KnowledgeBaseView() {
                     const editable = doc.sourceType !== 'PROCEDURE';
                     // Chuẩn bị lại cho AI chỉ cần khi tài liệu đang dùng mà chưa sẵn sàng (chờ hoặc lỗi).
                     const needsReindex = doc.isActive && doc.status !== 'EMBEDDED';
+                    const byProcedure = isDeactivatedByProcedure(doc);
                     return (
                       <tr key={doc.id}>
                         <td className="max-w-[320px]">
@@ -293,9 +296,12 @@ export function KnowledgeBaseView() {
                           <div className="kb-row-actions">
                             {editable && <Button size="small" variant="ghost" onClick={() => setEditingId(doc.id)} aria-label={`Sửa ${doc.title}`}>Sửa</Button>}
                             {needsReindex && <Button size="small" variant="ghost" onClick={() => setAction({ action: 'reindex', doc })} aria-label={`Chuẩn bị lại cho AI ${doc.title}`}>Chuẩn bị lại cho AI</Button>}
-                            {/* L-28: nguồn đồng bộ từ thủ tục đang ẩn sẽ bị tác vụ đồng bộ tắt lại; bật bằng cách công khai lại thủ tục. */}
-                            {!doc.isActive && !editable ? (
-                              <span className="inline-flex min-h-9 items-center px-2 text-xs text-slate-500" title="Tài liệu đồng bộ từ thủ tục đang ẩn. Công khai lại thủ tục ở phân hệ Quản lý thủ tục để AI dùng lại.">Theo thủ tục</span>
+                            {/* KB-STALE-02: chỉ nguồn bị hệ thống tắt vì thủ tục bị ẩn mới khóa "Dùng lại"; nguồn tắt tay (mọi loại) được bật lại. */}
+                            {byProcedure ? (
+                              <span className="inline-flex min-h-9 flex-col items-end justify-center px-2 text-right text-xs leading-4 text-slate-500" title={`${PROCEDURE_UNPUBLISHED_HINT}.`}>
+                                <span className="font-semibold text-slate-600">Theo thủ tục</span>
+                                <span className="max-w-[200px]">{PROCEDURE_UNPUBLISHED_HINT}</span>
+                              </span>
                             ) : (
                             <Button size="small" variant="ghost" onClick={() => setAction({ action: doc.isActive ? 'deactivate' : 'activate', doc })} aria-label={`${doc.isActive ? 'Ngừng dùng' : 'Dùng lại'} ${doc.title}`}>
                               {doc.isActive ? 'Ngừng dùng' : 'Dùng lại'}

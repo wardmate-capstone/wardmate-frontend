@@ -248,6 +248,8 @@ const knowledgeSummaryFields = {
   createdAt: z.string(),
   updatedAt: z.string(),
   chunkedAt: z.string().nullish(),
+  // KB-STALE-02: lý do ngừng dùng — PROCEDURE_UNPUBLISHED (hệ thống tắt vì thủ tục bị ẩn), MANUAL (tắt tay); null khi đang dùng.
+  inactiveReason: z.string().nullish(),
 };
 const knowledgeSummarySchema = z.object({
   ...knowledgeSummaryFields,
@@ -301,7 +303,7 @@ const knowledgeSearchHitSchema = z.object({
   score: z.number(),
 });
 const procedureSyncSchema = z.object({
-  outcome: z.enum(["CREATED", "UPDATED", "UNCHANGED", "DEACTIVATED"]),
+  outcome: z.enum(["CREATED", "UPDATED", "UNCHANGED", "DEACTIVATED", "REACTIVATED"]),
   document: knowledgeSummarySchema.nullish(),
 });
 const procedureSyncAllSchema = z.object({
@@ -310,6 +312,8 @@ const procedureSyncAllSchema = z.object({
   updated: z.number(),
   unchanged: z.number(),
   deactivated: z.number(),
+  // KB-STALE-02: số nguồn thủ tục được bật lại vì thủ tục công khai lại
+  reactivated: z.number().default(0),
   failed: z.number(),
   complete: z.boolean(),
   failedProcedureIds: z.array(z.string()),
