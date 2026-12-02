@@ -123,11 +123,11 @@ try {
   eq('C1: số lượng lấy lớn hơn giữa giấy tờ và biểu mẫu', fallbackRows[0].quantity, 2);
   eq('C2: phát hiện giấy tờ sẽ bị ép bắt buộc', [...cases.formForcedRequired(fallbackItems, fallbackForms, []).entries()], [['GT', 'Mẫu GT']]);
   eq('C2: đã tham chiếu qua formCodes thì không ép', cases.formForcedRequired([{ ...fallbackItems[0], formCodes: ['GT'] }], fallbackForms, []).size, 0);
-  // B1: biểu mẫu chung chỉ được giấy tờ của TH-1 tham chiếu → ở TH-1 gắn vào giấy tờ, ở TH-2 thành dòng riêng (đúng như BE)
+  // B1: biểu mẫu chung chỉ được giấy tờ của TH-1 tham chiếu → thuộc TH-1; TH-2 không nhận thêm dòng tờ khai của TH-1
   const sharedForm = [{ formCode: 'CHUNG', formName: 'Mẫu chung', caseCode: null, isMandatory: true }];
   const caseItems = [item('A01', 'TH-1', { formCodes: ['CHUNG'] }), item('B01', 'TH-2')];
   eq('B1: TH-1 không có dòng biểu mẫu riêng', cases.workflowRows(caseItems, sharedForm, 'TH-1').map(r => r.key), ['c:A01']);
-  eq('B1: TH-2 có dòng biểu mẫu riêng', cases.workflowRows(caseItems, sharedForm, 'TH-2').map(r => r.key), ['c:B01', 'f:CHUNG']);
+  eq('B1: TH-2 không nhận biểu mẫu của TH-1', cases.workflowRows(caseItems, sharedForm, 'TH-2').map(r => r.key), ['c:B01']);
 
   // B3: chuyển giấy tờ sang trường hợp khác bỏ liên kết biểu mẫu không áp dụng
   const moveForms = [{ formCode: 'C', caseCode: null }, { formCode: 'A', caseCode: 'TH-1' }, { formCode: 'B', caseCode: 'TH-2' }];
@@ -211,6 +211,24 @@ try {
     ...optionalNumbers,
     contentPayload: { ...optionalNumbers.contentPayload, submissionMethods: [{ methodName: 'Trực tiếp', fees: [{ amount: -1 }] }] },
   }).map(i => i.path), ['contentPayload.submissionMethods.0.fees.0.amount']);
+
+  // Biểu mẫu để chung nhưng chỉ giấy tờ của một trường hợp dùng: chuyển về trường hợp đó, không rơi sang trường hợp khác.
+  const leakChecklist = [
+    { checklistId: 'DOC-1', itemName: 'Giấy tờ chung', caseCode: null, isMandatory: true },
+    { checklistId: 'GT-6', itemName: 'Tờ khai 2a', caseCode: 'TH-1', formCodes: ['2a'], isMandatory: true },
+    { checklistId: 'GT-9', itemName: 'Tờ khai 1d', caseCode: 'TH-2', formCodes: ['1d'], isMandatory: true },
+    { checklistId: 'GT-10', itemName: 'Tờ khai X ở TH-1', caseCode: 'TH-1', formCodes: ['X'], isMandatory: true },
+    { checklistId: 'GT-11', itemName: 'Tờ khai X ở TH-2', caseCode: 'TH-2', formCodes: ['X'], isMandatory: true },
+    { checklistId: 'DOC-2', itemName: 'Đơn chung', caseCode: null, formCodes: ['C'], isMandatory: true },
+  ];
+  const leakForms = ['2a', '1d', 'X', 'C', 'R'].map(formCode => ({ formCode, formName: 'Mẫu ' + formCode, caseCode: null, isMandatory: true }));
+  const scoped = edits.relinkProcedureFormCodes({ checklistSchema: leakChecklist, formDefinitions: leakForms }).formDefinitions;
+  eq('mẫu chỉ một trường hợp dùng về đúng trường hợp; nhiều trường hợp dùng thì tách bản; mẫu của giấy tờ chung hoặc không ai dùng giữ chung',
+    scoped.map(f => `${f.formCode}:${f.caseCode ?? ''}`), ['2a:TH-1', '1d:TH-2', 'X:TH-1', 'X:TH-2', 'C:', 'R:']);
+  eq('trường hợp 2 không còn tờ khai của trường hợp 1',
+    cases.dossierPreview(leakChecklist, scoped, 'TH-2').map(x => x.name), ['Giấy tờ chung', 'Tờ khai 1d', 'Tờ khai X ở TH-2', 'Đơn chung', 'Mẫu R']);
+  const untouched = { checklistSchema: leakChecklist.slice(0, 1), formDefinitions: [{ formCode: 'R', formName: 'R', caseCode: null }] };
+  eq('không có gì cần sửa thì giữ nguyên đối tượng', edits.relinkProcedureFormCodes(untouched), untouched);
 
   console.log(`${checks}/${checks} procedure case checks passed; 0 network requests.`);
 } finally {

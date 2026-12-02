@@ -92,7 +92,7 @@ export type WorkflowRow<I, F> = {
  */
 export function workflowRows<I extends PreviewChecklist, F extends PreviewForm>(checklist: readonly I[], forms: readonly F[], caseCode?: string | null): WorkflowRow<I, F>[] {
   const items = applicableItems(checklist, caseCode);
-  const pool = applicableItems(forms, caseCode);
+  const pool = applicableItems(scopeFormsToReferencingCases(checklist, forms), caseCode);
   const byCode = new Map(pool.map(form => [form.formCode, form]));
   const referenced = new Set<string>();
   const rows: WorkflowRow<I, F>[] = items.map(item => {
@@ -111,6 +111,28 @@ export function workflowRows<I extends PreviewChecklist, F extends PreviewForm>(
     }
   }
   return rows;
+}
+
+/**
+ * Biểu mẫu để "áp dụng chung" nhưng chỉ được giấy tờ của trường hợp cụ thể tham chiếu thì thuộc về đúng trường hợp đó
+ * (nhiều trường hợp cùng dùng thì tách mỗi trường hợp một bản). Nếu coi là chung, trường hợp khác sẽ nhận thêm
+ * một dòng tờ khai không thuộc trường hợp người dân đã chọn (vd. TH-1 nhận "Tờ khai của đối tượng" của TH-2).
+ */
+export function scopeFormsToReferencingCases<F extends HasCase & { formCode?: string | null }>(checklist: readonly (HasCase & { formCodes?: readonly unknown[] | null })[], forms: readonly F[]): F[] {
+  let changed = false;
+  const next = forms.flatMap(form => {
+    const code = form.formCode ?? '';
+    if (!code || caseKey(form.caseCode) !== null) return [form];
+    const owners = checklist.filter(item => Array.isArray(item.formCodes) && item.formCodes.some(x => x === code)).map(item => caseKey(item.caseCode));
+    // Không giấy tờ nào tham chiếu, hoặc giấy tờ chung tham chiếu: giữ áp dụng chung.
+    if (!owners.length || owners.includes(null)) return [form];
+    // Bỏ trường hợp đã có sẵn biểu mẫu cùng mã để không tạo mã trùng trong một trường hợp.
+    const cases = [...new Set(owners as string[])].filter(c => !forms.some(other => other !== form && other.formCode === code && other.caseCode === c));
+    if (!cases.length) return [form];
+    changed = true;
+    return cases.map(caseCode => ({ ...form, caseCode }));
+  });
+  return changed ? next : (forms as F[]);
 }
 
 /**

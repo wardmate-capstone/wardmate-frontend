@@ -1,4 +1,4 @@
-import { applicableItems, caseKey } from '@/lib/procedureCases';
+import { applicableItems, caseKey, scopeFormsToReferencingCases } from '@/lib/procedureCases';
 
 /** Thao tác dữ liệu trường hợp trong trình sửa thủ tục (WF-CASE-01). Dữ liệu là JSON thô của form, không phải DTO đã kiểm tra. */
 type Row = Record<string, unknown>;
@@ -40,7 +40,11 @@ export function relinkProcedureFormCodes<T>(value: T): T {
   const { checklistSchema, formDefinitions } = record(value);
   if (!Array.isArray(checklistSchema) || !Array.isArray(formDefinitions)) return value;
   const linkedChecklist = relinkChecklistFormCodes(checklistSchema, rows(formDefinitions));
-  return linkedChecklist === checklistSchema ? value : { ...value, checklistSchema: linkedChecklist };
+  // Lưu thủ tục cũng gán biểu mẫu về đúng trường hợp để Workflow tạo hồ sơ khớp bản xem trước.
+  type Scopable = { caseCode?: string | null; formCode?: string | null; formCodes?: unknown[] | null };
+  const scopedForms = scopeFormsToReferencingCases(linkedChecklist as Scopable[], formDefinitions as Scopable[]);
+  if (linkedChecklist === checklistSchema && scopedForms === formDefinitions) return value;
+  return { ...value, checklistSchema: linkedChecklist, formDefinitions: scopedForms };
 }
 
 /** Đổi mã trường hợp và mọi chỗ đang trỏ tới mã cũ (giấy tờ, biểu mẫu, cách nộp, mức phí). */
