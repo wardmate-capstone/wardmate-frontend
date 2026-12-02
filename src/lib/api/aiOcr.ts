@@ -400,7 +400,7 @@ export const aiOcrApi = {
         data,
         {
           signal,
-          timeout: 95000,
+          timeout: 180000,
           suppressSessionExpiry: true,
           headers: { "Content-Type": undefined },
         },
@@ -464,7 +464,7 @@ export const aiOcrApi = {
           conversationId: input.conversationId || null,
           wardCode: input.wardCode || "WARD_001",
         },
-        { signal, suppressSessionExpiry: true, timeout: 75000 },
+        { signal, suppressSessionExpiry: true, timeout: 180000 },
       );
 
       return chatCompletionSchema.parse(response.data);
@@ -551,7 +551,7 @@ export const aiOcrApi = {
           documentId: input.documentId,
           expectedType: input.expectedType || undefined,
         },
-        { signal, suppressSessionExpiry: true, timeout: 35000 },
+        { signal, suppressSessionExpiry: true, timeout: 90000 },
       );
       return documentVerificationSchema.parse(response.data);
     } catch (err: unknown) {
@@ -598,7 +598,7 @@ export const aiOcrApi = {
       const response = await api.post(
         aiPath(`/api/v1/ai-ocr/applications/${applicationId}/dossier-assist`),
         input ?? { includeSubmissions: true, includeSupportingDocuments: true },
-        { signal, timeout: 65000 },
+        { signal, timeout: 180000 },
       );
       return dossierAssistResultSchema.parse(response.data);
     } catch (err: unknown) {

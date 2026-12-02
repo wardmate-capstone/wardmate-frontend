@@ -37,6 +37,7 @@ import {
   Trash,
 } from '@phosphor-icons/react';
 import { Button } from '@/components/ui';
+import { BrandMark } from '@/components/brand/BrandMark';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { documentFormError, downloadBlob, validateDocumentFile } from '@/lib/api/documentForms';
 import { displayDocumentFileName } from '@/lib/documentFileName';
@@ -373,7 +374,7 @@ export default function DocxOnlineEditor({
       {/* ======================================================== */}
       {/* 1. TOP APPLICATION STUDIO BAR                            */}
       {/* ======================================================== */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-3 sm:px-5 shadow-2xs z-20">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-3 sm:px-5 shadow-2xs z-20 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         {/* Left: Back button + File Title + Status Pill */}
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <Button
@@ -447,8 +448,14 @@ export default function DocxOnlineEditor({
           )}
         </div>
 
+        {/* Center: WardMate logo */}
+        <div className="hidden md:flex items-center justify-center gap-2 select-none" aria-hidden="true">
+          <BrandMark size={28} className="size-7 object-contain" />
+          <span className="text-sm font-bold tracking-tight text-red-800">WardMate</span>
+        </div>
+
         {/* Right: Actions (Shortcut hint, Reference toggle, Download, Close) */}
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2 md:justify-self-end">
           {/* Quick keyboard hint */}
           {!readOnly && (
             <span className="hidden xl:inline text-xs text-slate-600 mr-1">
