@@ -1,5 +1,32 @@
 # Tiến độ và bàn giao WardMate
 
+## Tra cứu thủ tục công khai (`/thu-tuc`): làm gọn giao diện | 2026-12-04
+
+- Chỉ đổi UI. Tìm kiếm, lọc lĩnh vực, phân trang (PAGE_SIZE 5), route chi tiết, gợi ý (`useProcedureSuggestions`/`suggestionQuery`) và Hỏi Đáp AI giữ nguyên.
+- `ProceduresPage.tsx`: thẻ đưa lĩnh vực + mã lên trước, tên sau, cho cả hai biến thể (bản nhúng vốn đã theo thứ tự này).
+- `public-pages.css` (chỉ `.public-procedures`):
+  - Khung chung rộng 1360px, padding 24px (16px trên điện thoại); hero và danh sách dùng cùng căn lề.
+  - Hero gọn: h1 28–36px, padding 4/28px, ô tìm 52px.
+  - Gợi ý dạng chip (bo 18px, chữ 13px).
+  - Sidebar lĩnh vực 272px (228px trên tablet), dính dưới header (99px dưới 1024px, 150px từ 1024px vì header desktop cao 134px), cuộn trong sidebar khi quá dài, tên tự xuống dòng.
+  - Thẻ 3 vùng: lĩnh vực trái, mã phải / tên đầy đủ 17px weight 600 / "Xem hướng dẫn" góc dưới phải. Bo 10px, cách nhau 12px.
+  - Phân trang: nút thường nền trắng viền nhẹ, trang hiện tại đỏ, nút disabled nền xám, không nhấc khi hover.
+  - Điện thoại vẫn dùng ô chọn lĩnh vực phía trên danh sách như trước.
+- Test: `procedures-ui.spec.ts` đổi bo góc thẻ 12→10px, thêm kiểm tra thẻ 3 vùng/sticky và test mới "sidebar dính dưới header, chuyển trang không che tiêu đề kết quả" (1440, 900).
+- Kiểm tra: typecheck, lint, build đạt. Playwright (mock) `procedures-ui` 3/3, `procedure-detail` đạt. Còn hỏng, không liên quan trang này: `public-search-chat:140` (test chờ lệ phí trên thẻ, nhưng danh sách cố ý chỉ hiện tên), `public-search-chat:49` (ảnh logo nút AI, lúc đạt lúc hỏng), `landing:134`, `landing:170` (trang hồ sơ, trang quản trị).
+- Giới hạn: nút Hỏi Đáp AI nổi vẫn có lúc đè lên "Xem hướng dẫn" khi cuộn qua (vị trí nút thuộc `AiChatWidget`, ngoài phạm vi). Nhãn gợi ý vẫn được rút gọn từ dữ liệu như trước; tên đầy đủ ở tooltip. Header công khai vẫn rộng 1240px nên không thẳng lề với khung 1360px. Chưa xem trên dữ liệu thật. Chưa commit.
+
+## Thêm thủ tục: chuyển Modal thành trang riêng | 2026-12-03
+
+- Chỉ đổi UI/UX, không đổi API/payload/validation/nghiệp vụ. Nút "+ Thêm thủ tục" mở `/procedure-manager/procedures/create` (hoặc `/quan-ly-thu-tuc/procedures/create`), nằm trong layout có sẵn (giữ sidebar, header). Khi `ProcedureManagerPage` được nhúng (`embedded`), trang tạo hiện tại chỗ, không đổi URL. Mở URL tạo mà thiếu quyền `procedure.create` thì hiện thông báo chưa có quyền.
+- `ProcedureCreatePage.tsx` (mới): breadcrumb, nút quay lại, tiêu đề, ghi chú (*). Nút quay lại, breadcrumb và Hủy dùng chung `guard.requestClose` (hỏi trước khi bỏ thay đổi). Chọn mục khác trên sidebar khi đang tạo cũng hỏi như vậy. Lưu, xác nhận công khai, chống gửi trùng (`lock`) giữ nguyên. Lưu xong (hoặc Hủy) về danh sách thủ tục; nếu lưu thành công thì mở chi tiết thủ tục vừa tạo.
+- `ProcedureApiEditor.tsx`: thêm prop tùy chọn `pageFooter`. Có prop này thì dùng stepper dọc (sticky, "Phần x/7", trạng thái đang nhập/có lỗi), khung nội dung của từng phần và thanh hành động cố định (checkbox, Hủy, Phần trước, Phần tiếp theo, Lưu). Không truyền thì giữ bố cục cũ cho chi tiết, bản nháp và phiên bản. Chưa có logic "đã hoàn thành phần" nên stepper chưa có dấu tích.
+- `workspace-ui.css`: thêm `.pm-create-page` để làm phẳng các nhóm trường (`pm-group`) và giãn cách lưới 20/24px, chỉ áp dụng trong trang tạo.
+- Test: cập nhật `procedure-manager.spec.ts` (3 test tạo + thêm test trang 1366×768 / 390px) và `form-templates.spec.ts` (`:329`, `:587`; `:587` trước đó tìm nút "Tạo thủ tục"/"Đóng hộp thoại" không còn tồn tại).
+- Kiểm tra: typecheck, `npm run lint`, `npm run build` đạt. Playwright (mock) `procedure-manager.spec.ts` 32/32 đạt. `form-templates` + `admin-procedures-readonly`: 15 test hỏng dùng selector không còn trong source (dialog "Chỉnh sửa thủ tục", ô chọn biểu mẫu inline nay đã nằm trong modal "Chọn từ kho", nút phân trang "Trước" ở danh sách Admin) và một test timeout khi `goto`. Chưa có baseline nên chưa so trùng HEAD; cần làm mới riêng.
+- Vòng 2 (theo ảnh người dùng): bỏ header phụ (breadcrumb, nút quay lại, tiêu đề, mô tả); giữ h1 `sr-only` cho trình đọc màn hình và chuyển chú thích (*) vào đầu khung nội dung. Nguyên nhân footer không sát đáy: `.admin-workspace` không có chiều cao và `.admin-main` giới hạn `max-w-[1540px]`. Từ `lg`, workspace có class `is-procedure-create` cao 100dvh dạng flex cột; `.pm-create-main` dùng `flex:1; min-height:0`, không giới hạn max-width, padding 20/24px. Grid gồm hàng `minmax(0,1fr)` (stepper 248px + khung nội dung `overflow-y:auto`) và hàng footer `flex-shrink:0`. Chỉ khung nội dung cuộn; chuyển phần thì khung cuộn về đầu. Dưới `lg` giữ luồng tự nhiên, footer dính đáy. Margin âm của footer chuyển sang CSS dưới `.admin-main` để không tràn ra ngoài khi trang được nhúng. Test mới: 1366×768 và 1920×1080 kiểm tra footer sát đáy, trang không cuộn, chỉ khung nội dung cuộn, vị trí footer/stepper/khung không đổi khi sang phần 4, dữ liệu giữ khi chuyển phần. Vòng 2: lint, build đạt; `procedure-manager.spec` 33/33 + `form-templates:587` đạt.
+- Giới hạn: nút Back của trình duyệt không hỏi bỏ thay đổi (BrowserRouter không có `useBlocker`; trước đây Modal cũng vậy). Reload vẫn có cảnh báo `beforeunload`. Chưa xem trên dữ liệu thật. Chưa commit.
+
 ## Kho kiến thức AI: nút "Dùng lại" theo lý do ngừng dùng (KB-STALE-02) | 2026-12-02
 
 - `aiOcr.ts` nhận thêm `inactiveReason` ở danh sách/chi tiết nguồn, outcome `REACTIVATED` khi đồng bộ một thủ tục và số `reactivated` khi đồng bộ tất cả (mặc định 0 nếu BE chưa trả).

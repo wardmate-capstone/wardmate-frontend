@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Eye, Plus } from '@phosphor-icons/react';
 import { relinkProcedureFormCodes } from '@/lib/procedureCaseEdits';
 import { getProcedureIssues, ProcedureErrorsContext, ProcedureFieldPrefix, type ProcedureValidationError } from "@/lib/procedureValidation";
@@ -212,6 +212,7 @@ export function ProcedureApiEditor({
   validationError,
   onTemplateCreated,
   extractionNotes,
+  pageFooter,
 }: {
   value: Row;
   onChange: (value: Row) => void;
@@ -224,6 +225,11 @@ export function ProcedureApiEditor({
   onTemplateCreated?: (newTemplate: { id: string; code: string; title: string }, updatedList: Row[]) => void | Promise<void>;
   /** Cảnh báo AI bóc tách về giấy tờ/trường hợp, hiện ở phần Thành phần hồ sơ. */
   extractionNotes?: string[];
+  /**
+   * Bố cục trang nhập liệu (Thêm thủ tục): thanh phần dọc bên trái, nội dung bên phải và thanh hành động cố định
+   * gộp nút chuyển phần với các nút của trang. Không truyền thì giữ bố cục cũ (chi tiết, bản nháp, phiên bản).
+   */
+  pageFooter?: { confirm: ReactNode; cancel: ReactNode; submit: ReactNode };
 }) {
   const value = relinkProcedureFormCodes(rawValue);
   // Gộp thêm danh mục vừa tạo nhanh bằng nút "Tạo danh mục"
@@ -235,9 +241,14 @@ export function ProcedureApiEditor({
   const [previewOpen, setPreviewOpen] = useState(false);
   const stepButtons = useRef<(HTMLButtonElement | null)[]>([]);
   // Chuyển phần bằng thanh bước/nút dưới: về đầu nội dung để không phải cuộn ngược (goToIssue tự cuộn tới ô lỗi)
+  const contentBox = useRef<HTMLElement>(null);
   const openStep = (next: number) => {
     setStep(next);
-    requestAnimationFrame(() => root.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
+    requestAnimationFrame(() => {
+      // Trang Thêm thủ tục trên desktop chỉ cuộn khung nội dung: đưa khung về đầu phần mới
+      contentBox.current?.scrollTo({ top: 0 });
+      root.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    });
   };
   useEffect(() => {
     stepButtons.current[step]?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -288,9 +299,62 @@ export function ProcedureApiEditor({
     "Căn cứ pháp lý",
     "Thông tin khác",
   ];
+  const page = Boolean(pageFooter);
+  const stepDescriptions = [
+    "Định danh, cơ quan thực hiện, yêu cầu và kết quả giải quyết của thủ tục.",
+    "Giấy tờ cần nộp hoặc xuất trình, chia theo từng trường hợp nếu có.",
+    "Trình tự thực hiện chung và các bước riêng của từng trường hợp.",
+    "Cách thức nộp hồ sơ, thời hạn giải quyết và các mức phí, lệ phí.",
+    "Biểu mẫu, tờ khai gắn với thủ tục.",
+    "Văn bản pháp luật làm căn cứ cho thủ tục.",
+    "Nội dung bổ sung không thuộc các phần trên.",
+  ];
+  // Thanh phần dọc của trang Thêm thủ tục: cùng nút/sự kiện với thanh ngang, chỉ khác bố cục.
+  // Chưa có logic xác định "đã hoàn thành" nên chỉ có trạng thái đang nhập / có lỗi.
+  const verticalStepNav = (
+    <nav aria-label="Các phần nội dung thủ tục" className="pm-create-steps min-w-0">
+      <div className="rounded-lg border border-slate-200 bg-white p-2 lg:sticky lg:top-24">
+        <p className="px-2 pb-2 pt-1 text-xs text-slate-500">
+          Phần <strong className="text-slate-900">{step + 1}/{tabItems.length}</strong>
+        </p>
+        <ol className="flex gap-1 overflow-x-auto pb-1 [scrollbar-width:thin] lg:flex-col lg:overflow-visible lg:pb-0">
+          {tabItems.map((label, index) => {
+            const active = step === index;
+            const hasIssue = issues.some(issue => issue.step === index);
+            return (
+              <li key={label} className="shrink-0">
+                <button
+                  type="button"
+                  ref={(el) => { stepButtons.current[index] = el; }}
+                  onClick={() => openStep(index)}
+                  aria-pressed={active}
+                  aria-current={active ? "step" : undefined}
+                  className={`flex min-h-11 w-full items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800 lg:whitespace-normal ${
+                    active
+                      ? "bg-red-50 font-bold text-red-800 lg:shadow-[inset_3px_0_0_#b91c1c]"
+                      : hasIssue
+                        ? "font-semibold text-red-700 hover:bg-red-50"
+                        : "font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                  }`}
+                >
+                  <span className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold ${active ? "bg-red-700 text-white" : hasIssue ? "bg-red-100 text-red-800" : "bg-slate-100 text-slate-600"}`}>{index + 1}</span>
+                  <span className="min-w-0 flex-1">{label}</span>
+                  {hasIssue && <span className="shrink-0 rounded bg-red-100 px-1.5 text-[11px] font-semibold text-red-800">Có lỗi</span>}
+                  {index === 1 && (extractionNotes?.length ?? 0) > 0 && <span className="shrink-0 rounded bg-amber-100 px-1 text-[11px] text-amber-900">AI cần kiểm tra</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    </nav>
+  );
   return (
-    <ProcedureErrorsContext.Provider value={errors}><div ref={root} className="min-w-0 space-y-5">
-      <nav
+    <ProcedureErrorsContext.Provider value={errors}><div
+      ref={root}
+      className={page ? "pm-create-page grid min-w-0 scroll-mt-24 gap-5 lg:grid-cols-[248px_minmax(0,1fr)]" : "min-w-0 space-y-5"}
+    >
+      {page ? verticalStepNav : <nav
         aria-label="Các phần nội dung thủ tục"
         // shadow trắng phía trên che phần đệm của vùng cuộn để nội dung không lộ phía trên thanh bước
         className="sticky top-0 z-20 -mx-1 border-b border-slate-200 bg-white px-1 pb-3 pt-1 shadow-[0_-1.5rem_0_0_#fff]"
@@ -330,7 +394,23 @@ export function ProcedureApiEditor({
             );
           })}
         </ol>
-      </nav>
+      </nav>}
+      {/* Bố cục cũ: khối bọc chỉ gom nội dung (space-y như trước); trang Thêm thủ tục: khung nội dung của phần */}
+      <section
+        ref={contentBox}
+        aria-labelledby={page ? "procedure-step-heading" : undefined}
+        className={page ? "pm-create-content min-w-0 space-y-6 rounded-lg border border-slate-200 bg-white p-4 sm:p-6" : "min-w-0 space-y-5"}
+      >
+      {page && (
+        <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-slate-200 pb-4">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-red-800">Phần {step + 1}</p>
+            <h2 id="procedure-step-heading" className="mt-1 text-lg font-bold text-slate-950">{tabItems[step]}</h2>
+            <p className="mt-1 text-sm text-slate-600">{stepDescriptions[step]}</p>
+          </div>
+          {!disabled && <p className="text-xs text-slate-500"><span className="font-bold text-red-600">*</span> là thông tin bắt buộc</p>}
+        </header>
+      )}
       {issues.length > 0 && (
         <div className="rounded-2xl border border-red-200 bg-red-50/70 p-4 text-sm text-red-900 shadow-xs">
           <div className="flex items-center gap-2 font-bold text-red-800 mb-2">
@@ -374,7 +454,7 @@ export function ProcedureApiEditor({
         {step === 0 && (
           <div className="space-y-5">
             {/* Nhóm 1: Định danh — chỉ Mã, Danh mục, Tên là bắt buộc */}
-            <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-4">
+            <div className="pm-group rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-4">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">Định danh thủ tục</h4>
               <div className="grid gap-4 sm:grid-cols-2">
                 <FieldInput field={{ key: "procedureCode", label: "Mã thủ tục", required: true, kind: "text", placeholder: "VD: 1.001776" }} value={value.procedureCode} change={(next) => set("procedureCode", next)} />
@@ -416,7 +496,7 @@ export function ProcedureApiEditor({
             </div>
 
             {/* Nhóm 2: Cơ quan & quyết định công bố */}
-            <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-4">
+            <div className="pm-group rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-4">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">Cơ quan & quyết định công bố</h4>
               <div className="grid gap-4 sm:grid-cols-2">
                 <FieldInput field={{ key: "issuingAuthority", label: "Cơ quan ban hành", kind: "text" }} value={value.issuingAuthority} change={(next) => set("issuingAuthority", next)} />
@@ -427,7 +507,7 @@ export function ProcedureApiEditor({
             </div>
 
             {/* Nhóm 3: Danh sách nhiều mục (tùy chọn) */}
-            <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-4">
+            <div className="pm-group rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-4">
               <div>
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">Cơ quan, cấp và địa chỉ liên quan</h4>
                 <p className="mt-1 text-xs text-slate-500">Không bắt buộc. Mỗi dòng một mục.</p>
@@ -443,7 +523,7 @@ export function ProcedureApiEditor({
             </div>
 
             {/* Nhóm 2c: Yêu cầu, điều kiện & mô tả */}
-            <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-4">
+            <div className="pm-group rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-4">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">Yêu cầu, điều kiện & mô tả</h4>
               <FieldInput field={{ key: "requirements", path: "contentPayload.requirements", label: "Yêu cầu, điều kiện thực hiện", rows: 4 }} value={content.requirements} change={(next) => setContent("requirements", String(next ?? "").trim() ? next : null)} />
               <FieldInput field={{ key: "description", path: "contentPayload.description", label: "Mô tả", rows: 3 }} value={content.description} change={(next) => setContent("description", String(next ?? "").trim() ? next : null)} />
@@ -451,7 +531,7 @@ export function ProcedureApiEditor({
             </div>
 
             {/* Nhóm 3: Thời hạn, Lệ phí & Kết quả */}
-            <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-4">
+            <div className="pm-group rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-4">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">Thời hạn, Lệ phí & Kết quả</h4>
               <div className="grid gap-4 sm:grid-cols-2">
                 <FieldInput field={{ key: "feeSummary", label: "Tóm tắt lệ phí", kind: "text", hint: "Để trống để hệ thống tự tóm tắt từ phần Thời hạn & lệ phí." }} value={value.feeSummary} change={(next) => set("feeSummary", next)} />
@@ -611,6 +691,37 @@ export function ProcedureApiEditor({
           </section>
         )}
       </fieldset>
+      </section>
+      {pageFooter ? (
+        // Thanh hành động cố định đáy vùng nội dung (không che thanh bên); nằm trong luồng nên không che phần cuối biểu mẫu
+        <div className="pm-create-footer sticky bottom-0 z-20 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-slate-200 bg-white px-4 py-3 lg:col-span-2">
+          <div className="min-w-0 flex-1 basis-72">{pageFooter.confirm}</div>
+          {/* Điện thoại: lưới 2×2 để các nút không xô lệch; từ sm trở lên một hàng */}
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:justify-end">
+            {pageFooter.cancel}
+            <Button
+              type="button"
+              variant="outline"
+              size="toolbar"
+              className="border-slate-300 text-slate-700 hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900"
+              disabled={step === 0}
+              onClick={() => openStep(Math.max(0, step - 1))}
+            >
+              ← Phần trước
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="toolbar"
+              disabled={step === tabItems.length - 1}
+              onClick={() => openStep(Math.min(tabItems.length - 1, step + 1))}
+            >
+              Phần tiếp theo →
+            </Button>
+            {pageFooter.submit}
+          </div>
+        </div>
+      ) : (
       <div className="sticky bottom-0 z-20 -mx-1 flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-1 py-3 shadow-[0_1.5rem_0_0_#fff]">
         <Button
           type="button"
@@ -634,6 +745,7 @@ export function ProcedureApiEditor({
           Phần tiếp theo →
         </Button>
       </div>
+      )}
     </div></ProcedureErrorsContext.Provider>
   );
 }

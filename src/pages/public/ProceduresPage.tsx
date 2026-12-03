@@ -272,14 +272,14 @@ export function ProceduresPage({ embedded = false }: { embedded?: boolean }) {
                       className="procedure-result-row group"
                       aria-label={'Xem ' + procedure.title}
                     >
+                      {/* Thẻ 3 vùng: lĩnh vực + mã | tên đầy đủ (không cắt) | "Xem hướng dẫn" ở góc dưới phải */}
                       <span className="procedure-result-copy">
-                        {!embedded && <strong>{procedure.title}</strong>}
                         <span className="procedure-result-labels">
                           <small>{procedure.categoryName}</small>
                           {procedure.procedureCode && <span>Mã: {procedure.procedureCode}</span>}
                         </span>
                         {/* Danh sách chỉ hiện tên thủ tục; thời gian, lệ phí xem ở trang chi tiết */}
-                        {embedded && <strong>{procedure.title}</strong>}
+                        <strong>{procedure.title}</strong>
                       </span>
                       <span className="procedure-result-action">
                         <span className="procedure-action-label">Xem hướng dẫn</span><ArrowRight size={18} aria-hidden="true" />

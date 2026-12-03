@@ -25,8 +25,14 @@ test('lookup keeps readable cards and filters within public and citizen layouts'
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       const card = page.locator('.procedure-result-row').first();
       if (path === '/thu-tuc') {
-        await expect(card).toHaveCSS('border-top-left-radius', '12px');
+        await expect(card).toHaveCSS('border-top-left-radius', '10px');
         await expect(page.getByLabel('Tên thủ tục hoặc nhu cầu của bạn')).toHaveCSS('border-top-left-radius', '12px');
+        // Thẻ 3 vùng: tên dùng hết bề ngang thẻ, "Xem hướng dẫn" nằm dưới tên ở góc phải
+        const title = await card.locator('strong').boundingBox(); const action = await card.locator('.procedure-result-action').boundingBox(); const box = await card.boundingBox();
+        expect(action!.y).toBeGreaterThanOrEqual(title!.y + title!.height);
+        expect(box!.x + box!.width - (action!.x + action!.width)).toBeLessThanOrEqual(21);
+        await expect(card.locator('strong')).toHaveCSS('text-overflow', 'clip');
+        if (width >= 768) await expect(page.locator('.procedures-filter')).toHaveCSS('position', 'sticky');
       }
       await expect(card).toContainText('Mã: TEST-KS');
       await expect(card).toHaveAccessibleName('Xem Đăng ký khai sinh từ API');
@@ -60,4 +66,28 @@ test('submit searches immediately, clear removes pending text and pagination kee
   await expect(page.getByText('Chưa tìm thấy thủ tục phù hợp')).toBeVisible();
   await page.getByRole('button', { name: 'Xem tất cả thủ tục', exact: true }).click();
   await expect(page.locator('.procedures-list > li')).toHaveCount(5);
+});
+
+test('lookup sidebar sticks below the public header and paging keeps the results title visible', async ({ page }) => {
+  await mockCatalog(page);
+  for (const width of [1440, 900]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto('/thu-tuc');
+    await expect(page.locator('.procedures-list > li')).toHaveCount(5);
+    await page.getByRole('button', { name: 'Trang sau', exact: true }).click();
+    await expect(page.locator('#procedures-results-title')).toBeFocused();
+    await page.waitForTimeout(600);
+    const tops = await page.evaluate(() => ({
+      header: document.querySelector('header')!.getBoundingClientRect().bottom,
+      title: document.querySelector('#procedures-results-title')!.getBoundingClientRect().top,
+    }));
+    expect(tops.title).toBeGreaterThanOrEqual(tops.header);
+    await page.getByRole('button', { name: 'Trang trước', exact: true }).click();
+    await page.mouse.wheel(0, 900); await page.waitForTimeout(400);
+    const filter = await page.evaluate(() => ({
+      header: document.querySelector('header')!.getBoundingClientRect().bottom,
+      top: document.querySelector('.procedures-filter')!.getBoundingClientRect().top,
+    }));
+    expect(filter.top).toBeGreaterThanOrEqual(filter.header);
+  }
 });

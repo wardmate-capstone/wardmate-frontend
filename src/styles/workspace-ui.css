@@ -371,3 +371,32 @@
 
 /* Rà soát UI 28/11: chừa chỗ cho nút nổi "Hỏi Đáp AI" ở góc phải dưới để không che nút thao tác cuối trang. */
 .citizen-layout .admin-main { padding-bottom: 6rem; }
+
+/* ── Trang Thêm thủ tục (ProcedureApiEditor có pageFooter) ─────
+   Nhóm trường trong một phần thành khối phẳng ngăn bằng đường kẻ, tránh thẻ lồng trong thẻ nội dung. */
+.pm-create-page .pm-group { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.pm-create-page .pm-group + .pm-group { padding-top: 24px; border-top: 1px solid #e2e8f0; }
+.pm-create-page .procedure-fields [class*="grid-cols-"] { column-gap: 24px; row-gap: 20px; }
+
+/* Trang Thêm thủ tục: thanh hành động rộng bằng vùng nội dung (bù padding của .admin-main) */
+.admin-main.pm-create-main { max-width: none; padding: 20px 16px 0; }
+.admin-main.pm-create-main .pm-create-footer { margin-inline: -16px; padding-inline: 16px; }
+@media (min-width: 640px) {
+  .admin-main.pm-create-main { padding: 20px 24px 0; }
+  .admin-main.pm-create-main .pm-create-footer { margin-inline: -24px; padding-inline: 24px; }
+}
+/* Desktop: khung chiều cao theo flex — Header | Main (flex:1) → [Phần | Nội dung cuộn] + Footer đáy.
+   Chỉ khung nội dung cuộn; header, thanh bên, thanh phần và footer đứng yên. */
+@media (min-width: 1024px) {
+  .admin-workspace.is-procedure-create { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+  .admin-workspace.is-procedure-create > .admin-topbar { flex-shrink: 0; }
+  .admin-workspace.is-procedure-create > .pm-create-main { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; width: 100%; }
+  .pm-create-main > * { margin-block: 0 !important; }
+  .pm-create-main > .pm-create-shell { display: flex; flex: 1; flex-direction: column; gap: 16px; min-height: 0; min-width: 0; }
+  .pm-create-shell > * { margin-block: 0 !important; flex-shrink: 0; }
+  .pm-create-shell > .pm-create-page { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr) auto; row-gap: 16px; }
+  .pm-create-shell .pm-create-steps { min-height: 0; }
+  .pm-create-shell .pm-create-steps > div { position: static; max-height: 100%; overflow-y: auto; }
+  .pm-create-shell .pm-create-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .admin-main.pm-create-main .pm-create-footer { position: static; }
+}

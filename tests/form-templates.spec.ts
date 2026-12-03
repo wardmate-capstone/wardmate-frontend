@@ -342,7 +342,7 @@ test('picker uses the warehouse despite catalog bridge failure, keeps selections
   });
   await page.goto('/procedure-manager?section=procedures');
   await page.getByRole('button', { name: 'Thêm thủ tục', exact: true }).click();
-  const editor = page.getByRole('dialog');
+  const editor = page.getByRole('main');
   await editor.getByRole('button', { name: /5 Biểu mẫu/ }).click();
   await expect(editor.getByRole('button', { name: 'CHUA-TEP · Mẫu chưa có tệp', exact: true })).toBeDisabled();
   await editor.getByRole('button', { name: 'BM-01 · Tờ khai kiểm thử', exact: true }).click();
@@ -589,14 +589,15 @@ test('new procedure shows Vietnamese field errors and asks before discarding ent
   const catalog = await mockCatalog(page);
   await page.goto('/procedure-manager?section=procedures');
   await page.getByRole('button', { name: 'Thêm thủ tục', exact: true }).click();
-  const editor = page.getByRole('dialog', { name: 'Thêm thủ tục', exact: true });
-  await editor.getByRole('checkbox').check();
-  await editor.getByRole('button', { name: 'Tạo thủ tục', exact: true }).click();
+  await expect(page).toHaveURL(/\/procedure-manager\/procedures\/create$/);
+  const editor = page.getByRole('main');
+  await editor.getByRole('checkbox', { name: /xác nhận công khai/ }).check();
+  await editor.getByRole('button', { name: 'Tạo và công khai', exact: true }).click();
   await expect(editor.getByLabel('Mã thủ tục', { exact: true })).toBeFocused();
   await expect(editor.getByLabel('Mã thủ tục', { exact: true })).toHaveAttribute('aria-invalid', 'true');
   expect(catalog.requests.some(request => request.method === 'POST')).toBe(false);
   await editor.getByLabel('Mã thủ tục', { exact: true }).fill('NEW-01');
-  await editor.getByRole('button', { name: 'Đóng hộp thoại', exact: true }).click();
+  await editor.getByRole('button', { name: 'Hủy', exact: true }).click();
   const confirm = page.getByRole('dialog', { name: 'Bỏ thay đổi chưa lưu?', exact: true });
   await expect(confirm).toBeVisible();
   await confirm.getByRole('button', { name: 'Tiếp tục chỉnh sửa', exact: true }).click();

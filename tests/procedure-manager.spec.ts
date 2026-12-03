@@ -315,7 +315,8 @@ test('procedure editor selects a real DocumentForm option instead of a manual id
   });
   await page.goto('/procedure-manager?section=procedures');
   await page.getByRole('button', { name: 'Thêm thủ tục', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: /Biểu mẫu/ }).click();
+  await expect(page).toHaveURL(/\/procedure-manager\/procedures\/create$/);
+  await page.getByRole('main').getByRole('button', { name: /5 Biểu mẫu/ }).click();
   // Bước Biểu mẫu chọn mẫu qua hộp thoại "Chọn biểu mẫu từ kho" (FormLibraryModal), không nhập mã tay.
   await page.getByRole('button', { name: 'Chọn từ kho' }).click();
   const library = page.getByRole('dialog', { name: 'Chọn biểu mẫu từ kho' });
@@ -328,13 +329,17 @@ test('procedure editor selects a real DocumentForm option instead of a manual id
 test('manager create sends full reviewed form without invented defaults', async ({ page }) => {
   await mockWorkspaceAuth(page, ['PROCEDURE_MANAGER']); const state = await mockCatalog(page);
   await page.goto('/procedure-manager?section=procedures'); await page.getByRole('button', { name: 'Thêm thủ tục', exact: true }).click();
-  const dialog = page.getByRole('dialog');
+  // Thêm thủ tục là trang riêng (không còn Modal)
+  await expect(page).toHaveURL(/\/procedure-manager\/procedures\/create$/);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const dialog = page.getByRole('main');
   await expect(dialog.getByLabel('Mã thủ tục', { exact: true })).toHaveValue('');
   for (const [label, value] of [['Mã thủ tục', 'TEST-NEW'], ['Tên thủ tục', 'Thủ tục mới từ API'], ['Cấp thực hiện', 'Cấp Xã'], ['Đối tượng thực hiện', 'Công dân'], ['Tóm tắt lệ phí', 'Theo quy định'], ['Tóm tắt thời hạn', 'Theo quy định']]) await dialog.getByLabel(label, { exact: true }).fill(value);
   await dialog.getByLabel('Danh mục', { exact: true }).selectOption('1');
-  await dialog.getByRole('checkbox').check();
+  await dialog.getByRole('checkbox', { name: /xác nhận công khai/ }).check();
   await dialog.getByRole('button', { name: 'Tạo và công khai' }).click();
-  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\/procedure-manager\?section=procedures$/);
+  expect(state.requests.filter(r => r.method === 'POST')).toHaveLength(1);
   const request = state.requests.find(r => r.method === 'POST');
   expect(request?.path).toBe('/api/v1/procedure-manager/procedures');
   expect(request?.body?.categoryId).toBe(1);
@@ -445,17 +450,52 @@ test('read-only procedure permission hides mutating actions and blocks draft wor
   expect(state.requests.some((request) => request.path === '/api/v1/procedure-manager/drafts')).toBe(false);
 });
 
-test('manager and editor fit mobile and focus stays in modal', async ({ page }) => {
+test('manager and create page fit mobile without horizontal overflow', async ({ page }) => {
   await mockWorkspaceAuth(page, ['PROCEDURE_MANAGER']); await mockCatalog(page);
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto('/procedure-manager?section=procedures');
   await page.screenshot({ path: 'test-results/procedure-api-manager-mobile.png', fullPage: true });
   await page.getByRole('button', { name: 'Thêm thủ tục', exact: true }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await page.keyboard.press('Tab');
-  expect(await page.getByRole('dialog').evaluate(node => node.contains(document.activeElement))).toBe(true);
+  await expect(page).toHaveURL(/\/procedure-manager\/procedures\/create$/);
+  await expect(page.getByRole('heading', { name: 'Thêm thủ tục', level: 1 })).toHaveCount(1);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: 'test-results/procedure-api-editor-mobile.png', fullPage: true });
-  await page.keyboard.press('Escape'); await expect(page.getByRole('dialog')).toHaveCount(0);
+  // Chưa nhập gì: Hủy về danh sách ngay, không hỏi xác nhận
+  await page.getByRole('button', { name: 'Hủy', exact: true }).click();
+  await expect(page).toHaveURL(/\/procedure-manager\?section=procedures$/);
 });
+
+for (const [width, height] of [[1366, 768], [1920, 1080]] as const) {
+  test(`create page fills ${width}x${height}: footer at bottom, only content scrolls, layout stable across steps`, async ({ page }) => {
+    await mockWorkspaceAuth(page, ['PROCEDURE_MANAGER']); await mockCatalog(page);
+    await page.setViewportSize({ width, height });
+    await page.goto('/procedure-manager/procedures/create');
+    const main = page.getByRole('main');
+    const steps = main.getByRole('navigation', { name: 'Các phần nội dung thủ tục' });
+    const content = main.locator('.pm-create-content');
+    const footer = main.locator('.pm-create-footer');
+    await expect(steps.getByRole('button')).toHaveCount(7);
+    await expect(steps.getByText('1/7')).toBeVisible();
+    // Không còn header phụ trong trang
+    await expect(main.getByRole('button', { name: 'Quay lại danh sách thủ tục' })).toHaveCount(0);
+    await main.getByLabel('Mã thủ tục', { exact: true }).fill('KEEP-01');
+    const measure = async () => ({ steps: await steps.boundingBox(), content: await content.boundingBox(), footer: await footer.boundingBox() });
+    const first = await measure();
+    expect(Math.abs(first.footer!.y + first.footer!.height - height)).toBeLessThanOrEqual(1);
+    expect(first.steps!.x + first.steps!.width).toBeLessThan(first.content!.x);
+    // Trang không cuộn; phần 1 dài nên chỉ khung nội dung cuộn
+    expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight && document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect(await content.evaluate(el => el.scrollHeight > el.clientHeight && getComputedStyle(el).overflowY === 'auto')).toBe(true);
+    await page.screenshot({ path: `test-results/procedure-create-page-${width}.png` });
+    await steps.getByRole('button', { name: /Thời hạn & lệ phí/ }).click();
+    await expect(main.getByRole('heading', { name: 'Thời hạn & lệ phí', level: 2 })).toBeVisible();
+    expect(await measure()).toEqual(first);
+    await page.screenshot({ path: `test-results/procedure-create-page-${width}-step4.png` });
+    await main.getByRole('button', { name: '← Phần trước', exact: true }).click();
+    await steps.getByRole('button', { name: /Thông tin chung/ }).click();
+    await expect(main.getByLabel('Mã thủ tục', { exact: true })).toHaveValue('KEEP-01');
+  });
+}
 
 test('public search waits for a pause instead of requesting each keystroke', async ({ page }) => {
   const state = await mockCatalog(page);
@@ -488,7 +528,7 @@ test('dashboard retains actual metrics and recent procedures without empty place
 test('WF-CASE-01: giấy tờ chung, trường hợp (accordion), đổi mã, xóa trường hợp và xem trước như công dân', async ({ page }) => {
   await mockWorkspaceAuth(page, ['PROCEDURE_MANAGER']); const state = await mockCatalog(page);
   await page.goto('/procedure-manager?section=procedures'); await page.getByRole('button', { name: 'Thêm thủ tục', exact: true }).click();
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('main');
   await dialog.getByLabel('Mã thủ tục', { exact: true }).fill('TEST-CASES');
   await dialog.getByLabel('Tên thủ tục', { exact: true }).fill('Thủ tục nhiều trường hợp');
   await dialog.getByLabel('Danh mục', { exact: true }).selectOption('1');
@@ -538,9 +578,9 @@ test('WF-CASE-01: giấy tờ chung, trường hợp (accordion), đổi mã, x�
   await expect(page.getByText('Đã chuyển giấy tờ sang trường hợp “Đăng ký lần đầu”.')).toBeVisible();
   await expect(dialog.locator('details').filter({ hasText: /Mã LAN-DAU/ }).locator('summary').first()).toContainText('2 giấy tờ riêng');
 
-  await dialog.getByRole('checkbox').check();
+  await dialog.getByRole('checkbox', { name: /xác nhận công khai/ }).check();
   await dialog.getByRole('button', { name: 'Tạo và công khai' }).click();
-  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/\/procedure-manager\?section=procedures$/);
   const body = state.requests.find(r => r.method === 'POST')?.body as { contentPayload: { cases: { caseCode: string; caseName: string }[] }; checklistSchema: { itemName: string; caseCode: string | null }[] };
   expect(body.contentPayload.cases.map(c => [c.caseCode, c.caseName])).toEqual([['LAN-DAU', 'Đăng ký lần đầu']]);
   expect(body.checklistSchema.map(x => [x.itemName, x.caseCode])).toEqual([['Tờ khai chung', null], ['Giấy chứng sinh', 'LAN-DAU'], ['Đơn trình báo mất', 'LAN-DAU']]);

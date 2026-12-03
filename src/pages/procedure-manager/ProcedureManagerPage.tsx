@@ -2,14 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import '@/styles/workspace-ui.css';
 import { useAutoStackTables } from '@/hooks/useAutoStackTables';
 import { Plus } from '@phosphor-icons/react';
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { UnifiedProcedureSidebar as ProcedureManagerSidebar, type ProcedureNavSection } from "@/components/layout/RoleWorkspaceSidebars";
 import {
   ProcedureManagerHeader,
   sectionTitles,
 } from "./ProcedureManagerHeader";
 import { UnifiedSelfProfileView } from "@/components/profile/UnifiedSelfProfileView";
-import { Button, CardGridSkeleton, Modal } from "@/components/ui";
+import { Button, CardGridSkeleton } from "@/components/ui";
 import { ProcedureFeedback } from "@/components/ui/ProcedureFeedback";
 import { useProcedureQuery } from "@/hooks/useProcedureQuery";
 import {
@@ -22,10 +22,10 @@ import { ProcedureCategoriesView } from "./ProcedureCategoriesView";
 import { ProcedureApiList } from "./ProcedureApiList";
 import { ProcedureApiDetail } from "./ProcedureApiDetail";
 import {
-  ProcedureApiEditor,
   emptyProcedure,
   validateProcedure,
 } from "./ProcedureApiEditor";
+import { ProcedureCreatePage } from "./ProcedureCreatePage";
 import { ProcedureDraftWorkspace } from "./ProcedureDraftWorkspace";
 import { ProcedureVersionsModal } from "./ProcedureVersionsModal";
 import { toast } from "@/components/ui/Toast";
@@ -39,9 +39,15 @@ import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 
 export function ProcedureManagerPage({ embedded = false, readOnly = false, initialSection = "dashboard" }: { embedded?: boolean; readOnly?: boolean; initialSection?: ProcedureNavSection } = {}) {
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const routerNavigate = useNavigate();
+  // Thêm thủ tục là trang riêng: /procedure-manager/procedures/create (hoặc /quan-ly-thu-tuc/...).
+  // Khi nhúng trong workspace khác (embedded) không đổi URL, trang tạo hiện tại chỗ.
+  const basePath = location.pathname.startsWith("/quan-ly-thu-tuc") ? "/quan-ly-thu-tuc" : "/procedure-manager";
+  const onCreatePath = !embedded && /\/procedures\/create\/?$/.test(location.pathname);
   const rawParamSection = params.get("section") as ProcedureNavSection | null;
   const validSection = (rawParamSection && ['dashboard', 'procedures', 'drafts', 'categories', 'forms', 'ai-knowledge', 'profile'].includes(rawParamSection)) ? rawParamSection : null;
-  const [section, setSection] = useState<ProcedureNavSection>(readOnly ? 'procedures' : (validSection ?? initialSection));
+  const [section, setSection] = useState<ProcedureNavSection>(readOnly || onCreatePath ? 'procedures' : (validSection ?? initialSection));
 
   useEffect(() => {
     const s = params.get("section") as ProcedureNavSection | null;
@@ -54,7 +60,7 @@ export function ProcedureManagerPage({ embedded = false, readOnly = false, initi
   const [selected, setSelected] = useState<ProcedureSummary>();
   const [viewingVersions, setViewingVersions] = useState<ProcedureSummary | null>(null);
   const [revision, setRevision] = useState(0);
-  const [creating, setCreating] = useState(false);
+  const [embeddedCreating, setEmbeddedCreating] = useState(false);
   const [input, setInput] = useState<Record<string, unknown>>(emptyProcedure);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -62,10 +68,20 @@ export function ProcedureManagerPage({ embedded = false, readOnly = false, initi
   const [draftPending, setDraftPending] = useState(false);
   const lock = useRef(false);
   const [validationError, setValidationError] = useState<ProcedureValidationError | null>(null);
-  const guard = useUnsavedChanges(creating && JSON.stringify(input) !== JSON.stringify(emptyProcedure()), busy);
   const { profile } = useUserProfile();
   const user = useAuthStore((s) => s.user);
   const can = (permission: string) => !readOnly && (user?.permissions.includes(permission) ?? false);
+  const creatingRequested = !readOnly && (embedded ? embeddedCreating : onCreatePath);
+  const creating = creatingRequested && can("procedure.create");
+  const guard = useUnsavedChanges(creating && JSON.stringify(input) !== JSON.stringify(emptyProcedure()), busy);
+  // Rời trang tạo (thay cho đóng Modal): về danh sách thủ tục, hoặc mục khác khi chọn trên thanh bên
+  const closeCreate = (next: ProcedureNavSection = "procedures") => {
+    if (embedded) {
+      setEmbeddedCreating(false);
+      return;
+    }
+    routerNavigate({ pathname: basePath, search: next === "dashboard" ? "" : `?section=${next}` });
+  };
   const procedureManagerName =
     profile?.fullName?.trim() || user?.username || "Chuyên viên";
   const categories = useProcedureQuery(
@@ -93,13 +109,20 @@ export function ProcedureManagerPage({ embedded = false, readOnly = false, initi
       );
       return;
     }
-    setSection(next);
-    setSelected(undefined);
-    if (next === "drafts") {
-      setParams({ section: "drafts" });
-    } else {
-      setParams({});
-    }
+    const go = () => {
+      setSection(next);
+      setSelected(undefined);
+      if (creatingRequested) {
+        closeCreate(next);
+      } else if (next === "drafts") {
+        setParams({ section: "drafts" });
+      } else {
+        setParams({});
+      }
+    };
+    // Đang ở trang Thêm thủ tục: dùng cùng cơ chế hỏi trước khi bỏ thay đổi như nút Hủy
+    if (creating) guard.requestClose(go);
+    else go();
   };
   const openCreate = () => {
     if (!can('procedure.create')) return;
@@ -107,7 +130,35 @@ export function ProcedureManagerPage({ embedded = false, readOnly = false, initi
     setInput(emptyProcedure());
     setConfirmed(false);
     setError("");
-    setCreating(true);
+    setSection("procedures");
+    setSelected(undefined);
+    if (embedded) setEmbeddedCreating(true);
+    else routerNavigate(`${basePath}/procedures/create`);
+  };
+  const submitCreate = async () => {
+    if (!can('procedure.create') || lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const data = validateProcedure(input);
+      // Ô xác nhận quyết định trạng thái: không tick = lưu ẩn (isActive: false)
+      const created = await procedureApi.create(data, confirmed);
+      closeCreate();
+      setRevision((v) => v + 1);
+      setSelected(created);
+      toast.success(confirmed ? "Đã tạo và công khai thủ tục." : "Đã lưu thủ tục ở trạng thái ẩn.");
+    } catch (e) {
+      if (e instanceof ProcedureValidationError) {
+        setValidationError(e);
+        setError("");
+      } else {
+        setError(procedureError(e));
+      }
+    } finally {
+      setBusy(false);
+      lock.current = false;
+    }
   };
   // Sau khi xuất bản: rời màn bản nháp, mở chi tiết thủ tục để bấm "Mở công khai" hoặc "Hủy xuất bản"
   const openProcedure = (procedure: ProcedureSummary) => {
@@ -127,7 +178,7 @@ export function ProcedureManagerPage({ embedded = false, readOnly = false, initi
   // Bảng tự thành thẻ có nhãn trên điện thoại (giống Admin/Manager).
   const mainRef = useRef<HTMLElement>(null);
   useAutoStackTables(mainRef);
-  const currentTitle = selected ? "Chi tiết thủ tục" : sectionTitles[section]?.title;
+  const currentTitle = creating ? "Thêm thủ tục" : selected ? "Chi tiết thủ tục" : sectionTitles[section]?.title;
 
   if (isEditingDraft && !embedded) {
     return (
@@ -159,7 +210,7 @@ export function ProcedureManagerPage({ embedded = false, readOnly = false, initi
         publishedCount={stats.data?.active}
       />}
       <div
-        className={embedded ? "" : `admin-workspace ${collapsed ? "is-sidebar-collapsed" : ""}`}
+        className={embedded ? "" : `admin-workspace ${collapsed ? "is-sidebar-collapsed" : ""} ${creating ? "is-procedure-create" : ""}`}
       >
         {!embedded && <ProcedureManagerHeader
           onOpenMobileSidebar={() => setMobile(true)}
@@ -170,9 +221,29 @@ export function ProcedureManagerPage({ embedded = false, readOnly = false, initi
         <main
           ref={mainRef}
           id={embedded ? undefined : "procedure-manager-main"}
-          className={embedded ? "space-y-5" : "admin-main space-y-5"}
+          className={embedded ? "space-y-5" : `admin-main space-y-5 ${creating ? "pm-create-main" : ""}`}
           tabIndex={-1}
         >
+          {creatingRequested && !creating ? (
+            <section className="admin-card space-y-3 p-6" role="alert">
+              <h1 className="text-xl font-bold">Bạn chưa có quyền thêm thủ tục</h1>
+              <p>Liên hệ quản trị viên để được cấp quyền thêm thủ tục.</p>
+              <Button variant="outline" onClick={() => closeCreate()}>Mở danh sách thủ tục</Button>
+            </section>
+          ) : creating ? (
+            <ProcedureCreatePage
+              value={input}
+              onChange={setInput}
+              categories={categories.data ?? []}
+              validationError={validationError}
+              error={error}
+              busy={busy}
+              confirmed={confirmed}
+              onConfirmedChange={setConfirmed}
+              onCancel={() => guard.requestClose(() => closeCreate())}
+              onSubmit={submitCreate}
+            />
+          ) : <>
           {!drafts && !selected && section !== "profile" && (
             <div className="admin-page-heading">
               <div>
@@ -280,81 +351,7 @@ export function ProcedureManagerPage({ embedded = false, readOnly = false, initi
               </Button>
             </section>
           )}
-          <Modal
-            open={!readOnly && creating}
-            onOpenChange={(open) => {
-              if (!open) guard.requestClose(() => setCreating(false));
-            }}
-            title="Thêm thủ tục"
-            description="Nhập lần lượt 7 phần. Bắt buộc: Mã thủ tục, Danh mục và Tên thủ tục; các phần khác bổ sung khi có."
-            className="sm:max-w-5xl"
-            footer={
-              <div className="flex w-full flex-wrap items-center justify-between gap-3">
-              {/* Quyết định công khai nằm cạnh nút lưu để luôn thấy, không bị khuất cuối nội dung */}
-              <label className="flex min-h-11 min-w-0 flex-1 basis-72 cursor-pointer items-start gap-3 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 size-4 shrink-0 accent-red-700"
-                  disabled={busy}
-                  checked={confirmed}
-                  onChange={(e) => setConfirmed(e.target.checked)}
-                />
-                <span className="min-w-0">
-                  <span className="font-semibold text-slate-900">Tôi đã kiểm tra thông tin và xác nhận công khai thủ tục này.</span>
-                  <span className="mt-0.5 hidden text-xs sm:block text-slate-500">
-                    {confirmed ? "Người dân sẽ thấy thủ tục ngay sau khi lưu." : "Bỏ chọn để lưu ở trạng thái ẩn; bật công khai sau trong danh sách thủ tục."}
-                  </span>
-                </span>
-              </label>
-              <div className="flex shrink-0 gap-2">
-              <Button variant="outline" disabled={busy} onClick={() => guard.requestClose(() => setCreating(false))}>
-                Hủy
-              </Button>
-              <Button
-                loading={busy}
-                onClick={async () => {
-                  if (!can('procedure.create') || lock.current) return;
-                  lock.current = true;
-                  setBusy(true);
-                  setError("");
-                  try {
-                    const data = validateProcedure(input);
-                    // Ô xác nhận quyết định trạng thái: không tick = lưu ẩn (isActive: false)
-                    const created = await procedureApi.create(data, confirmed);
-                    setCreating(false);
-                    setRevision((v) => v + 1);
-                    setSelected(created);
-                    toast.success(confirmed ? "Đã tạo và công khai thủ tục." : "Đã lưu thủ tục ở trạng thái ẩn.");
-                  } catch (e) {
-                    if (e instanceof ProcedureValidationError) {
-                      setValidationError(e);
-                      setError("");
-                    } else {
-                      setError(procedureError(e));
-                    }
-                  } finally {
-                    setBusy(false);
-                    lock.current = false;
-                  }
-                }}
-              >
-                {confirmed ? "Tạo và công khai" : "Lưu ở trạng thái ẩn"}
-              </Button>
-              </div>
-              </div>
-            }
-          >
-            <ProcedureFeedback error={error} />
-            <ProcedureApiEditor
-              value={input}
-              validationError={validationError}
-              onChange={(next) => {
-                setInput(next);
-              }}
-              categories={categories.data ?? []}
-              disabled={busy}
-            />
-          </Modal>
+          </>}
           {guard.confirmation}
           <ProcedureVersionsModal
             readOnly={readOnly}

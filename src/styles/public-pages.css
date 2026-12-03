@@ -95,59 +95,97 @@
 .public-text-link:hover,
 .public-procedure-help a:hover { text-decoration: underline; text-underline-offset: 4px; }
 
-.public-procedures .public-masthead-copy { max-width: 850px; }
-.public-procedures .procedures-search { margin-top: 22px; max-width: 740px; gap: 8px; }
+/* Trang Tra cứu thủ tục (12/2026): khung rộng 1360px, hero gọn, sidebar lĩnh vực dính khi cuộn, thẻ 3 vùng.
+   Chỉ áp dụng .public-procedures; trang Hướng dẫn/Hỏi đáp và bản nhúng trong khu công dân không đổi. */
+.public-procedures .public-shell,
+.public-procedures .procedures-directory { width: 100%; max-width: 1360px; margin-inline: auto; padding-inline: 24px; }
+.public-procedures .public-masthead { padding-block: 4px 28px; }
+.public-procedures .public-breadcrumb { margin-bottom: 6px; }
+.public-procedures .public-masthead-copy { max-width: 880px; }
+.public-procedures .public-masthead-copy h1 { font-size: clamp(1.75rem, 3vw, 2.25rem); line-height: 1.25; letter-spacing: -.02em; font-weight: 700; }
+.public-procedures .public-masthead-copy > p { margin-top: 6px; font-size: .9375rem; line-height: 1.6; }
+.public-procedures .procedures-search { margin-top: 18px; max-width: 760px; gap: 8px; }
 .public-procedures .procedures-search input { min-height: 52px; border-radius: var(--public-card-radius); background: #fff; box-shadow: none; }
 .public-procedures .procedures-search input:focus-visible { border-color: var(--public-red); box-shadow: 0 0 0 3px #90241f26; }
 .public-procedures .procedures-search > button { min-height: 52px; border-radius: var(--public-card-radius); background: var(--public-red); }
 .public-procedures .procedures-search > button:hover, .public-masthead a.public-action:hover { background: #731c18; }
-.public-procedures .procedure-search-details { margin-top: 7px; justify-content: flex-start; gap: 0 20px; }
-.public-procedures .procedure-search-examples { gap: 0 12px; }
+.public-procedures .procedure-search-details { margin-top: 12px; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 10px; }
+/* Gợi ý tìm kiếm dạng chip; nhãn và giá trị tìm kiếm lấy nguyên từ hook, tên đầy đủ ở title */
+.public-procedures .procedure-search-examples { gap: 8px; }
+.public-procedures .procedure-search-examples > span { margin-right: 2px; font-size: .8125rem; }
 .public-procedures .procedure-search-examples button {
-  min-height: 44px;
-  border: 0;
-  padding: 0 2px;
-  border-radius: 0;
-  background: transparent;
-  color: var(--public-red);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  min-height: 32px;
+  border: 1px solid var(--public-line);
+  padding: 6px 12px;
+  border-radius: 18px;
+  background: #fff;
+  color: var(--public-ink);
+  font-size: .8125rem;
+  line-height: 1.35;
+  text-align: left;
 }
+.public-procedures .procedure-search-examples button:hover { border-color: #e7c4bc; background: #faf0ed; color: var(--public-red); }
+.public-procedures .procedure-search-examples button:focus-visible { outline: 2px solid var(--public-red); outline-offset: 2px; }
 .public-procedures .procedures-search-hint { margin: 0; color: var(--public-muted); }
 .public-procedures .procedures-directory {
-  max-width: 1240px;
-  grid-template-columns: minmax(180px, 230px) minmax(0, 1fr);
-  gap: clamp(24px, 4vw, 55px);
-  padding: 34px clamp(20px, 4vw, 34px) clamp(52px, 7vw, 97px);
+  grid-template-columns: 272px minmax(0, 1fr);
+  gap: 28px;
+  padding-top: 24px;
+  padding-bottom: 72px;
 }
-.public-procedures .procedures-filter { position: static; padding: 13px; border: 1px solid var(--public-line); border-top: 3px solid var(--public-red); border-radius: var(--public-card-radius); background: #fff; }
-.public-procedures .procedures-filter-heading { border-bottom: 1px solid var(--public-line); padding: 2px 0 10px; }
-.public-procedures .procedures-filter-heading h2 { font-size: 1rem; }
-.public-procedures .procedures-filter-list { margin-top: 8px; grid-template-columns: minmax(0, 1fr); gap: 1px; }
-.public-procedures .procedures-filter-list button { min-height: 44px; border-radius: 8px; border: 0; border-left: 3px solid transparent; color: var(--public-muted); }
+/* Header công khai cao 82px: sidebar dính dưới header, dài quá màn hình thì cuộn trong sidebar */
+.public-procedures .procedures-filter {
+  position: sticky;
+  top: 99px;
+  max-height: calc(100vh - 115px);
+  overflow-y: auto;
+  padding: 14px;
+  border: 1px solid var(--public-line);
+  border-top: 3px solid var(--public-red);
+  border-radius: var(--public-card-radius);
+  background: #fff;
+}
+.public-procedures .procedures-filter-heading { border-bottom: 1px solid var(--public-line); padding: 2px 4px 10px; }
+.public-procedures .procedures-filter-heading h2 { font-size: 1rem; font-weight: 700; }
+.public-procedures .procedures-filter-list { margin-top: 8px; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.public-procedures .procedures-filter-list button { min-height: 44px; padding: 10px 12px; border-radius: 8px; border: 0; border-left: 3px solid transparent; color: var(--public-muted); line-height: 1.45; white-space: normal; }
+.public-procedures .procedures-filter-list button:hover { background: #f6f3ed; color: var(--public-ink); }
 .public-procedures .procedures-filter-list button.is-selected { border-left-color: var(--public-red); background: #faf0ed; color: var(--public-red); }
+.public-procedures .procedures-filter-list button:focus-visible { outline: 2px solid var(--public-red); outline-offset: -2px; }
 .public-category-select { display: none; }
 .public-procedure-help { border-top: 1px solid var(--public-line); margin-top: 14px; padding-top: 6px; }
 .public-procedure-help svg { flex: none; }
-.public-procedures .procedures-results-heading h2 { margin: 0; font-size: clamp(1.2rem, 2.5vw, 1.6rem); scroll-margin-top: 160px; }
-.public-procedures .procedures-list { gap: 8px; }
+.public-procedures .procedures-results-heading h2 { margin: 0; font-size: 1.375rem; line-height: 1.4; font-weight: 600; scroll-margin-top: 110px; }
+.public-procedures .procedures-list { margin-top: 16px; gap: 12px; }
+/* Thẻ thủ tục: đầu (lĩnh vực | mã), thân (tên đầy đủ, rộng hết thẻ), chân ("Xem hướng dẫn" góc dưới phải) */
 .public-procedures .procedure-result-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 24px;
-  padding: 16px clamp(11px, 2vw, 19px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 20px;
   border: 1px solid var(--public-line);
-  border-radius: var(--public-card-radius);
+  border-radius: 10px;
+  background: #fff;
   box-shadow: none;
 }
-.public-procedures .procedure-result-row:hover { background: #fffdfa; border-color: #c38b7f; }
+.public-procedures .procedure-result-row:hover { border-color: #d9a79c; }
 .public-procedures .procedure-result-row:hover strong { color: var(--public-red); }
-.public-procedures .procedure-result-copy strong { margin: 0; line-height: 1.45; color: var(--public-ink); }
-.public-procedures .procedure-result-labels { margin-top: 7px; gap: 5px 12px; }
-.public-procedures .procedure-result-labels small { padding: 0; border-radius: 0; background: transparent; color: var(--public-red); }
-.public-procedures .procedure-result-action { padding: 0; border: 0; color: var(--public-red); }
+.public-procedures .procedure-result-labels { margin: 0; justify-content: space-between; gap: 6px 16px; }
+.public-procedures .procedure-result-labels small { padding: 3px 8px; border-radius: 6px; background: #faf0ed; color: var(--public-red); line-height: 1.45; }
+.public-procedures .procedure-result-labels > span { color: var(--public-muted); font-variant-numeric: tabular-nums; }
+.public-procedures .procedure-result-copy strong { margin: 10px 0 0; font-size: 1.0625rem; font-weight: 600; line-height: 1.5; color: var(--public-ink); }
+.public-procedures .procedure-result-action { align-self: flex-end; min-height: 40px; padding: 0; border: 0; color: var(--public-red); }
 .public-procedures .procedures-empty { border-color: var(--public-line); border-radius: var(--public-card-radius); padding-block: 34px; }
+/* Phân trang: trang hiện tại đỏ; các nút khác nền trắng viền nhẹ; không nhấc nút khi hover */
+.public-procedures .procedures-pagination { margin-top: 20px; }
+.public-procedures .procedures-pagination nav button { transform: none !important; }
+.public-procedures .procedures-pagination nav button:not([aria-current]) { border-color: #d6d2ca; background: #fff; color: var(--public-ink); }
+.public-procedures .procedures-pagination nav button:not([aria-current]):hover { border-color: #d9a79c; background: #faf0ed; color: var(--public-red); }
+.public-procedures .procedures-pagination nav button[aria-current="page"] { background: var(--public-red); color: #fff; }
+.public-procedures .procedures-pagination nav button:disabled { background: #f4f3f0; color: #8a8a86; opacity: 1; }
+@media (min-width: 768px) and (max-width: 1023px) {
+  .public-procedures .procedures-directory { grid-template-columns: 228px minmax(0, 1fr); gap: 24px; }
+}
 
 .guide-hero-photo { margin: 0; justify-self: end; width: min(100%, 365px); }
 .guide-hero-photo img { display: block; width: 100%; height: clamp(150px, 17vw, 205px); object-fit: cover; object-position: center 48%; border-radius: 14px; }
@@ -227,7 +265,9 @@
   .guide-step { grid-template-columns: 34px minmax(0, 1fr); gap: 11px; }
   .guide-step-number { width: 34px; height: 34px; }
   .guide-step:not(:last-child)::before { top: 30px; left: 16px; }
-  .public-procedures .procedures-directory { gap: 20px; padding-top: 21px; }
+  .public-procedures .public-shell, .public-procedures .procedures-directory { padding-inline: 16px; }
+  .public-procedures .procedures-directory { gap: 16px; padding-top: 20px; }
+  .public-procedures .procedures-filter { position: static; max-height: none; overflow: visible; }
   .public-procedures .procedures-filter-heading { border: 0; padding: 0 0 6px; }
   .public-procedures .procedures-filter-list:has(button), .public-procedure-help { display: none; }
   .public-category-select { display: block; width: 100%; min-height: 46px; border: 1px solid #bbb8b1; border-radius: 8px; background: #fff; padding-inline: 11px; font-size: 1rem; }
@@ -240,8 +280,7 @@
   .public-procedures .procedures-search > button svg { display: none; }
   .public-procedures .procedures-search input { padding-left: 35px; }
   .public-procedures .procedures-search > div > svg { left: 9px; width: 18px; }
-  .public-procedures .procedure-result-row { grid-template-columns: minmax(0, 1fr) 18px; gap: 9px; }
-  .public-procedures .procedure-result-action .procedure-action-label { display: none; }
+  .public-procedures .procedure-result-row { padding: 16px; }
 }
 
 /* FE-17: bảng thông tin chung 4 cột → 2 cột (nhãn | giá trị) trên điện thoại ≤ 500px */
@@ -258,4 +297,10 @@
   }
   .procedure-info-table td:nth-child(2n) { border-right: 0; }
   .procedure-info-table td:nth-child(n + 3) { border-top: 1px solid rgb(226 232 240); }
+}
+
+/* Header công khai dính: 83px dưới 1024px, 134px từ 1024px (có thanh menu đỏ) — sidebar và tiêu đề kết quả không bị che */
+@media (min-width: 1024px) {
+  .public-procedures .procedures-filter { top: 150px; max-height: calc(100vh - 166px); }
+  .public-procedures .procedures-results-heading h2 { scroll-margin-top: 150px; }
 }
