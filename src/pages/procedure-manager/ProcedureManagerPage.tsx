@@ -73,7 +73,8 @@ export function ProcedureManagerPage({ embedded = false, readOnly = false, initi
   const can = (permission: string) => !readOnly && (user?.permissions.includes(permission) ?? false);
   const creatingRequested = !readOnly && (embedded ? embeddedCreating : onCreatePath);
   const creating = creatingRequested && can("procedure.create");
-  const guard = useUnsavedChanges(creating && JSON.stringify(input) !== JSON.stringify(emptyProcedure()), busy);
+  const createDirty = creating && JSON.stringify(input) !== JSON.stringify(emptyProcedure());
+  const guard = useUnsavedChanges(createDirty, busy);
   // Rời trang tạo (thay cho đóng Modal): về danh sách thủ tục, hoặc mục khác khi chọn trên thanh bên
   const closeCreate = (next: ProcedureNavSection = "procedures") => {
     if (embedded) {
@@ -82,6 +83,22 @@ export function ProcedureManagerPage({ embedded = false, readOnly = false, initi
     }
     routerNavigate({ pathname: basePath, search: next === "dashboard" ? "" : `?section=${next}` });
   };
+  // Nút Back của trình duyệt trên trang Thêm thủ tục: đã nhập dữ liệu thì hỏi như nút Hủy, chưa nhập thì Back bình thường.
+  // BrowserRouter không có useBlocker nên chèn một mục lịch sử cùng URL làm "chốt chặn": Back chỉ lùi về chốt này,
+  // app đặt lại chốt rồi hiện hộp thoại "Bỏ thay đổi chưa lưu?".
+  const backGuard = useRef({ requestClose: guard.requestClose, closeCreate });
+  backGuard.current = { requestClose: guard.requestClose, closeCreate };
+  useEffect(() => {
+    if (embedded || !createDirty) return;
+    const pushGuard = () => window.history.pushState({ ...window.history.state, pmCreateGuard: true }, "");
+    if (!window.history.state?.pmCreateGuard) pushGuard();
+    const onBack = () => {
+      pushGuard();
+      backGuard.current.requestClose(() => backGuard.current.closeCreate());
+    };
+    window.addEventListener("popstate", onBack);
+    return () => window.removeEventListener("popstate", onBack);
+  }, [embedded, createDirty]);
   const procedureManagerName =
     profile?.fullName?.trim() || user?.username || "Chuyên viên";
   const categories = useProcedureQuery(
