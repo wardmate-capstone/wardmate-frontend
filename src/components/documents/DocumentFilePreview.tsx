@@ -32,6 +32,7 @@ export function BinaryPreview({ blob, fileName }: { blob: Blob; fileName: string
   const ext = fileName.split('.').pop()?.toLowerCase();
   if (ext === 'docx') return <DocxPreview key={url} blob={blob} />;
   if (['png', 'jpg', 'jpeg'].includes(ext || '')) return url ? <img src={url} alt={fileName} className="mx-auto max-h-[60vh] max-w-full object-contain" /> : null;
-  if (ext === 'pdf') return url ? <iframe src={url} title={`Nội dung ${fileName}`} className="h-[60vh] w-full rounded-xl border" /> : null;
+  // Mở PDF vừa khít chiều ngang khung xem (#view=FitH) thay vì mức thu phóng mặc định ~80% của trình duyệt.
+  if (ext === 'pdf') return url ? <iframe src={`${url}#view=FitH`} title={`Nội dung ${fileName}`} className="h-[70vh] w-full rounded-xl border" /> : null;
   return <p className="text-sm text-slate-600">Tải tệp về để xem bằng ứng dụng phù hợp. Bản xem trước không thay thế việc kiểm tra trong Word; ghi chú Word cần mở trong Word.</p>;
 }
