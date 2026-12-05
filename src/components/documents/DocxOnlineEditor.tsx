@@ -374,9 +374,9 @@ export default function DocxOnlineEditor({
       {/* ======================================================== */}
       {/* 1. TOP APPLICATION STUDIO BAR                            */}
       {/* ======================================================== */}
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-3 sm:px-5 shadow-2xs z-20 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-        {/* Left: Back button + File Title + Status Pill */}
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+      <header className="relative flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-3 sm:px-5 shadow-2xs z-20">
+        {/* Left: Back button + File Title + Status Pill. Từ xl chừa nửa giữa cho logo để không đè lên nhau. */}
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3 xl:max-w-[calc(50%-5.5rem)]">
           <Button
             variant="ghost"
             size="small"
@@ -386,7 +386,7 @@ export default function DocxOnlineEditor({
             title="Quay lại"
           >
             <ArrowLeft size={18} weight="bold" />
-            <span className="hidden sm:inline font-semibold">Quay lại</span>
+            <span className="hidden sm:inline xl:hidden 2xl:inline font-semibold">Quay lại</span>
           </Button>
 
           <div className="h-5 w-px bg-slate-200" aria-hidden="true" />
@@ -405,7 +405,7 @@ export default function DocxOnlineEditor({
           </div>
 
           {/* Status badge pill */}
-          <div className="hidden md:flex items-center">
+          <div className="hidden md:flex shrink-0 items-center whitespace-nowrap">
             {busy && (
               <span role="status" className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700">
                 <span className="size-2 rounded-full bg-blue-600 animate-pulse" />
@@ -439,7 +439,7 @@ export default function DocxOnlineEditor({
               disabled={!editable}
               loading={busy}
               onClick={() => void save()}
-              className="gap-1.5 text-xs font-bold shadow-xs bg-red-800 hover:bg-red-900 ml-1"
+              className="shrink-0 gap-1.5 whitespace-nowrap text-xs font-bold shadow-xs bg-red-800 hover:bg-red-900 ml-1"
               title={`${saveLabel} (Ctrl + S)`}
             >
               <FloppyDisk size={16} weight="bold" />
@@ -448,14 +448,14 @@ export default function DocxOnlineEditor({
           )}
         </div>
 
-        {/* Center: WardMate logo */}
-        <div className="hidden md:flex items-center justify-center gap-2 select-none" aria-hidden="true">
+        {/* Center: WardMate logo — đặt tuyệt đối giữa thanh, chỉ hiện khi đủ chỗ (xl) để không bóp nút hai bên */}
+        <div className="pointer-events-none absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 items-center gap-2 select-none xl:flex" aria-hidden="true">
           <BrandMark size={28} className="size-7 object-contain" />
           <span className="text-sm font-bold tracking-tight text-red-800">WardMate</span>
         </div>
 
         {/* Right: Actions (Shortcut hint, Reference toggle, Download, Close) */}
-        <div className="flex shrink-0 items-center gap-2 md:justify-self-end">
+        <div className="flex shrink-0 items-center gap-2 whitespace-nowrap xl:max-w-[calc(50%-5.5rem)]">
           {/* Quick keyboard hint */}
           {!readOnly && (
             <span className="hidden xl:inline text-xs text-slate-600 mr-1">
