@@ -1,5 +1,5 @@
 import { accountRoleLabel } from '@/lib/personName';
-import { formSelectClass, textareaClass, DateField } from '@/components/ui';
+import { ProcedureName, formSelectClass, textareaClass, DateField } from '@/components/ui';
 import { copyToClipboard } from '@/lib/clipboard';
 import React, { useState, useMemo, useRef } from 'react';
 import { useForm } from 'react-hook-form';
@@ -620,7 +620,7 @@ export const ManagerProfileDetailView: React.FC<ManagerProfileDetailViewProps> =
                         <span className="font-mono text-xs font-bold text-red-900 bg-red-50 px-2.5 py-1 rounded border border-red-100">
                           {dossier.code}
                         </span>
-                        <strong className="text-sm text-slate-900">{dossier.procedureName}</strong>
+                        <ProcedureName as="strong" name={dossier.procedureName} className="text-sm text-slate-900" />
                       </div>
                       <span
                         className={`admin-status-badge ${

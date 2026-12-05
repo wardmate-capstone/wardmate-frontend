@@ -10,7 +10,7 @@ import {
   Folder,
   FileText,
 } from '@phosphor-icons/react';
-import { Button, toast, SearchInput, ErrorAlert } from '@/components/ui';
+import { ProcedureName, Button, toast, SearchInput, ErrorAlert } from '@/components/ui';
 import { useAuthStore } from '@/stores/authStore';
 import axios from 'axios';
 import { useApplicationContents, useApprovedQr, useDocumentMutations } from '@/hooks/useDocumentForms';
@@ -163,9 +163,7 @@ export function CitizenQrCodeView({
                         </span>
                       </div>
 
-                      <p className="font-semibold text-slate-700 line-clamp-2 mt-0.5 leading-snug">
-                        {d.procedureName}
-                      </p>
+                      <ProcedureName as="p" name={d.procedureName} className="font-semibold text-slate-700 mt-0.5 leading-snug" />
 
                       <div className="flex items-center justify-between text-[10px] text-slate-400 mt-1">
                         <span>{d.field || 'Hành chính công'}</span>

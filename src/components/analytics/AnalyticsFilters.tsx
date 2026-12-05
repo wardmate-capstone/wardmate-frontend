@@ -16,6 +16,7 @@ import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { procedureApi } from '@/lib/api/procedures';
 import { MagnifyingGlass, ArrowsClockwise, CheckCircle } from '@phosphor-icons/react';
+import { PROCEDURE_NAME_MAX, shortProcedureName } from '@/lib/procedureName';
 
 export function AnalyticsFilters({
   value,
@@ -140,7 +141,7 @@ export function AnalyticsFilters({
             >
               <option value="">Tất cả thủ tục</option>
               {selectedId && !procedures.data?.items.some((item) => item.id === selectedId) && <option value={selectedId}>Thủ tục đang chọn</option>}
-              {procedures.data?.items.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+              {procedures.data?.items.map((item) => <option key={item.id} value={item.id} title={item.title}>{shortProcedureName(item.title, PROCEDURE_NAME_MAX.compact)}</option>)}
             </select>
           </div>
           {procedures.isError && (

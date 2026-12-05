@@ -7,6 +7,7 @@ import { parseFormData } from '@/lib/api/workflowAdapters';
 import { useApplicationContents } from '@/hooks/useDocumentForms';
 import { usePublicProcedureDetail } from '@/hooks/useProcedureCategories';
 import { caseDisplayName } from '@/lib/procedureCases';
+import { ProcedureName } from '@/components/ui';
 
 /**
  * Xem nhanh hồ sơ. Dòng danh sách không có giấy tờ, CCCD, SĐT, nên hộp tự tải chi tiết hồ sơ (cùng phường được đọc)
@@ -71,7 +72,7 @@ export function OfficerQuickPreview({ app, canTake, onClose, onTake, onOpen }: {
           </div>
           <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3.5">
             <span className="block text-[11px] font-semibold uppercase text-slate-500">Thông tin thủ tục</span>
-            <p><strong>Thủ tục:</strong> {app.procedureName}</p>
+            <p><strong>Thủ tục:</strong> <ProcedureName name={app.procedureName} lines={3} /></p>
             <p><strong>Lĩnh vực:</strong> {app.procedureCategory}</p>
             {caseName && <p className="break-words"><strong>Trường hợp:</strong> {caseName}</p>}
             <p><strong>Phường/Xã tiếp nhận:</strong> {wardName(detail.data?.wardCode)}</p>

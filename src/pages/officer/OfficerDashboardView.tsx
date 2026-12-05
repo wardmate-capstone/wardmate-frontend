@@ -1,6 +1,6 @@
 import React from 'react';
 import { useAuthStore } from '@/stores/authStore';
-import { ListSkeleton, Skeleton, EmptyState } from '@/components/ui';
+import { ProcedureName, ListSkeleton, Skeleton, EmptyState } from '@/components/ui';
 import {
   ArrowsClockwise,
   CalendarBlank,
@@ -11,6 +11,7 @@ import {
   WarningCircle,
 } from '@phosphor-icons/react';
 import type { OfficerApplication, OfficerSection } from '@/types/officer';
+import { PROCEDURE_NAME_MAX } from '@/lib/procedureName';
 
 interface OfficerDashboardViewProps {
   applications: OfficerApplication[];
@@ -145,7 +146,7 @@ export const OfficerDashboardView: React.FC<OfficerDashboardViewProps> = ({
                         </span>
                         <span className="font-mono text-xs text-slate-500">{app.applicationNumber}</span>
                       </div>
-                      <p className="mt-1 truncate text-sm font-semibold text-slate-900">{app.procedureName}</p>
+                      <ProcedureName as="p" name={app.procedureName} max={PROCEDURE_NAME_MAX.compact} lines={1} className="mt-1 text-sm font-semibold text-slate-900" />
                       <p className="mt-0.5 text-xs text-slate-500">
                         {app.citizen.fullName}
                         {remaining && <><span className="mx-1.5 text-slate-300">·</span><span className={kind === 'overdue' ? 'font-semibold text-red-700' : ''}>{remaining}</span></>}
@@ -201,7 +202,7 @@ export const OfficerDashboardView: React.FC<OfficerDashboardViewProps> = ({
                         className="group flex w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-slate-50"
                       >
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold text-slate-900">{app.procedureName}</span>
+                          <ProcedureName name={app.procedureName} max={PROCEDURE_NAME_MAX.compact} lines={1} className="block text-sm font-semibold text-slate-900" />
                           <span className="mt-0.5 block text-xs text-slate-500">
                             <span className="font-mono">{app.applicationNumber}</span>
                             <span className="mx-1.5 text-slate-300">·</span>

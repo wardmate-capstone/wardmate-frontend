@@ -10,7 +10,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Button, Input, Skeleton } from '@/components/ui';
+import { ProcedureName, Button, Input, Skeleton } from '@/components/ui';
 import { procedureError } from '@/lib/api/procedures';
 import { suggestionQuery, useProcedureCategories, useProcedureSuggestions, usePublicProcedureList } from '@/hooks/useProcedureCategories';
 import { ProcedureFeedback } from '@/components/ui/ProcedureFeedback';
@@ -279,7 +279,7 @@ export function ProceduresPage({ embedded = false }: { embedded?: boolean }) {
                           {procedure.procedureCode && <span>Mã: {procedure.procedureCode}</span>}
                         </span>
                         {/* Danh sách chỉ hiện tên thủ tục; thời gian, lệ phí xem ở trang chi tiết */}
-                        <strong>{procedure.title}</strong>
+                        <ProcedureName as="strong" name={procedure.title} lines={3} />
                       </span>
                       <span className="procedure-result-action">
                         <span className="procedure-action-label">Xem hướng dẫn</span><ArrowRight size={18} aria-hidden="true" />

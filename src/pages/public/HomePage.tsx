@@ -9,7 +9,7 @@ import {
   MagnifyingGlass as Search,
 } from '@phosphor-icons/react';
 import { Button } from '@/components/ui/Button';
-import { CardGridSkeleton, ListSkeleton } from '@/components/ui';
+import { ProcedureName, CardGridSkeleton, ListSkeleton } from '@/components/ui';
 import { JourneySteps } from '@/components/home/JourneySteps';
 import { BrandMark } from '@/components/brand/BrandMark';
 import { guideSteps as preparationSteps } from '@/data/preparationGuide';
@@ -123,7 +123,7 @@ export function HomePage() {
                           <span>{procedure.categoryName}</span>
                           <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200">Nổi bật</span>
                         </span>
-                        <strong>{procedure.title}</strong>
+                        <ProcedureName as="strong" name={procedure.title} lines={3} />
                       </span>
                       <span className="procedure-link"><span>Xem hướng dẫn</span><ArrowRight size={18} aria-hidden="true" /></span>
                     </button>

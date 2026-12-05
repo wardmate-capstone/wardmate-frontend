@@ -13,6 +13,7 @@ import { analyticsApi, analyticsError, applyAnalyticsFieldErrors, feedbackInputS
 import { useAuthStore } from '@/stores/authStore';
 import { AnalyticsStatus } from '@/components/analytics/AnalyticsFilters';
 import { CheckCircle, Star } from '@phosphor-icons/react';
+import { PROCEDURE_NAME_MAX, shortProcedureName } from '@/lib/procedureName';
 
 const RATING_LABELS = ['Rất không hài lòng', 'Không hài lòng', 'Bình thường', 'Hài lòng', 'Rất hài lòng'];
 
@@ -48,7 +49,7 @@ export function CitizenFeedbackModal({ open, onOpenChange, applicationId, proced
   open: boolean; onOpenChange: (open: boolean) => void; applicationId?: string; procedureName?: string; applicationCode?: string; onRefreshApplication?: () => void;
 }) {
   if (!open) return null;
-  return applicationId ? <FeedbackForm key={applicationId} id={applicationId} onClose={() => onOpenChange(false)} onRefreshApplication={onRefreshApplication} description={`${applicationCode || ''} · ${procedureName || 'Hỗ trợ tiền kiểm'}`} /> : <Modal open onOpenChange={onOpenChange} title="Đánh giá trải nghiệm dịch vụ"><p>Hãy chọn hồ sơ để xem hoặc gửi đánh giá.</p></Modal>;
+  return applicationId ? <FeedbackForm key={applicationId} id={applicationId} onClose={() => onOpenChange(false)} onRefreshApplication={onRefreshApplication} description={`${applicationCode || ''} · ${procedureName ? shortProcedureName(procedureName, PROCEDURE_NAME_MAX.compact) : 'Hỗ trợ tiền kiểm'}`} /> : <Modal open onOpenChange={onOpenChange} title="Đánh giá trải nghiệm dịch vụ"><p>Hãy chọn hồ sơ để xem hoặc gửi đánh giá.</p></Modal>;
 }
 function FeedbackForm({ id, onClose, onRefreshApplication, description }: { id: string; onClose: () => void; onRefreshApplication?: () => void; description: string }) {
   const existing = useCitizenFeedback(id);

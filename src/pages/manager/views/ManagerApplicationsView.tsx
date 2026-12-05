@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { formatDateTime } from '@/lib/dateFormat';
 import { useQuery } from '@tanstack/react-query';
 import { CaretDown, CaretUp, ClockCounterClockwise, Tray, UserSwitch, UserPlus, WarningCircle } from '@phosphor-icons/react';
-import { Button, LIST_SEARCH_THRESHOLD, ListSelect, Modal, Pagination, RefreshButton, SearchInput, TableSkeletonRows, toast, type ListSelectOption, EmptyState, ErrorAlert } from '@/components/ui';
+import { ProcedureName, Button, LIST_SEARCH_THRESHOLD, ListSelect, Modal, Pagination, RefreshButton, SearchInput, TableSkeletonRows, toast, type ListSelectOption, EmptyState, ErrorAlert } from '@/components/ui';
 import { AssignDialog } from '@/components/staffing/DispatchView';
 import { ApplicationStatusBadge } from '@/components/workflow/ApplicationStatusBadge';
 import type { DispatchApplication } from '@/lib/api/staffing';
@@ -12,6 +12,7 @@ import { authErrorMessage, getManagerOfficers } from '@/lib/api';
 import { workflowApi, workflowError, type ApplicationSummaryDto, type OfficerListInput } from '@/lib/api/workflow';
 import { UNKNOWN_CATEGORY_LABEL, mapAssignmentHistoryToTimelineItem, type OfficerLookup } from '@/lib/api/workflowAdapters';
 import { useAuthStore } from '@/stores/authStore';
+import { PROCEDURE_NAME_MAX, shortProcedureName } from '@/lib/procedureName';
 
 const PAGE_SIZE = 20;
 // Ô lọc trên thanh công cụ: gọn hơn ô chọn trong form
@@ -70,7 +71,7 @@ function AssignmentHistoryModal({ item, lookup, onClose }: { item: ApplicationSu
       open={Boolean(item)}
       onOpenChange={(open) => !open && onClose()}
       title="Lịch sử phân công"
-      description={item ? `Hồ sơ ${item.applicationCode || item.id.slice(0, 8)} · ${item.procedureTitle || 'Thủ tục'}` : undefined}
+      description={item ? `Hồ sơ ${item.applicationCode || item.id.slice(0, 8)} · ${shortProcedureName(item.procedureTitle || 'Thủ tục', PROCEDURE_NAME_MAX.compact)}` : undefined}
       footer={<Button variant="outline" onClick={onClose}>Đóng</Button>}
     >
       {detail.isPending && <p className="text-sm text-slate-500">Đang tải lịch sử…</p>}
@@ -391,7 +392,7 @@ export function ManagerApplicationsView() {
                   <tr key={item.id}>
                     <td className="whitespace-nowrap font-mono text-xs font-bold text-slate-900" data-label="Mã hồ sơ">{item.applicationCode || `HS-${item.id.slice(0, 8).toUpperCase()}`}</td>
                     <td data-label="Thủ tục & lĩnh vực">
-                      <span className="block text-[13px] font-semibold text-slate-900">{item.procedureTitle || 'Thủ tục hành chính'}</span>
+                      <ProcedureName name={item.procedureTitle} className="block text-[13px] font-semibold text-slate-900" />
                       <span className="block text-xs text-slate-500">{item.categoryName?.trim() || UNKNOWN_CATEGORY_LABEL}</span>
                     </td>
                     <td className="whitespace-nowrap text-xs text-slate-600" data-label="Ngày gửi">

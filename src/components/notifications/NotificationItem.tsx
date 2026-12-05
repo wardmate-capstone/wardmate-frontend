@@ -11,6 +11,7 @@ import {
 } from '@phosphor-icons/react';
 import type { CitizenNotification } from '@/types/notification';
 import { formatNotificationTime } from '@/lib/formatTime';
+import { PROCEDURE_NAME_MAX, shortProcedureName } from '@/lib/procedureName';
 
 interface NotificationItemProps {
   notification: CitizenNotification;
@@ -85,8 +86,8 @@ export const NotificationItem: React.FC<NotificationItemProps> = ({
             {(procedureName || applicationCode) && (
               <div className="flex flex-wrap items-center gap-1.5 mb-1.5 text-xs">
                 {procedureName && (
-                  <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700">
-                    {procedureName}
+                  <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700" title={procedureName}>
+                    {shortProcedureName(procedureName, PROCEDURE_NAME_MAX.chip)}
                   </span>
                 )}
                 {applicationCode && (

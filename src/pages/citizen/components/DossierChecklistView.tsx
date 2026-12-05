@@ -16,6 +16,7 @@ import { DocumentFilePreview } from '@/components/documents/DocumentFilePreview'
 import { DocumentAiVerificationCard } from '@/components/documents/DocumentAiVerificationCard';
 import { downloadFormTemplateDocx } from '@/lib/api/formTemplates';
 import { checklistQuantityLabel } from '@/lib/procedureDisplay';
+import { PROCEDURE_NAME_MAX, shortProcedureName } from '@/lib/procedureName';
 
 const DocxOnlineEditor = lazy(() => import('@/components/documents/DocxOnlineEditor'));
 
@@ -404,7 +405,7 @@ export function DossierChecklistView({ procedureName, checklist, applicationId, 
     })}
     </div>)}
     {!editable &&<p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Tài liệu đang được khóa chỉnh sửa theo trạng thái hồ sơ.</p>}
-    {current.some(item => item.submissionType === 'XUAT_TRINH') && <p className="text-xs leading-relaxed text-slate-500">Hồ sơ “{procedureName}” có giấy tờ cần xuất trình. Hãy mang bản giấy khi đến Bộ phận Một cửa.</p>}
+    {current.some(item => item.submissionType === 'XUAT_TRINH') && <p className="text-xs leading-relaxed text-slate-500">Hồ sơ “{shortProcedureName(procedureName, PROCEDURE_NAME_MAX.compact)}” có giấy tờ cần xuất trình. Hãy mang bản giấy khi đến Bộ phận Một cửa.</p>}
     <Modal open={Boolean(upload)} onOpenChange={open => { if (!open && !busy) { setUploads(queue => queue.slice(1)); quantityForm.reset({ quantity: 1 }); } }} title={uploads.length > 1 ? `Khai số bản trong tệp (còn ${uploads.length} tệp)` : 'Khai số bản trong tệp'} description="Nhập số bản giấy tờ thực tế được thể hiện trong tệp, không phải số trang.">
       <form className="space-y-4" onSubmit={quantityForm.handleSubmit(async ({ quantity }) => {
         if (!upload || !applicationId) return;
@@ -431,7 +432,7 @@ export function DossierChecklistView({ procedureName, checklist, applicationId, 
         <DocxOnlineEditor
           sourceKey={`${applicationId}-${editing.item.checklistId}-${editing.submissionId ?? 'new'}`}
           title={editing.item.itemName}
-          subtitle={`Thủ tục: ${procedureName}`}
+          subtitle={`Thủ tục: ${shortProcedureName(procedureName, PROCEDURE_NAME_MAX.compact)}`}
           author={user.profile?.fullName || user.username}
           readOnly={editing.readOnly}
           load={async signal => {

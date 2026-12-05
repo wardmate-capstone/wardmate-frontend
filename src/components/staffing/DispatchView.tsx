@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
 import { personName } from "@/lib/personName";
-import { Button, Modal, RefreshButton, SearchInput, Select } from "@/components/ui";
+import { ProcedureName, Button, Modal, RefreshButton, SearchInput, Select } from "@/components/ui";
 import { ApplicationStatusBadge } from "@/components/workflow/ApplicationStatusBadge";
 import { staffingApi, type DispatchApplication } from "@/lib/api/staffing";
 import { getManagerOfficers } from "@/lib/api";
@@ -20,6 +20,7 @@ import { ReleaseApplicationModal } from "@/components/workflow/AssignmentModals"
 import { useManagerReleaseMutation } from "@/hooks/useWorkflow";
 import { workflowApi } from "@/lib/api/workflow";
 import { toast } from "@/components/ui/Toast";
+import { PROCEDURE_NAME_MAX } from '@/lib/procedureName';
 import {
   User,
   UserSwitch,
@@ -419,9 +420,7 @@ export function DispatchView({
           ) : (
             <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="font-semibold text-slate-900 [overflow-wrap:anywhere]">
-                  {focusApp.procedureTitle || "Thủ tục hành chính"}
-                </p>
+                <ProcedureName as="p" name={focusApp.procedureTitle} lines={3} className="font-semibold text-slate-900" />
                 <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-600">
                   <span className="font-mono">
                     {focusApp.applicationCode ||
@@ -540,9 +539,7 @@ export function DispatchView({
                       className="border-b border-slate-100 align-middle transition-colors last:border-0 hover:bg-slate-50/70"
                     >
                       <td className="max-w-md" data-label="">
-                        <p className="truncate font-semibold text-slate-900">
-                          {app.procedureTitle || "Thủ tục hành chính"}
-                        </p>
+                        <ProcedureName as="p" name={app.procedureTitle} max={PROCEDURE_NAME_MAX.compact} className="font-semibold text-slate-900" />
                         <p className="mt-0.5 font-mono text-xs text-slate-500">
                           {app.applicationCode ||
                             `HS-${app.id.slice(0, 8).toUpperCase()}`}

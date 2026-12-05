@@ -1,7 +1,8 @@
 import { WarningCircle, ArrowRight } from '@phosphor-icons/react';
 import type { CitizenDossier, CitizenSectionId } from '../types';
 import { getStatusBadgeClass, QR_ELIGIBLE_STATUSES } from '../types';
-import { Skeleton, ListSkeleton } from '@/components/ui';
+import { ProcedureName, Skeleton, ListSkeleton } from '@/components/ui';
+import { PROCEDURE_NAME_MAX } from '@/lib/procedureName';
 
 interface CitizenDashboardViewProps {
   dossiers: CitizenDossier[];
@@ -127,7 +128,7 @@ export function CitizenDashboardView({
               {recent.map((dossier) => (
                 <li key={dossier.code} className="flex flex-col gap-2.5 py-3.5 sm:flex-row sm:items-center sm:gap-4">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-slate-900">{dossier.procedureName}</p>
+                    <ProcedureName as="p" name={dossier.procedureName} max={PROCEDURE_NAME_MAX.compact} lines={1} className="text-sm font-semibold text-slate-900" />
                     <p className="mt-0.5 text-xs text-slate-500">
                       <span className="font-mono">{dossier.code}</span>
                       <span className="mx-1.5 text-slate-300">·</span>

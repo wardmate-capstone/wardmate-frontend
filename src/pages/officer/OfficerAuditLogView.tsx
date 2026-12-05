@@ -3,7 +3,7 @@ import { formatDateTime } from '@/lib/dateFormat';
 import {
   ClockCounterClockwise,
 } from '@phosphor-icons/react';
-import { RefreshButton, TableSkeletonRows, SearchInput, Select, Pagination, EmptyState, ErrorAlert } from '@/components/ui';
+import { ProcedureName, RefreshButton, TableSkeletonRows, SearchInput, Select, Pagination, EmptyState, ErrorAlert } from '@/components/ui';
 import { useOfficerActivity } from '@/hooks/useWorkflow';
 import { workflowError, type OfficerActivityAction, type OfficerActivityDto } from '@/lib/api/workflow';
 import { matchesSearch } from '@/lib/utils';
@@ -179,7 +179,7 @@ export const OfficerAuditLogView: React.FC<OfficerAuditLogViewProps> = ({
                         </span>
                       </td>
                       <td className="text-slate-600 max-w-sm">
-                        <span className="block">{item.procedureTitle || 'Thủ tục hành chính'}</span>
+                        <ProcedureName name={item.procedureTitle} className="block" />
                         {item.reason && <span className="block text-slate-500">Ghi chú: {item.reason}</span>}
                       </td>
                       <td className="text-right font-semibold text-slate-800 whitespace-nowrap">

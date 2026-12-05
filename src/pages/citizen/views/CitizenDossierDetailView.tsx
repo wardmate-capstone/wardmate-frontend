@@ -16,6 +16,7 @@ import { GeneratedDocumentsPanel } from '../components/GeneratedDocumentsPanel';
 import type { CitizenDossier } from '../types';
 import { useApplicationComments, useCancelApplicationMutation } from '@/hooks/useWorkflow';
 import { toast } from '@/components/ui/Toast';
+import { PROCEDURE_NAME_MAX, shortProcedureName } from '@/lib/procedureName';
 
 interface Props {
   dossier: CitizenDossier; wardName?: string; onBack: () => void;
@@ -405,7 +406,7 @@ export function CitizenDossierDetailView({ dossier, wardName, onBack, onSubmitPr
     >
       <div className="space-y-4 text-xs">
         <p className="text-slate-600 leading-relaxed">
-          Bạn có chắc chắn muốn hủy hồ sơ <strong>{dossier.code}</strong> ({dossier.procedureName}) không?
+          Bạn có chắc chắn muốn hủy hồ sơ <strong>{dossier.code}</strong> ({shortProcedureName(dossier.procedureName, PROCEDURE_NAME_MAX.compact)}) không?
         </p>
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
           <Button

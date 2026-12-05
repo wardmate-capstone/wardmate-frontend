@@ -7,7 +7,7 @@ import {
 } from '@phosphor-icons/react';
 import type { CitizenDossier, CitizenSectionId } from '../types';
 import { getStatusBadgeClass, QR_ELIGIBLE_STATUSES } from '../types';
-import { Button, RefreshButton, TableSkeletonRows, SearchInput, Select } from '@/components/ui';
+import { ProcedureName, Button, RefreshButton, TableSkeletonRows, SearchInput, Select } from '@/components/ui';
 import { matchesSearch } from '@/lib/utils';
 import axios from 'axios';
 import { usePublicProcedureDetail } from '@/hooks/useProcedureCategories';
@@ -174,7 +174,7 @@ export function CitizenDossiersView({
                     <small className="block text-[10px] text-slate-400">Tạo: {item.createdAt}</small>
                   </td>
                   <td>
-                    <span className="font-semibold text-slate-900">{item.procedureName}</span>
+                    <ProcedureName name={item.procedureName} className="block font-semibold text-slate-900" />
                     <small className="block text-[11px] text-slate-500">Lĩnh vực: {item.field}</small>
                     <InactiveProcedureNote procedureId={item.procedureId} />
                   </td>
