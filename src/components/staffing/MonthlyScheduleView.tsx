@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatDateTime } from '@/lib/dateFormat';
-import { Plus } from '@phosphor-icons/react';
+import { CaretDown, Plus } from '@phosphor-icons/react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -236,7 +236,33 @@ function CalendarBoard({ initial, confirmationTarget, officerId, officerIds, mon
       </div>
     </details>}
     {editor && <DayEditor day={editor} rows={daySlots(editor)} all={[...slots, ...(base.carry || [])]} data={base} officerId={officerId} name={name(officerId)} onSave={rows => putDay(editor, rows)} onClose={() => setEditor(undefined)} />}
-    {confirm && <Modal open title="Công bố lịch tháng?" description="Lịch sau khi công bố sẽ hiển thị cho cán bộ. Kiểm tra các thay đổi trước khi xác nhận." onOpenChange={v => { if (!v && !operation.busy) setConfirm(false); }}><div className="space-y-4"><p>Các cán bộ có lịch thay đổi:</p><p className="staff-note">Sau khi công bố, hệ thống tạo thông báo lịch mới cho từng cán bộ bị ảnh hưởng.</p><div className="space-y-3">{affected.map(id => <section key={id} className="rounded-lg border border-slate-200 p-3"><h3 className="font-semibold">{name(id)} · {slots.filter(s => s.officerId === id).length} ca sau công bố</h3><ul className="mt-2 space-y-1 text-sm">{base.slots.filter(s => s.officerId === id && !slots.some(row => sameSchedule([row], [s]))).map(s => <li key={`old${s.shiftId}`} className="text-red-800">Bỏ giờ cũ: {describe(s)}</li>)}{slots.filter(s => s.officerId === id && !base.slots.some(row => sameSchedule([row], [s]))).map(s => <li key={s.shiftId} className="text-emerald-800">Giờ mới: {describe(s)}</li>)}</ul></section>)}</div>{base.draft && !useOfficial && <p className="staff-note">Đã ghép cả bản đang soạn trên hệ thống. Công bố áp dụng cho toàn bộ các cán bộ liệt kê ở trên.</p>}<label className="staff-field">Ghi chú công bố<textarea maxLength={2000} className={fieldClass} disabled={operation.busy || operation.review} value={reason} onChange={e => setReason(e.target.value)} /></label>{closureWork && <label className="flex gap-2"><input type="checkbox" checked={allowClosure} disabled={operation.busy || operation.review} onChange={e => setAllowClosure(e.target.checked)} />Tôi xác nhận bố trí ca trong ngày nghỉ / lễ chung.</label>}<label className="flex gap-2"><input type="checkbox" checked={ack} disabled={operation.busy || operation.review} onChange={e => setAck(e.target.checked)} />Tôi đã kiểm tra giờ làm và các cán bộ có lịch thay đổi.</label><OperationError operation={operation} /><div className="flex flex-wrap gap-3"><Button variant="outline" disabled={operation.busy} onClick={() => setConfirm(false)}>Quay lại lịch</Button><Button disabled={operation.busy || operation.review || !ack || !reason.trim() || (closureWork && !allowClosure)} onClick={() => void publish()}>{operation.busy ? 'Đang công bố…' : 'Công bố lịch'}</Button></div></div></Modal>}
+    {confirm && <Modal open title="Công bố lịch tháng?" description="Lịch sau khi công bố sẽ hiển thị cho cán bộ. Kiểm tra các thay đổi trước khi xác nhận." onOpenChange={v => { if (!v && !operation.busy) setConfirm(false); }}>
+      <div className="space-y-4">
+        <p>Các cán bộ có lịch thay đổi:</p>
+        <p className="staff-note">Sau khi công bố, hệ thống tạo thông báo lịch mới cho từng cán bộ bị ảnh hưởng.</p>
+        <div className="space-y-3">
+          {affected.map(id => <details key={id} className="group rounded-lg border border-slate-200">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-lg p-3 font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-red-800 [&::-webkit-details-marker]:hidden">
+              <span>{name(id)} · {slots.filter(s => s.officerId === id).length} ca sau công bố</span>
+              <CaretDown size={18} className="shrink-0 text-slate-500 transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <ul className="space-y-1 px-3 pb-3 text-sm">
+              {base.slots.filter(s => s.officerId === id && !slots.some(row => sameSchedule([row], [s]))).map(s => <li key={`old${s.shiftId}`} className="text-red-800">Bỏ giờ cũ: {describe(s)}</li>)}
+              {slots.filter(s => s.officerId === id && !base.slots.some(row => sameSchedule([row], [s]))).map(s => <li key={s.shiftId} className="text-emerald-800">Giờ mới: {describe(s)}</li>)}
+            </ul>
+          </details>)}
+        </div>
+        {base.draft && !useOfficial && <p className="staff-note">Đã ghép cả bản đang soạn trên hệ thống. Công bố áp dụng cho toàn bộ các cán bộ liệt kê ở trên.</p>}
+        <label className="staff-field">Ghi chú công bố<textarea maxLength={2000} className={fieldClass} disabled={operation.busy || operation.review} value={reason} onChange={e => setReason(e.target.value)} /></label>
+        {closureWork && <label className="flex gap-2"><input type="checkbox" checked={allowClosure} disabled={operation.busy || operation.review} onChange={e => setAllowClosure(e.target.checked)} />Tôi xác nhận bố trí ca trong ngày nghỉ / lễ chung.</label>}
+        <label className="flex gap-2"><input type="checkbox" checked={ack} disabled={operation.busy || operation.review} onChange={e => setAck(e.target.checked)} />Tôi đã kiểm tra giờ làm và các cán bộ có lịch thay đổi.</label>
+        <OperationError operation={operation} />
+        <div className="flex flex-wrap gap-3">
+          <Button variant="outline" disabled={operation.busy} onClick={() => setConfirm(false)}>Quay lại lịch</Button>
+          <Button disabled={operation.busy || operation.review || !ack || !reason.trim() || (closureWork && !allowClosure)} onClick={() => void publish()}>{operation.busy ? 'Đang công bố…' : 'Công bố lịch'}</Button>
+        </div>
+      </div>
+    </Modal>}
     {week && <ScheduleWeekPattern onClose={() => setWeek(false)} />}{history && <ScheduleHistory month={month} onClose={() => setHistory(false)} />}
     {resetDraft && <Modal open title="Lập lại lịch đang soạn?" description="Thao tác này bỏ toàn bộ thay đổi chưa công bố trong bản soạn cũ của phường, kể cả của cán bộ khác. Lịch chính thức được giữ nguyên." onOpenChange={v => !v && setResetDraft(false)} footer={<><Button variant="outline" onClick={() => setResetDraft(false)}>Quay lại</Button><Button onClick={() => { setUseOfficial(true); setResetDraft(false); }}>Dùng lịch chính thức</Button></>}><p>Kiểm tra lại lịch mới trước khi công bố. Bản trên hệ thống chỉ được thay thế khi bạn xác nhận công bố.</p></Modal>}
     {manager && base.confirmations.length > 0 && <p className="text-sm text-slate-600">Đã xem lịch: {base.confirmations.filter(c => c.confirmedAtUtc).length}/{base.confirmations.length} cán bộ.</p>}

@@ -94,8 +94,9 @@ export function WardScheduleView() {
         <thead><tr><th scope="col">Cán bộ Một cửa</th>{visibleDays.map(day => <th scope="col" key={day} className={day === scheduleDay(new Date().toISOString()) ? 'ward-roster-today-heading' : !inMonth(day) ? 'ward-roster-outside' : undefined}><span>{weekday.format(new Date(dayStart(day)))}</span><strong>{day.slice(8)}/{day.slice(5, 7)}</strong>{day === scheduleDay(new Date().toISOString()) && <small>Hôm nay</small>}</th>)}</tr></thead>
         <tbody>{rows.map(o => {
           const visible = shifts.filter(s => s.officerId === o.id && Date.parse(s.startsAtUtc) < dayStart(visibleDays.at(-1)!) + 86400000 && Date.parse(s.endsAtUtc) > dayStart(visibleDays[0]));
-          return <tr key={o.id}><th scope="row"><div className="ward-roster-person"><span className="ward-roster-avatar" aria-hidden="true">{getInitials(o.name)}</span><div><strong>{o.name}</strong><span>{visible.filter(s => !s.cancelledAtUtc).length} ca trong tuần{o.active ? '' : ' · Ngừng hoạt động'}</span></div></div></th>{visibleDays.map(day => !inMonth(day) ? <td key={day} className="ward-roster-outside"><span className="ward-roster-empty"><span aria-hidden="true">·</span><span className="sr-only">Ngoài tháng đang xem</span></span></td> : <td key={day} className={day === scheduleDay(new Date().toISOString()) ? 'ward-roster-today' : undefined}>{visible.filter(s => Date.parse(s.startsAtUtc) < dayStart(day) + 86400000 && Date.parse(s.endsAtUtc) > dayStart(day)).map(s => <div key={s.id} className={`ward-shift ${s.cancelledAtUtc ? 'ward-shift-cancelled' : Number(scheduleTime(s.startsAtUtc).slice(0, 2)) < 12 ? 'ward-shift-morning' : 'ward-shift-afternoon'}`}>
-            <strong>{scheduleTime(s.startsAtUtc)}–{scheduleTime(s.endsAtUtc)}</strong><span>{s.cancelledAtUtc ? 'Đã hủy' : Number(scheduleTime(s.startsAtUtc).slice(0, 2)) < 12 ? 'Bắt đầu trước 12:00' : 'Bắt đầu từ 12:00'}</span>
+          return <tr key={o.id}><th scope="row"><div className="ward-roster-person"><span className="ward-roster-avatar" aria-hidden="true">{getInitials(o.name)}</span><div><strong>{o.name}</strong><span>{visible.filter(s => !s.cancelledAtUtc).length} ca trong tuần{o.active ? '' : ' · Ngừng hoạt động'}</span></div></div></th>{visibleDays.map(day => !inMonth(day) ? <td key={day} className="ward-roster-outside"><span className="ward-roster-empty"><span aria-hidden="true">·</span><span className="sr-only">Ngoài tháng đang xem</span></span></td> : <td key={day} className={day === scheduleDay(new Date().toISOString()) ? 'ward-roster-today' : undefined}>{visible.filter(s => Date.parse(s.startsAtUtc) < dayStart(day) + 86400000 && Date.parse(s.endsAtUtc) > dayStart(day)).map(s => <div key={s.id} className={s.cancelledAtUtc ? 'ward-shift ward-shift-cancelled' : 'ward-shift'}>
+            <strong>{scheduleTime(s.startsAtUtc)}–{scheduleTime(s.endsAtUtc)}</strong>
+            {s.cancelledAtUtc && <span>Đã hủy</span>}
             {scheduleDay(s.startsAtUtc) !== day && <small>Từ {calendarDate(scheduleDay(s.startsAtUtc))}</small>}
             {scheduleDay(s.endsAtUtc) !== day && <small>Đến {calendarDate(scheduleDay(s.endsAtUtc))}</small>}
             {s.cancelledAtUtc && s.cancellationReason && <small>{s.cancellationReason}</small>}
@@ -103,7 +104,7 @@ export function WardScheduleView() {
         })}</tbody>
       </table></div>
       {!rows.length && <p className="staff-state">{search ? 'Không tìm thấy cán bộ phù hợp.' : 'Chưa có cán bộ hoặc ca làm trong tháng này.'}</p>}
-      <div className="ward-roster-legend"><span><i className="bg-teal-600" />Ca bắt đầu trước 12:00</span><span><i className="bg-violet-600" />Ca bắt đầu từ 12:00</span><span><i className="bg-slate-400" />Ca đã hủy</span><span>— Chưa có ca</span></div>
+      <div className="ward-roster-legend"><span><i className="bg-slate-400" />Ca đã hủy</span><span>— Chưa có ca</span></div>
     </section>}
   </div>;
 }

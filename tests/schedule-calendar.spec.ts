@@ -234,8 +234,16 @@ test('Bản soạn người khác được giữ và xuất hiện trong xác nh
   await openCalendar(page); await setHours(page, '07/11/2026', '09:00', '12:00');
   await page.getByRole('button', { name: 'Xác nhận công bố lịch', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Công bố lịch tháng?', exact: true });
-  await expect(dialog).toContainText('Cán bộ thứ hai');
-  await expect(dialog).toContainText('Giờ mới: 07/11/2026');
+  const secondOfficer = dialog.locator('details').filter({ has: page.locator('summary').filter({ hasText: 'Cán bộ thứ hai' }) });
+  const officerSummary = secondOfficer.locator('summary');
+  const changes = secondOfficer.getByRole('list', { includeHidden: true });
+  await expect(officerSummary).toBeVisible();
+  await expect(changes).toBeHidden();
+  await officerSummary.press('Enter');
+  await expect(changes.getByText('Giờ mới: 07/11/2026', { exact: false })).toBeVisible();
+  await expect(dialog.locator('details[open]')).toHaveCount(1);
+  await officerSummary.click();
+  await expect(changes).toBeHidden();
   state.fingerprint = 'B'.repeat(64);
   await dialog.getByRole('checkbox', { name: 'Tôi đã kiểm tra giờ làm và các cán bộ có lịch thay đổi.' }).check();
   await dialog.getByRole('button', { name: 'Công bố lịch', exact: true }).click();
@@ -300,7 +308,8 @@ test('Ca từ tháng trước hiển thị và chặn trùng, không bị đưa 
   await dialog.getByRole('button', { name: 'Áp dụng vào lịch', exact: true }).click();
   await page.getByRole('button', { name: 'Xác nhận công bố lịch', exact: true }).click();
   const confirm = page.getByRole('dialog', { name: 'Công bố lịch tháng?', exact: true });
-  await expect(confirm).toContainText('01/12/2026');
+  await confirm.locator('summary').click();
+  await expect(confirm.getByText('Giờ mới: 01/12/2026', { exact: false })).toBeVisible();
   await expect(confirm).not.toContainText('30/11/2026');
   expect(state.requests.some(r => r.method === 'PUT')).toBe(false);
 });

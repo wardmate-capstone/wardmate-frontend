@@ -1,5 +1,16 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-SCHEDULE-PUBLISH-1206 — Thu gọn chi tiết theo cán bộ | 2026-12-06 22:22 (Asia/Saigon)
+
+- `src/components/staffing/MonthlyScheduleView.tsx` thu gọn từng cán bộ trong hộp thoại công bố. Tên và số ca sau công bố luôn hiện. Bấm vào dòng hoặc dùng bàn phím để xem giờ mới và giờ cũ bị bỏ. Hợp đồng API và điều kiện xác nhận công bố giữ nguyên.
+- `tests/schedule-calendar.spec.ts` kiểm tra trạng thái thu gọn, mở bằng Enter, đóng bằng chuột và xem chi tiết ca tháng hiện tại. Playwright chạy 3 bài liên quan với API giả lập, 3 đạt, 0 lỗi, 0 bỏ qua. Build và ESLint (hai tệp đổi) đạt. Build có cảnh báo Rollup về thư viện và kích thước bundle.
+
+## FE-WARD-SCHEDULE-1206 — Bỏ nhãn theo mốc 12:00 | 2026-12-06 22:10 (Asia/Saigon)
+
+- `src/components/staffing/WardScheduleView.tsx` và `src/components/staffing/staffing.css`: bỏ nhãn và chú giải trước/từ 12:00, dùng cùng màu xanh cho các ca còn hiệu lực. Hiển thị giờ thực tế theo giờ Việt Nam, ngày của ca qua đêm, trạng thái và lý do hủy như trước.
+- `GET /api/v1/staffing/ward-shifts` vẫn dùng query `year`, `month` và không có body. Hợp đồng API, DTO, xử lý lỗi và token giữ nguyên.
+- `npm run build` đạt, có cảnh báo Rollup về chú thích trong thư viện và kích thước bundle. ESLint cho `WardScheduleView.tsx` đạt. Playwright `tests/ward-schedule.spec.ts` đạt 7/7 với API giả lập, đã xem ảnh chụp lịch desktop.
+
 ## Tra cứu thủ tục công khai (`/thu-tuc`): làm gọn giao diện | 2026-12-04
 
 - Chỉ đổi UI. Tìm kiếm, lọc lĩnh vực, phân trang (PAGE_SIZE 5), route chi tiết, gợi ý (`useProcedureSuggestions`/`suggestionQuery`) và Hỏi Đáp AI giữ nguyên.

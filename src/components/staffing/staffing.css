@@ -20,11 +20,9 @@
 .ward-roster-person strong { display: block; font-size: .85rem; font-weight: 600; }
 .ward-roster-person div > span { display: block; margin-top: .3rem; color: #64748b; font-size: .7rem; font-weight: 400; }
 .ward-roster-avatar { display: flex; flex-shrink: 0; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: #ccfbf1; color: #115e59; font-weight: 700; }
-.ward-shift { display: flex; flex-direction: column; gap: .3rem; border-left: 3px solid; padding: .65rem .5rem; border-radius: .2rem .5rem .5rem .2rem; margin-bottom: .35rem; overflow-wrap: anywhere; }
+.ward-shift { display: flex; flex-direction: column; gap: .3rem; border-left: 3px solid #0d9488; padding: .65rem .5rem; border-radius: .2rem .5rem .5rem .2rem; margin-bottom: .35rem; overflow-wrap: anywhere; background: #f0fdfa; color: #115e59; }
 .ward-shift strong { font-size: .8rem; font-variant-numeric: tabular-nums; }
 .ward-shift span, .ward-shift small { font-size: .7rem; }
-.ward-shift-morning { background: #f0fdfa; border-color: #0d9488; color: #115e59; }
-.ward-shift-afternoon { background: #f5f3ff; border-color: #7c3aed; color: #5b21b6; }
 .ward-shift-cancelled { background: #f1f5f9; border-color: #94a3b8; color: #475569; }
 .ward-shift-cancelled strong { text-decoration: line-through; }
 .ward-roster-today { background: #fffbeb; }
