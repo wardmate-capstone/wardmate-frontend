@@ -9,8 +9,25 @@ const candidateSchema = z.object({ officerId: id, fullName: z.string().nullish()
 const assignmentSchema = z.object({ id, applicationId: id, fromOfficerId: id.nullish(), toOfficerId: id, actorId: id, version, reason: z.string().nullish(), createdAt: z.string(), action: z.string(), fromOfficerName: z.string().nullish(), toOfficerName: z.string().nullish(), actorName: z.string().nullish() });
 const shiftSchema = z.object({ id, officerId: id, wardCode: z.string(), startsAtUtc: z.string(), endsAtUtc: z.string(), version: version.optional(), cancelledAtUtc: z.string().nullish(), cancellationReason: z.string().nullish() });
 const wardShiftSchema = z.object({ officerId: id, shifts: z.array(shiftSchema) });
-export const leaveSchema = z.object({ id, officerId: id, wardCode: z.string(), startsAtUtc: z.string(), endsAtUtc: z.string(), reason: z.string(), status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']), version, decisionReason: z.string().nullish() });
+export const leaveSchema = z.object({ id, officerId: id, wardCode: z.string(), startsAtUtc: z.string(), endsAtUtc: z.string(), reason: z.string(), status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']), version, createdAtUtc: z.string().nullish(), decisionReason: z.string().nullish() });
 const historySchema = z.object({ id, actorId: id, version, fromStatus: z.string(), toStatus: z.string(), reason: z.string(), createdAtUtc: z.string() });
+// WF-WS-10 thống kê nghỉ phép (STAFFING-LEAVE-AND-SHIFT-RULES-1207). Số ngày/giờ không giả định là số nguyên.
+const count = z.number().int().nonnegative();
+const amount = z.number().nonnegative().finite();
+const leaveTotalsShape = { totalRequests: count, approvedRequests: count, pendingRequests: count, rejectedRequests: count, cancelledRequests: count, approvedDays: amount, approvedHours: amount };
+const leaveStatisticsTotalsSchema = z.object(leaveTotalsShape);
+const leaveStatisticsByOfficerSchema = z.object({ officerId: id, fullName: z.string().nullish(), ...leaveTotalsShape });
+const leaveStatisticsMonthSchema = z.object({ month: z.number().int().min(1).max(12), ...leaveTotalsShape });
+export const leaveStatisticsSchema = z.object({
+  year: z.number().int(), month: z.number().int().min(1).max(12).nullable(), wardCode: z.string(),
+  totals: leaveStatisticsTotalsSchema, byOfficer: z.array(leaveStatisticsByOfficerSchema), monthlyBreakdown: z.array(leaveStatisticsMonthSchema),
+});
+export type LeaveStatisticsTotals = z.infer<typeof leaveStatisticsTotalsSchema>;
+export type LeaveStatisticsByOfficer = z.infer<typeof leaveStatisticsByOfficerSchema>;
+export type LeaveStatisticsMonthlyBreakdown = z.infer<typeof leaveStatisticsMonthSchema>;
+export type LeaveStatisticsView = z.infer<typeof leaveStatisticsSchema>;
+export interface LeaveStatisticsParams { year: number; month?: number; officerId?: string }
+const leaveStatisticsParamsSchema = z.object({ year: z.number().int().min(2000).max(2100), month: z.number().int().min(1).max(12).optional(), officerId: id.optional() }).strict();
 // Tham vấn: specialistId null khi cán bộ phụ trách vừa gửi yêu cầu (PENDING_DISPATCH), chờ Manager chọn người tư vấn (STAFFING-01)
 const consultationSchema = z.object({ id, applicationId: id, specialistId: id.nullish(), requestedBy: id, applicationVersion: version, assignmentVersion: version, question: z.string(), answer: z.string().nullish(), status: z.string(), version, createdAtUtc: z.string(), answeredAtUtc: z.string().nullish(), closedAtUtc: z.string().nullish(), closedBy: id.nullish(), closeReason: z.string().nullish(), applicationCode: z.string().nullish(), specialistName: z.string().nullish(), requestedByName: z.string().nullish(), closedByName: z.string().nullish(), dispatchedBy: id.nullish(), dispatchedAtUtc: z.string().nullish(), decision: z.string().nullish(), willingToTakeOver: z.boolean().nullish() });
 const specialistCandidateSchema = z.object({ officerId: id, fullName: z.string().nullish(), assignedCategories: z.array(z.number().int()).nullish(), eligible: z.boolean(), blockingReasons: z.array(z.string()) });
@@ -60,6 +77,13 @@ export const staffingApi = {
   createShift: (input: { officerId: string; startsAt: string; endsAt: string }) => post(`${root}/shifts`, shiftSchema, input),
   cancelShift: (shift: string, reason: string) => post(`${root}/shifts/${shift}/cancel`, shiftSchema, { reason }),
   leaves: (from: string, to: string, signal?: AbortSignal) => get(`${root}/leaves`, z.array(leaveSchema), { from, to }, signal),
+  // Cả năm: không gửi month; tất cả cán bộ: không gửi officerId (không dùng 0/null/all).
+  leaveStatistics: async (input: LeaveStatisticsParams, signal?: AbortSignal) => {
+    const params = leaveStatisticsParamsSchema.parse(Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)));
+    const result = await get(`${root}/leaves/statistics`, leaveStatisticsSchema, params, signal);
+    if (result.year !== params.year || result.month !== (params.month ?? null)) throw new Error('Thống kê tải về không khớp kỳ đang chọn. Vui lòng tải lại.');
+    return result;
+  },
   requestLeave: (input: { startsAt: string; endsAt: string; reason: string }) => post(`${root}/leaves`, leaveSchema, input),
   decide: (leave: string, expectedVersion: number, decision: string, reason: string) => post(`${root}/leaves/${leave}/decision`, leaveSchema, { expectedVersion, decision, reason }),
   impact: (leave: string, signal?: AbortSignal) => get(`${root}/leaves/${leave}/impact`, z.array(dispatchSchema), undefined, signal),

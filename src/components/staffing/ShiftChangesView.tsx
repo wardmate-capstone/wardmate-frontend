@@ -1,29 +1,214 @@
-import { useState } from 'react';
-import { Button, RefreshButton } from '@/components/ui';
-import { workScheduleApi, type ScheduleSlot, type ShiftChange } from '@/lib/api/workSchedules';
-import { vietnamIso, vietnamLocal, validateShiftChangePeriod } from '@/lib/staffingValidation';
-import { ActionForm, Pager, QueryState, StaffPeriod, StaffStatus, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
+import { useRef, useState } from 'react';
+import axios from 'axios';
+import { useQueryClient } from '@tanstack/react-query';
+import { Info } from '@phosphor-icons/react';
+import { RefreshButton, Button, Badge, DateField, toast } from '@/components/ui';
+import { staffingApi, type Shift } from '@/lib/api/staffing';
+import { addCalendarDays, vietnamToday } from '@/lib/calendarRules';
+import { DEFAULT_SHIFTS } from '@/lib/defaultStaffSchedule';
+import { vietnamIso } from '@/lib/staffingValidation';
+import { shiftChangeStatuses, workScheduleApi, type ScheduleSlot, type ShiftChange, type ShiftChangeStatus } from '@/lib/api/workSchedules';
+import { staffingError, staffingErrorCode } from '@/lib/api/staffingError';
+import { calendarDate, scheduleDay, scheduleTime } from '@/lib/scheduleCalendar';
+import { formatMinutes, periodMinutes } from '@/lib/scheduleHours';
+import { ActionForm, dateText, fieldClass, Pager, QueryState, StaffStatus, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
 
-export function RequestShiftChange({ slot, onClose }: { slot: ScheduleSlot; onClose: () => void }) {
-  const start = vietnamLocal(slot.startsAt);
-  const end = vietnamLocal(slot.endsAt);
-  const period = (values: Record<string, string>) => ({
-    ...values,
-    startsAt: start.slice(0, 10) + 'T' + values.startsAt,
-    endsAt: end.slice(0, 10) + 'T' + values.endsAt,
-  });
-  return <ActionForm title="Đề nghị đổi giờ ca" description="Ca hiện tại vẫn có hiệu lực trong khi chờ quản lý duyệt. Chỉ thay đổi giờ của chính ca này." fields={[{ name: 'startsAt', label: 'Giờ bắt đầu đề xuất (Việt Nam)', type: 'time' }, { name: 'endsAt', label: 'Giờ kết thúc đề xuất (Việt Nam)', type: 'time' }, { name: 'reason', label: 'Lý do đổi ca', type: 'textarea' }]} defaultValues={{ startsAt: start.slice(11), endsAt: end.slice(11), reason: '' }} validate={v => validateShiftChangePeriod(period(v)) || (Date.parse(vietnamIso(period(v).startsAt)) === Date.parse(slot.startsAt) && Date.parse(vietnamIso(period(v).endsAt)) === Date.parse(slot.endsAt) ? 'Giờ đề xuất cần khác ca hiện tại.' : undefined)} submit={v => workScheduleApi.requestChange({ shiftId: slot.shiftId, expectedVersion: slot.shiftVersion, startsAt: vietnamIso(period(v).startsAt), endsAt: vietnamIso(period(v).endsAt), reason: v.reason })} onClose={onClose}><p className="mb-3 text-sm font-semibold">Ca hiện tại</p><StaffPeriod start={slot.startsAt} end={slot.endsAt} /></ActionForm>;
+// STAFFING-LEAVE-AND-SHIFT-RULES-1207: route shift-change-requests nay là "xin nghỉ theo ca" (không còn đổi giờ ca).
+const statusLabels: Record<ShiftChangeStatus, string> = { PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Đã từ chối', CANCELLED: 'Đã hủy' };
+const weekdayText = new Intl.DateTimeFormat('vi-VN', { weekday: 'long', timeZone: 'Asia/Ho_Chi_Minh' });
+
+/** Thông tin ca (chỉ đọc): ngày, giờ bắt đầu/kết thúc, tổng thời lượng nghỉ. */
+function ShiftLeaveSummary({ start, end, officer }: { start: string; end: string; officer?: string }) {
+  const day = scheduleDay(start);
+  const rows: [string, string][] = [
+    ...(officer ? [['Cán bộ', officer] as [string, string]] : []),
+    ['Ngày làm việc', `${weekdayText.format(new Date(start))}, ${calendarDate(day)}`],
+    ['Giờ bắt đầu', scheduleTime(start)],
+    ['Giờ kết thúc', `${scheduleTime(end)}${scheduleDay(end) !== day ? ` (ngày ${calendarDate(scheduleDay(end))})` : ''}`],
+    ['Thời lượng nghỉ', formatMinutes(periodMinutes({ startsAt: start, endsAt: end }))],
+  ];
+  return <dl className="grid gap-3 rounded-lg border border-slate-100 bg-slate-50 p-3 text-sm sm:grid-cols-2 sm:p-4">
+    {rows.map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-slate-500">{label}</dt><dd className="mt-0.5 break-words font-semibold tabular-nums text-slate-900">{value}</dd></div>)}
+  </dl>;
 }
+
+/** Lỗi gửi/xử lý yêu cầu nghỉ theo ca. BE chỉ trả mã chung nên không khẳng định một nguyên nhân cụ thể. */
+function shiftLeaveError(error: unknown, action: 'request' | 'decide'): string | undefined {
+  const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+  if (staffingErrorCode(error) === 'schedule.changed') return action === 'request'
+    ? 'Ca làm việc hoặc yêu cầu nghỉ đã thay đổi. Ca có thể đã bị hủy, đã bắt đầu, vừa được cập nhật, đã có yêu cầu đang chờ duyệt hoặc trùng thời gian nghỉ phép. Lịch và danh sách yêu cầu đã được làm mới; vui lòng đóng hộp thoại và kiểm tra lại.'
+    : 'Yêu cầu nghỉ hoặc ca làm việc đã thay đổi (có thể đã được xử lý, ca đã bắt đầu/bị hủy hoặc trùng thời gian nghỉ phép). Danh sách đã được làm mới; vui lòng đóng hộp thoại và kiểm tra lại.';
+  if (status === 404) return action === 'request'
+    ? 'Không tìm thấy ca làm việc của bạn. Ca có thể đã thay đổi; vui lòng đóng hộp thoại và tải lại lịch.'
+    : 'Không tìm thấy yêu cầu nghỉ theo ca trong phạm vi của bạn. Vui lòng tải lại danh sách.';
+  if (status === 400) return action === 'request'
+    ? 'Thông tin chưa hợp lệ. Kiểm tra lý do xin nghỉ (không để trống, tối đa 2.000 ký tự) rồi gửi lại.'
+    : 'Thông tin xử lý chưa hợp lệ. Kiểm tra lý do (không để trống, tối đa 2.000 ký tự) rồi thử lại.';
+}
+
+/** Cán bộ xin nghỉ cho một ca của chính mình chưa bắt đầu. Chỉ gửi shiftId, version thật của ca và lý do. */
+export function RequestShiftChange({ slot, onClose }: { slot: ScheduleSlot; onClose: () => void }) {
+  return <ActionForm title="Xin nghỉ theo ca" description="Gửi yêu cầu nghỉ cho ca làm việc đã được phân công." submitLabel="Gửi yêu cầu"
+    fields={[{ name: 'reason', label: 'Lý do xin nghỉ', type: 'textarea', max: 2000, placeholder: 'Ví dụ: Có việc gia đình' }]}
+    validate={() => Date.parse(slot.startsAt) <= Date.now() ? 'Ca làm việc đã bắt đầu nên không thể xin nghỉ. Vui lòng đóng hộp thoại và tải lại lịch.' : undefined}
+    submit={v => workScheduleApi.requestChange({ shiftId: slot.shiftId, expectedVersion: slot.shiftVersion, reason: v.reason })}
+    describeError={e => shiftLeaveError(e, 'request')} onClose={onClose}>
+    <ShiftLeaveSummary start={slot.startsAt} end={slot.endsAt} />
+    <p role="note" className="flex gap-2 rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm leading-6 text-blue-900"><Info size={18} className="mt-0.5 shrink-0" aria-hidden="true" />Ca làm việc chỉ được hủy sau khi yêu cầu được quản lý phê duyệt. Bạn có thể hủy yêu cầu khi đang chờ duyệt.</p>
+  </ActionForm>;
+}
+
+type PickerShift = { shift: Shift; label: string; minutes: number; blocked?: string };
+const pickerLabel = (shift: Shift, index: number) => {
+  const start = scheduleTime(shift.startsAtUtc), end = scheduleTime(shift.endsAtUtc);
+  // Dữ liệu ca không có tên; chỉ gọi "Ca sáng/Ca chiều" khi khớp đúng khung giờ mặc định, còn lại đánh số theo thứ tự.
+  return DEFAULT_SHIFTS.find(d => d.start === start && d.end === end)?.label ?? `Ca ${index + 1}`;
+};
+
+/**
+ * Xin nghỉ theo ca từ modal Tạo đơn xin nghỉ. Dùng chung API (`requestChange`) và thông báo lỗi (`shiftLeaveError`)
+ * với nút "Xin nghỉ theo ca" trên lịch tháng; chỉ khác là cán bộ tự chọn ngày rồi chọn một ca thực tế của mình.
+ * Không gửi startsAt/endsAt, không dùng Word; ca chỉ bị hủy khi Manager duyệt.
+ */
+export function useShiftLeaveRequest({ enabled, onSent, onClose }: { enabled: boolean; onSent: () => void; onClose: () => void }) {
+  const { user } = useStaffAccess();
+  const client = useQueryClient();
+  const today = vietnamToday();
+  const [day, setDay] = useState('');
+  const [shiftId, setShiftId] = useState('');
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  const validDay = /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= today;
+  const active = enabled && validDay;
+  const from = validDay ? vietnamIso(`${day}T00:00`) : '', to = validDay ? vietnamIso(`${addCalendarDays(day, 1)}T00:00`) : '';
+  const shifts = useStaffQuery(['shift-leave-picker', 'shifts', day], signal => staffingApi.shifts(from, to, signal), active);
+  const leaves = useStaffQuery(['shift-leave-picker', 'leaves', day], signal => staffingApi.leaves(from, to, signal), active);
+  // Trang đầu yêu cầu PENDING của chính cán bộ (BE giới hạn theo người gọi). BE vẫn chặn trùng nếu vượt trang đầu.
+  const pending = useStaffQuery(['shift-changes', 'shift-leave-picker', 'PENDING'], signal => workScheduleApi.changes(1, 'PENDING', signal), enabled);
+  const now = Date.now();
+  const options: PickerShift[] = (shifts.data ?? [])
+    .filter(s => s.officerId.toLowerCase() === user?.id.toLowerCase() && scheduleDay(s.startsAtUtc) === day)
+    .sort((a, b) => Date.parse(a.startsAtUtc) - Date.parse(b.startsAtUtc))
+    .map((shift, i) => {
+      const overlapsLeave = leaves.data?.some(l => (l.status === 'PENDING' || l.status === 'APPROVED') && Date.parse(l.startsAtUtc) < Date.parse(shift.endsAtUtc) && Date.parse(l.endsAtUtc) > Date.parse(shift.startsAtUtc));
+      const blocked = shift.cancelledAtUtc ? 'Ca đã bị hủy'
+        : Date.parse(shift.startsAtUtc) <= now ? 'Ca đã bắt đầu'
+        : shift.version === undefined ? 'Chưa đọc được phiên bản ca'
+        : pending.data?.items.some(c => c.shiftId.toLowerCase() === shift.id.toLowerCase()) ? 'Đã có yêu cầu đang chờ duyệt'
+        : overlapsLeave ? 'Trùng thời gian nghỉ phép đã gửi hoặc đã duyệt' : undefined;
+      return { shift, label: pickerLabel(shift, i), minutes: periodMinutes({ startsAt: shift.startsAtUtc, endsAt: shift.endsAtUtc }), blocked };
+    });
+  const chosen = options.find(o => o.shift.id === shiftId && !o.blocked);
+  const loading = active && (shifts.isPending || leaves.isPending || pending.isPending);
+  const loadError = shifts.isError ? shifts : leaves.isError ? leaves : pending.isError ? pending : undefined;
+
+  const submit = async () => {
+    if (lock.current) return;
+    if (!validDay) { setError('Chọn ngày nghỉ từ hôm nay trở đi.'); return; }
+    if (!chosen || chosen.shift.version === undefined) { setError('Chọn một ca làm việc còn có thể xin nghỉ.'); return; }
+    if (!reason.trim()) { setError('Vui lòng nhập lý do xin nghỉ.'); return; }
+    if (Date.parse(chosen.shift.startsAtUtc) <= Date.now()) { setError('Ca làm việc đã bắt đầu nên không thể xin nghỉ. Vui lòng chọn ca khác.'); return; }
+    lock.current = true; setBusy(true); setError('');
+    try {
+      await workScheduleApi.requestChange({ shiftId: chosen.shift.id, expectedVersion: chosen.shift.version, reason: reason.trim() });
+      await Promise.all(['staffing', 'workflow'].map(key => client.invalidateQueries({ queryKey: [key] })));
+      toast.success('Đã gửi yêu cầu xin nghỉ theo ca. Ca làm việc chỉ được hủy sau khi quản lý phê duyệt.');
+      onSent();
+    } catch (e) {
+      // Giữ ngày, ca và lý do đã nhập; làm mới danh sách ca để hiện trạng thái mới. Không tự gửi lại với version mới.
+      const status = axios.isAxiosError(e) ? e.response?.status : undefined;
+      if (status === undefined || status === 404 || status === 409 || status >= 500) await Promise.all(['staffing', 'workflow'].map(key => client.invalidateQueries({ queryKey: [key] })));
+      setError(shiftLeaveError(e, 'request')?.replace(' vui lòng đóng hộp thoại và kiểm tra lại.', ' vui lòng kiểm tra lại ca bên trên.') ?? staffingError(e));
+    } finally { lock.current = false; setBusy(false); }
+  };
+
+  const body = <div className="space-y-5">
+    <label className="staff-field sm:max-w-xs">Ngày nghỉ<DateField className={fieldClass} value={day} min={today} disabled={busy}
+      onChange={e => { setDay(e.target.value); setShiftId(''); setError(''); }} /></label>
+    <fieldset className="space-y-3" disabled={busy}>
+      <legend className="text-sm font-semibold text-slate-900">Chọn ca làm việc</legend>
+      {!day ? <p className="text-sm text-slate-500">Chọn ngày để xem các ca đã được phân công cho bạn.</p>
+        : !validDay ? <p role="alert" className="text-sm text-red-800">Chọn ngày nghỉ từ hôm nay trở đi.</p>
+        : loading ? <div role="status" aria-label="Đang tải ca làm việc" className="grid gap-3 sm:grid-cols-2">{[0, 1].map(i => <div key={i} className="h-24 animate-pulse rounded-xl bg-slate-100" />)}</div>
+        : loadError ? <div role="alert" className="space-y-2 rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-900"><p>{staffingError(loadError.error)}</p><Button size="small" variant="outline" onClick={() => void Promise.all([shifts.refetch(), leaves.refetch(), pending.refetch()])}>Thử lại</Button></div>
+        : !options.length ? <p role="status" className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-700">Bạn không có ca làm việc trong ngày này. Vui lòng chọn ngày khác.</p>
+        : <div role="radiogroup" aria-label={`Ca làm việc ngày ${calendarDate(day)}`} className="grid gap-3 sm:grid-cols-2">{options.map(option => {
+          const selected = option.shift.id === shiftId && !option.blocked;
+          return <label key={option.shift.id} className={`flex min-h-24 items-start gap-3 rounded-xl border p-4 text-sm transition-colors ${option.blocked ? 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-500' : selected ? 'cursor-pointer border-red-700 bg-red-50/40 ring-1 ring-red-700' : 'cursor-pointer border-slate-200 bg-white hover:border-slate-300'}`}>
+            <input type="radio" name="shift-leave-shift" value={option.shift.id} checked={selected} disabled={Boolean(option.blocked)} onChange={() => { setShiftId(option.shift.id); setError(''); }} className="mt-1 size-4 shrink-0 accent-red-700" />
+            <span className="grid min-w-0 gap-1">
+              <span className="font-semibold text-slate-900">{option.label}</span>
+              <span className="tabular-nums text-slate-800">{scheduleTime(option.shift.startsAtUtc)} – {scheduleTime(option.shift.endsAtUtc)}{scheduleDay(option.shift.endsAtUtc) !== day ? ' (+1 ngày)' : ''} · {formatMinutes(option.minutes)}</span>
+              {option.blocked ? <Badge variant="neutral" className="w-fit text-xs">{option.blocked}</Badge> : <Badge variant="success" className="w-fit text-xs">Có thể xin nghỉ</Badge>}
+            </span>
+          </label>;
+        })}</div>}
+    </fieldset>
+    {chosen && <p role="status" className="rounded-xl bg-slate-50 p-3 text-sm text-slate-900">Thời lượng xin nghỉ: <strong className="tabular-nums">{formatMinutes(chosen.minutes)}</strong> ({chosen.label}, {calendarDate(day)})</p>}
+    <label className="staff-field">Lý do xin nghỉ<textarea rows={3} maxLength={2000} value={reason} disabled={busy} placeholder="Ví dụ: Có việc gia đình buổi sáng" className={fieldClass} onChange={e => { setReason(e.target.value); setError(''); }} /><span className="justify-self-end text-xs font-normal tabular-nums text-slate-500">{reason.length}/2000 ký tự</span></label>
+    {error && <p role="alert" className="whitespace-pre-line text-sm text-red-800">{error}</p>}
+  </div>;
+  const footer = <><Button variant="ghost" className="border border-slate-200 hover:text-slate-900" disabled={busy} onClick={onClose}>Đóng</Button>
+    <Button disabled={busy || !chosen || !reason.trim()} onClick={() => void submit()}>{busy ? 'Đang gửi…' : 'Gửi yêu cầu xin nghỉ'}</Button></>;
+  return { body, footer, busy };
+}
+
+type Decision = 'APPROVED' | 'REJECTED' | 'CANCELLED';
+const decisionCopy: Record<Decision, { title: string; description: string; label: string; submit: string }> = {
+  APPROVED: { title: 'Duyệt yêu cầu nghỉ', description: 'Yêu cầu nghỉ theo ca sẽ được phê duyệt. Ca làm việc tương ứng sẽ được hủy và hệ thống tự động ghi nhận nghỉ phép cho cán bộ.', label: 'Lý do duyệt', submit: 'Duyệt yêu cầu' },
+  REJECTED: { title: 'Từ chối yêu cầu nghỉ', description: 'Yêu cầu sẽ bị từ chối. Ca làm việc đã được phân công vẫn được giữ nguyên.', label: 'Lý do từ chối', submit: 'Từ chối yêu cầu' },
+  CANCELLED: { title: 'Hủy yêu cầu nghỉ theo ca', description: 'Bạn có chắc chắn muốn hủy yêu cầu nghỉ theo ca này? Ca làm việc đã được phân công vẫn được giữ nguyên.', label: 'Lý do hủy', submit: 'Hủy yêu cầu' },
+};
+
 export function ShiftChangesView() {
-  const { manager, can } = useStaffAccess();
+  const { manager, officer, can, user } = useStaffAccess();
   const [page, setPage] = useState(1);
-  const [decision, setDecision] = useState<{ item: ShiftChange; value: 'APPROVED' | 'REJECTED' }>();
-  const query = useStaffQuery(['shift-changes', page], signal => workScheduleApi.changes(page, signal));
+  const [status, setStatus] = useState<ShiftChangeStatus | ''>('');
+  const [decision, setDecision] = useState<{ item: ShiftChange; value: Decision }>();
+  const query = useStaffQuery(['shift-changes', page, status], signal => workScheduleApi.changes(page, status || undefined, signal));
   const directory = useStaffDirectory(manager);
-  const name = (id: string) => directory.data?.find(o => o.id === id)?.fullName || directory.data?.find(o => o.id === id)?.username || (manager ? id : 'Bạn');
-  return <div className="space-y-4"><p className="text-sm leading-6 text-slate-600">Yêu cầu đổi giờ chưa làm thay đổi ca chính thức. Quản lý kiểm tra và quyết định từng yêu cầu.</p><RefreshButton label="Làm mới yêu cầu đổi ca" loading={query.isFetching} onClick={() => void query.refetch()} /><QueryState query={query} empty={!query.data?.items.length} emptyTitle={manager ? 'Chưa có yêu cầu đổi giờ ca cần xử lý.' : 'Bạn chưa gửi yêu cầu đổi giờ ca nào.'} emptyDescription={manager ? 'Yêu cầu của cán bộ sẽ hiện tại đây để duyệt hoặc từ chối.' : 'Để đề nghị đổi giờ: mở tab Lịch tháng, bấm vào ngày có ca rồi chọn "Đề nghị đổi giờ ca".'} />
-    {!query.isError && <div className="staff-grid">{query.data?.items.map(item => <article key={item.id} className="staff-card"><div className="staff-card-heading"><h3>{name(item.officerId)}</h3><StaffStatus value={item.status} /></div><p className="mt-3 text-sm font-semibold">Ca gốc</p><StaffPeriod start={item.originalStart} end={item.originalEnd} /><p className="text-sm font-semibold">Giờ đề xuất</p><StaffPeriod start={item.proposedStart} end={item.proposedEnd} /><p className="staff-note">{item.reason}</p>{item.decisionReason && <p className="staff-note">Lý do quyết định: {item.decisionReason}</p>}{manager && can('workflow.staffing.manage') && item.status === 'PENDING' && <div className="staff-card-footer"><Button disabled={query.isFetching} onClick={() => setDecision({ item, value: 'APPROVED' })}>Duyệt đổi ca</Button><Button variant="outline" disabled={query.isFetching} onClick={() => setDecision({ item, value: 'REJECTED' })}>Từ chối đổi ca</Button></div>}</article>)}</div>}
+  // Khớp policy BE workflow.staffing.decide: Manager cần workflow.staffing.manage; cán bộ chỉ hủy đơn PENDING của mình.
+  const canDecide = manager && can('workflow.staffing.manage');
+  const canCancel = (item: ShiftChange) => officer && can('workflow.leave.request') && item.status === 'PENDING' && item.officerId.toLowerCase() === user?.id.toLowerCase();
+  const name = (id: string) => {
+    const person = directory.data?.find(o => o.id.toLowerCase() === id.toLowerCase());
+    return person?.fullName?.trim() || person?.username || (manager ? `Cán bộ (mã ${id})` : 'Bạn');
+  };
+  const items = query.data?.items ?? [];
+  return <div className="space-y-4">
+    <div className="staff-filter"><div className="staff-filter-fields">
+      <label>Trạng thái yêu cầu<select className={fieldClass} value={status} onChange={e => { setStatus(e.target.value as ShiftChangeStatus | ''); setPage(1); }}>
+        <option value="">Tất cả trạng thái</option>{shiftChangeStatuses.map(value => <option key={value} value={value}>{statusLabels[value]}</option>)}
+      </select></label>
+      <RefreshButton label="Làm mới yêu cầu nghỉ theo ca" loading={query.isFetching} onClick={() => void query.refetch()} />
+    </div></div>
+    {manager && directory.isError && <p className="text-sm text-amber-800">Chưa tải được tên cán bộ; danh sách hiển thị theo mã cán bộ.</p>}
+    <QueryState query={query} empty={!items.length} emptyTitle={status ? `Không có yêu cầu nghỉ theo ca ở trạng thái "${statusLabels[status]}".` : manager ? 'Chưa có yêu cầu nghỉ theo ca cần xử lý.' : 'Bạn chưa gửi yêu cầu nghỉ theo ca nào.'} emptyDescription={manager ? 'Yêu cầu của cán bộ sẽ hiện tại đây để duyệt hoặc từ chối.' : 'Để xin nghỉ một ca: bấm "Tạo đơn nghỉ phép" rồi chọn "Nghỉ theo ca", hoặc mở Lịch tháng, bấm vào ngày có ca và chọn "Xin nghỉ theo ca".'} />
+    {!query.isError && <div className="staff-grid">{items.map(item => <article key={item.id} className="staff-card" aria-label={`Yêu cầu nghỉ ca ngày ${calendarDate(scheduleDay(item.originalStart))}`}>
+      <div className="staff-card-heading"><div className="min-w-0"><span className="staff-meta">{manager ? 'Cán bộ' : 'Ca xin nghỉ'}</span><h3>{manager ? name(item.officerId) : `Ngày ${calendarDate(scheduleDay(item.originalStart))}`}</h3></div><StaffStatus value={item.status} label={statusLabels[item.status]} /></div>
+      <dl className="mt-4 grid gap-3 rounded-lg border border-slate-100 bg-slate-50 p-3 text-sm sm:grid-cols-2">
+        <div><dt className="text-slate-500">Ngày làm việc</dt><dd className="font-semibold">{calendarDate(scheduleDay(item.originalStart))}</dd></div>
+        <div><dt className="text-slate-500">Khung giờ ca</dt><dd className="font-semibold tabular-nums">{scheduleTime(item.originalStart)}–{scheduleTime(item.originalEnd)}{scheduleDay(item.originalEnd) !== scheduleDay(item.originalStart) ? ' (+1 ngày)' : ''}</dd></div>
+        <div><dt className="text-slate-500">Thời lượng nghỉ</dt><dd className="font-semibold">{formatMinutes(periodMinutes({ startsAt: item.originalStart, endsAt: item.originalEnd }))}</dd></div>
+        <div><dt className="text-slate-500">Gửi lúc</dt><dd className="font-semibold tabular-nums">{item.createdAtUtc ? dateText(item.createdAtUtc) : '—'}</dd></div>
+      </dl>
+      <div className="staff-note"><span className="staff-meta">Lý do xin nghỉ</span>{item.reason}</div>
+      {item.decisionReason && <div className="staff-note"><span className="staff-meta">{item.status === 'CANCELLED' ? 'Lý do hủy' : 'Lý do xử lý'}{item.decidedAtUtc ? ` · ${dateText(item.decidedAtUtc)}` : ''}</span>{item.decisionReason}</div>}
+      {item.status === 'APPROVED' && <p className="mt-3 text-sm text-emerald-800">{item.leaveId ? 'Ca đã được hủy và nghỉ phép đã được ghi nhận.' : 'Yêu cầu đã được duyệt.'}</p>}
+      {(item.status === 'REJECTED' || item.status === 'CANCELLED') && <p className="mt-3 text-sm text-slate-600">Ca làm việc được giữ nguyên.</p>}
+      {((canDecide && item.status === 'PENDING') || canCancel(item)) && <div className="staff-card-footer">
+        {canDecide && item.status === 'PENDING' && <><Button disabled={query.isFetching} onClick={() => setDecision({ item, value: 'APPROVED' })}>Duyệt yêu cầu nghỉ</Button><Button variant="outline" disabled={query.isFetching} onClick={() => setDecision({ item, value: 'REJECTED' })}>Từ chối</Button></>}
+        {canCancel(item) && <Button variant="outline" disabled={query.isFetching} onClick={() => setDecision({ item, value: 'CANCELLED' })}>Hủy yêu cầu</Button>}
+      </div>}
+    </article>)}</div>}
     <Pager page={page} total={query.data?.total ?? 0} setPage={setPage} />
-    {decision && <ActionForm title={decision.value === 'APPROVED' ? 'Duyệt đổi giờ ca' : 'Từ chối đổi giờ ca'} fields={[{ name: 'reason', label: 'Lý do quyết định', type: 'textarea' }]} submit={v => workScheduleApi.decideChange(decision.item.id, decision.value, v.reason)} onClose={() => setDecision(undefined)}><StaffPeriod start={decision.item.proposedStart} end={decision.item.proposedEnd} /></ActionForm>}
+    {decision && <ActionForm title={decisionCopy[decision.value].title} description={decisionCopy[decision.value].description} submitLabel={decisionCopy[decision.value].submit}
+      fields={[{ name: 'reason', label: decisionCopy[decision.value].label, type: 'textarea', max: 2000 }]}
+      submit={v => workScheduleApi.decideChange(decision.item.id, decision.value, v.reason)}
+      describeError={e => shiftLeaveError(e, 'decide')} onClose={() => setDecision(undefined)}>
+      <ShiftLeaveSummary start={decision.item.originalStart} end={decision.item.originalEnd} officer={manager ? name(decision.item.officerId) : undefined} />
+    </ActionForm>}
   </div>;
 }

@@ -186,6 +186,7 @@
 .manager-schedule-month .schedule-default-tools > h4 { font-size: 13px; }
 .manager-schedule-month .schedule-default-tools > p { grid-column: 1; font-size: 12px; line-height: 1.7; }
 .manager-schedule-month .schedule-default-tools > button { grid-column: 2; grid-row: 1 / span 3; align-self: center; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-size: 12px; box-shadow: none; }
+.manager-schedule-month .schedule-default-tools > .schedule-default-shifts { grid-column: 1; }
 .manager-schedule-month .schedule-default-tools > button:hover:not(:disabled) { border-color: #991b1b; background: #fff7f7; color: #991b1b; }
 .manager-schedule-month .schedule-month-heading { padding: 16px 20px; border-bottom: 1px solid #f1f5f9; background: #fff; }
 .manager-schedule-month .schedule-month-heading h3 { font-size: 18px; font-weight: 600; color: #0f172a; }
@@ -289,3 +290,18 @@
 
 /* Rà soát UI 28/11: cuối tuần không có ca dùng nền xám nhạt, tách khỏi màu hồng của ngày lễ/nghỉ phép. */
 .schedule-cell.is-weekend { background: #f8fafc; }
+
+/* Khung giờ mặc định: ca sáng, nghỉ trưa, ca chiều (DEFAULT_SHIFTS). */
+.schedule-default-shifts { display: grid; gap: 8px; min-width: 0; font-size: 13px; color: #334155; }
+.schedule-default-shifts .schedule-default-days { font-weight: 600; color: #0f172a; }
+.schedule-default-shifts ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.schedule-default-shift { display: grid; gap: 2px; min-width: 0; padding: 8px 12px; border: 1px solid #e2e8f0; border-left: 3px solid #1d4ed8; border-radius: 6px; background: #fff; }
+.schedule-default-shift span { font-size: 12px; font-weight: 600; color: #475569; }
+.schedule-default-shift strong { font-size: 14px; font-weight: 600; color: #0f172a; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.schedule-default-shift em { font-size: 12px; font-style: normal; color: #64748b; }
+.schedule-default-shift.is-break { border-style: dashed; border-left: 3px dashed #cbd5e1; background: #f8fafc; }
+.schedule-default-shift.is-break strong { color: #64748b; font-weight: 500; }
+.schedule-default-shifts .schedule-default-total strong { color: #0f172a; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .schedule-default-shifts ul { grid-template-columns: minmax(0, 1fr); }
+}

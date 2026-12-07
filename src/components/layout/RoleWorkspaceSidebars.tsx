@@ -1,4 +1,4 @@
-import { ArrowCounterClockwise, Bell, Brain, CheckCircle, ClipboardText, ClockCounterClockwise, FilePdf, FileText, Files, FolderSimple, House, Hourglass, IdentificationCard, ListChecks, Receipt, ThumbsUp, UserCircle, UsersThree, WarningCircle } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, Bell, Brain, ChartBar, CheckCircle, ClipboardText, ClockCounterClockwise, FilePdf, FileText, Files, FolderSimple, House, Hourglass, IdentificationCard, ListChecks, Receipt, ThumbsUp, UserCircle, UsersThree, WarningCircle } from '@phosphor-icons/react';
 import type { OfficerSection } from '@/types/officer';
 import type { ManagerSectionId } from '@/pages/manager/types';
 import { WorkspaceSidebar, type WorkspaceNavGroup } from './WorkspaceSidebar';
@@ -42,7 +42,16 @@ export function UnifiedOfficerSidebar({ activeSection, onSelectSection, isOpen, 
       { id: 'apps-resubmitted', label: 'Đã gửi lại', icon: ArrowCounterClockwise, fallbackRoles: role }, { id: 'apps-approved', label: 'Giấy tờ sẵn sàng', icon: CheckCircle, fallbackRoles: role },
       { id: 'apps-received', label: 'Đã tiếp nhận tại quầy', icon: Receipt, fallbackRoles: role },
     ] }] },
-    { title: 'Hệ thống & Ca trực', items: [{ id: 'shifts', label: 'Lịch ca làm', icon: ClockCounterClockwise, permissions: ['workflow.staffing.read'] }, { id: 'closures', label: 'Lịch ngày nghỉ', icon: ClockCounterClockwise, permissions: ['workflow.staffing.read'] }, { id: 'leaves', label: 'Nghỉ phép cá nhân', icon: IdentificationCard, permissions: ['workflow.staffing.read'] }, { id: 'consultations', label: 'Hộp thư tham vấn', icon: UsersThree, permissions: ['workflow.consultation.read'] }, { id: 'audit-log', label: 'Lịch sử xử lý', icon: ClockCounterClockwise, fallbackRoles: role }, { id: 'notifications', label: 'Thông báo', icon: Bell, fallbackRoles: role }, { id: 'profile', label: 'Hồ sơ cá nhân', icon: UserCircle, permissions: ['iam.profile.read', 'iam.profile.write'] }] },
+    { title: 'Hệ thống & Ca trực', items: [
+      { id: 'shifts', label: 'Lịch ca làm', icon: ClockCounterClockwise, permissions: ['workflow.staffing.read'] },
+      { id: 'leave-statistics', label: 'Thống kê nghỉ phép', icon: ChartBar, permissions: ['workflow.staffing.read'] },
+      { id: 'closures', label: 'Lịch ngày nghỉ', icon: ClockCounterClockwise, permissions: ['workflow.staffing.read'] },
+      { id: 'leaves', label: 'Nghỉ phép cá nhân', icon: IdentificationCard, permissions: ['workflow.staffing.read'] },
+      { id: 'consultations', label: 'Hộp thư tham vấn', icon: UsersThree, permissions: ['workflow.consultation.read'] },
+      { id: 'audit-log', label: 'Lịch sử xử lý', icon: ClockCounterClockwise, fallbackRoles: role },
+      { id: 'notifications', label: 'Thông báo', icon: Bell, fallbackRoles: role },
+      { id: 'profile', label: 'Hồ sơ cá nhân', icon: UserCircle, permissions: ['iam.profile.read', 'iam.profile.write'] },
+    ] },
   ];
   return <WorkspaceSidebar workspace="officer" subtitle="Cán bộ Một cửa" activeSection={activeSection} groups={groups} onSelectSection={onSelectSection} isOpen={isOpen} onClose={onClose} isCompact={isCompact} />;
 }

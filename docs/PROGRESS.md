@@ -1,5 +1,162 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-LEAVE-DETAIL-DISPLAY-1207 — Sửa hiển thị thời gian nghỉ và thiết kế lại modal Chi tiết nghỉ phép | 2026-12-07 17:33 +07:00 (Asia/Saigon)
+
+- **Nguyên nhân:** BE lưu khoảng nghỉ nửa mở `[startsAtUtc, endsAtUtc)` (`OfficerLeave`, `LeaveDraft`) và không có trường hình thức nghỉ. Nghỉ trọn ngày do FE tạo là [00:00 ngày đầu, 00:00 ngày sau ngày cuối) giờ Việt Nam. Modal cũ (`StaffPeriod`) và bảng danh sách in nguyên hai mốc, nên một ngày trông như hai ngày. Dữ liệu BE đúng; đây là lỗi hiển thị FE.
+- **Tiện ích chung mới** `src/lib/leavePeriod.ts`: `describeLeavePeriod`, `leavePeriodText`, `leavePeriodHeadline/Detail`, `leaveKindLabel`, `durationText`, `weekdayText`, `shiftNameFor`.
+  - Chỉ khi cả hai mốc đúng 00:00 giờ Việt Nam mới đọc là trọn ngày, với ngày cuối = mốc kết thúc − 1. Khoảng khác giữ giờ thực tế, không trừ ngày.
+  - Số ngày là ngày lịch, không phải ngày làm việc.
+- **Modal Chi tiết nghỉ phép** (`LeaveRequestsView.tsx`):
+  - Header có badge trạng thái và icon **Tải lại trạng thái**, bỏ nút "Đọc lại đơn".
+  - Avatar và tên người gửi.
+  - Thẻ key-value theo hình thức nghỉ: một ngày, nhiều ngày (kèm số ngày lịch), theo giờ, hoặc theo ca. "Nghỉ theo ca" chỉ khi yêu cầu nghỉ theo ca `APPROVED` có `leaveId` trùng; tên ca chỉ khi giờ khớp lịch mặc định.
+  - Document Card "Xem đơn" (chỉ xem); nghỉ theo ca không hiện khu vực Word.
+  - Timeline gồm Đã gửi đơn (`createdAtUtc`), các quyết định thực tế từ `/history` và mục "Chờ quản lý phê duyệt" khi `PENDING`.
+  - Footer: Hủy đơn bên trái (giữ điều kiện cũ, có xác nhận và lý do), Duyệt/Từ chối cho Manager, Đóng.
+  - Rộng 46rem, tối đa 90dvh.
+- **Các chỗ khác:**
+  - `Modal.tsx` thêm prop tùy chọn `headerAside`.
+  - `PersonalLeaveList.tsx` thêm `LeavePeriodSummary`, dùng cho bảng đơn đang soạn/đã gửi và thẻ đơn của Manager.
+  - Wizard nháp (`LeaveDraftsView.tsx`) dùng tiện ích chung cho hình thức nghỉ ("Nghỉ một ngày"), dòng "Thời gian nghỉ" và dữ liệu tham chiếu trong trình soạn Word.
+- **Ngày cuối tuần:** BE chỉ kiểm tra khoảng nghỉ ≤ 93 ngày, chưa kết thúc và không trùng đơn PENDING/APPROVED. BE không kiểm tra cuối tuần, ngày lễ hay ca làm, nên FE không chặn thêm và chỉ hiển thị thứ trong tuần. Cần chủ dự án xác nhận nghiệp vụ.
+- **API:** không thêm, không đổi. Dùng lại `GET /leaves/{id}`, `GET /leaves/{id}/history`, `GET /shift-change-requests?status=APPROVED&page=1` và `POST /leaves/{id}/decision`.
+- **Kiểm tra:** typecheck và lint sạch, build đạt. `tests/work-schedules.spec.ts` đạt 34/34 (mock; có thêm test trọn ngày thứ Bảy 07/08/2027, nhiều ngày, nghỉ theo ca và timeline thực tế). Validation 97/97. Nhóm liên quan đạt 78, hỏng 2; hai test hỏng là `ui-sweep-detail-1128:152` có từ trước, ngoài phạm vi. Chưa kiểm thử với BE thật.
+
+## FE-LEAVE-DRAFT-WIZARD-1207 — Chuyển modal Nháp đơn xin nghỉ thành wizard 3 bước | 2026-12-07 17:08 +07:00 (Asia/Saigon)
+
+- Modal **Nháp đơn xin nghỉ** (`src/components/staffing/LeaveDraftsView.tsx`) có ba bước: **Thông tin nghỉ → Soạn đơn Word → Kiểm tra và nộp**. Stepper đánh dấu bước hiện tại màu đỏ, bước xong có dấu tích xanh, bước chưa tới màu xám. Footer có "Bước X/3", **Quay lại** và một nút chính.
+- Bước 1 có hai cách tính: **Trọn ngày** (Từ ngày/Đến ngày, kết thúc lưu theo mốc 00:00 ngày kế tiếp giờ Việt Nam) và **Theo giờ cụ thể** (24 giờ). **Lưu và tiếp tục** không gọi API khi không đổi gì. Nếu lỗi thì giữ dữ liệu và ở lại bước 1.
+- Bước 2 là thẻ tài liệu "Đơn xin nghỉ (Word)" với nút **Mở trình soạn thảo Word / Mở lại đơn Word**, dùng lại DocxEditor hiện có. **Tiếp tục** chỉ bật sau khi đã lưu Word trong phiên, khớp `documentRevisionId` và `metadataVersion` hiện tại.
+- Bước 3 xem lại thông tin và có nút **Chỉnh sửa** để quay về bước 1. Cảnh báo không sửa được sau khi nộp. **Nộp cho quản lý** chống bấm hai lần.
+- Hành động phụ: **Tải lại trạng thái** và **Xóa nháp** (có xác nhận). Đóng khi chưa lưu sẽ hỏi xác nhận. Mở lại nháp cũ vào bước 2 nếu thông tin hợp lệ.
+- Dùng lại API `PATCH` sửa nháp, lưu revision Word, `POST` nộp nháp và `DELETE` nháp của workSchedules. Không thêm API, không đổi DTO, ProblemDetails hay token. Luồng nghỉ theo ca giữ nguyên.
+- Giới hạn: DTO nháp không trả `metadataVersion` của revision Word, nên FE không biết revision cũ còn khớp hay không. Vì vậy bắt buộc lưu lại Word khi mở lại nháp. Đề xuất BE trả thêm trường này.
+- Typecheck và lint sạch. Build đạt. `tests/work-schedules.spec.ts` đạt 33/33 (mock). `staffing-validation-check` đạt 97/97. Nhóm schedule-calendar, staffing-ui và ui-sweep-detail-1128 đạt 44, hỏng 2. Hai test hỏng là `ui-sweep-detail-1128.spec.ts:152` (thủ tục, có từ trước, ngoài phạm vi). Chưa kiểm thử với BE thật.
+
+## FE-LEAVE-STATISTICS-SIDEBAR-1207 — Đưa thống kê nghỉ phép vào sidebar cán bộ | 2026-12-07 16:53 +07:00 (Asia/Saigon)
+
+- Mục **Thống kê nghỉ phép** nằm ngay dưới **Lịch ca làm** trong nhóm **Hệ thống & Ca trực**, mở `/officer?section=leave-statistics`. Liên kết cũ `?section=leaves&view=statistics` vẫn mở đúng màn hình. Trang **Nghỉ phép cá nhân** bỏ hai tab điều hướng cấp trang và giữ các tab danh sách.
+- Cập nhật `src/components/layout/RoleWorkspaceSidebars.tsx`, `src/types/officer.ts`, `src/pages/officer/OfficerPage.tsx`, `src/pages/officer/OfficerHeader.tsx`, `src/components/staffing/StaffingView.tsx` và `src/components/staffing/LeaveStatisticsView.tsx`. Điều hướng Manager giữ nguyên.
+- Tiếp tục dùng quyền `workflow.staffing.read` và `GET /api/v1/staffing/leaves/statistics` với `year` bắt buộc, `month` tùy chọn và không có body. Kết quả `200`, DTO, ProblemDetails và luồng token giữ nguyên.
+- Typecheck, lint và build đạt. Build có cảnh báo chú thích thư viện và kích thước chunk. Playwright `tests/work-schedules.spec.ts` đạt 3/3 với fixture hiện có, gồm vị trí mục, đường dẫn cũ, chuyển mục ở 320 px và hồi quy điều hướng Manager.
+
+## FE-SHIFT-LEAVE-IN-CREATE-MODAL-1207 — Nghỉ theo ca trong modal Tạo đơn xin nghỉ | 2026-12-07 (Asia/Saigon)
+
+- **Nguyên nhân thiếu.** Xin nghỉ theo ca (`RequestShiftChange`, `POST /shift-change-requests`) chỉ được nối vào nút trên Lịch tháng. Modal `CreateLeave` trong `LeaveDraftsView.tsx` chỉ dành cho đơn nghỉ phép thường (`leave-drafts` / `leaves`), và trang Nghỉ phép cá nhân không có danh sách yêu cầu nghỉ theo ca.
+- **`ShiftChangesView.tsx`** có thêm `useShiftLeaveRequest`, đặt cùng file với logic xin nghỉ theo ca và dùng chung `workScheduleApi.requestChange` cùng `shiftLeaveError`.
+  - Chọn ngày, rồi lấy ca thật của cán bộ qua `GET /shifts?from&to`.
+  - Ca hiện dạng thẻ chọn, có giờ, thời lượng và trạng thái. Không cho chọn ca đã hủy, đã bắt đầu, thiếu version, đã có yêu cầu PENDING (đọc `GET /shift-change-requests?status=PENDING`, trang 1) hoặc trùng đơn nghỉ PENDING/APPROVED (`GET /leaves`).
+  - Body gửi đúng `{ shiftId, expectedVersion, reason }`, không có giờ và không Word.
+  - Có trạng thái đang tải, trống ("Bạn không có ca làm việc trong ngày này…") và lỗi.
+  - Gặp lỗi 409/404 thì giữ ngày, ca và lý do, làm mới dữ liệu và không tự gửi lại.
+  - Tên ca: dữ liệu không có trường tên. FE ghi "Ca sáng/Ca chiều" khi giờ khớp `DEFAULT_SHIFTS`, còn lại ghi "Ca N".
+- **`LeaveDraftsView.tsx`.** `CreateLeave` có ba thẻ hình thức: Nghỉ theo ca / Nghỉ 1 ngày (mặc định) / Nghỉ nhiều ngày. Hai hình thức theo ngày và luồng Word giữ nguyên.
+- **`LeaveRequestsView.tsx`.** Thêm tab phụ "Yêu cầu nghỉ theo ca", dùng lại `ShiftChangesView`: xem trạng thái, lọc, tự hủy yêu cầu PENDING. Dữ liệu không gộp với đơn nghỉ. Gửi thành công thì chuyển sang tab này.
+- **Đồng bộ.** Sau khi gửi, làm mới query `['staffing']` và `['workflow']`: lịch, yêu cầu nghỉ theo ca, thống kê.
+- **Test** (với mock):
+  - Typecheck, lint, build đạt.
+  - Playwright (work-schedules, schedule-calendar, staffing-ui): 65/65.
+  - Bài mới: chọn ca và gửi đúng payload; ca đang chờ duyệt bị khóa; ngày không có ca; lỗi 409 giữ dữ liệu; duyệt ca chiều thì ca sáng còn nguyên.
+- **Giới hạn.** Danh sách PENDING chỉ đọc trang đầu (20 bản ghi); nếu vượt, BE vẫn chặn bằng 409. Chưa kiểm tra với BE thật.
+
+## FE-PERSONAL-LEAVE-1207c — Bỏ thanh cuộn ngang trong danh sách nghỉ phép | 2026-12-07 16:11 +07:00 (Asia/Saigon)
+
+- `src/components/staffing/PersonalLeaveList.tsx` phân bổ chiều rộng cột theo khung danh sách. Trên điện thoại, mỗi đơn xếp dọc theo bố cục bảng dùng chung để nhìn được đủ nhãn, trạng thái và nút thao tác.
+- `tests/work-schedules.spec.ts` kiểm tra bảng nháp và bảng đã gửi vừa khung. Playwright đạt 1/1 với fixture hiện có, kiểm tra danh sách nháp tại 1920, 1440, 1366, 768, 390 và 320 px. Typecheck, lint và build đạt. Build có cảnh báo chú thích thư viện và kích thước chunk.
+- Thay đổi chỉ ở cách hiển thị bảng. Endpoint, DTO, ProblemDetails, token và nghiệp vụ không đổi.
+
+## FE-PERSONAL-LEAVE-1207b — Gom toolbar danh sách nghỉ phép | 2026-12-07 (Asia/Saigon)
+
+- Đối chiếu bản thiết kế lại FE-PERSONAL-LEAVE-1207 với yêu cầu UI/UX. Header, tab chính gạch chân, empty state, bảng, badge và thống kê đã đạt nên giữ nguyên.
+- Chỉ sửa §6, phần toolbar. Segmented control "Đơn đang soạn / Đơn đã gửi" chuyển vào bên trái toolbar của danh sách; nút Mẫu đơn và Tải lại ở bên phải. Tiêu đề danh sách giữ lại cho trình đọc màn hình (`sr-only`) để không lặp chữ.
+  - Khi `capabilities` đang tải hoặc lỗi, segmented control vẫn hiện riêng để chuyển được sang "Đơn đã gửi".
+  - File: `PersonalLeaveList.tsx` (prop `switcher`), `LeaveDraftsView.tsx`, `LeaveRequestsView.tsx`.
+- Không đổi API, query, mutation, quyền hay giao diện Manager.
+- **Kiểm tra** (với mock):
+  - Typecheck, lint đạt.
+  - Playwright (work-schedules, ui-sweep-detail-1128, staffing-ui): 43 đạt, 2 hỏng. Cả hai bài hỏng là `ui-sweep-detail-1128:152` (quản lý thủ tục), đã hỏng từ trước.
+  - Ảnh chụp 1440px và 390px không tràn ngang.
+
+## FE-PERSONAL-LEAVE-1207 — Thiết kế lại trang Nghỉ phép của tôi
+
+- `/officer?section=leaves` dùng tiêu đề và nút tạo trên cùng hàng ở màn hình đủ rộng, tab chính gạch chân và tab phụ dạng phân đoạn. `view=statistics` tiếp tục mở thẳng thống kê. Sidebar, global header và trải nghiệm Manager giữ nguyên.
+- `src/components/staffing/StaffingView.tsx`, `LeaveRequestsView.tsx`, `LeaveDraftsView.tsx`, `LeaveStatisticsView.tsx`, `PersonalLeaveList.tsx` và `src/pages/officer/OfficerPage.tsx` cập nhật bố cục, toolbar, trạng thái tải/trống/lỗi, bảng có vùng cuộn ngang riêng và thứ tự KPI. Danh sách nháp dùng `updatedAtUtc`. `src/lib/api/staffing.ts` đọc thêm `createdAtUtc` có sẵn trong phản hồi để hiển thị ngày tạo đơn đã gửi. Dòng thiếu ngày hiện `—`.
+- Dữ liệu vẫn qua các API hiện hành dưới `/api/v1/staffing`. `GET /leaves?from&to`, `GET /leave-drafts?page&pageSize`, `GET /capabilities`, `GET /leave-templates/current`, `GET /leave-templates/{id}/docx`, `GET /leaves/{id}` và `GET /leaves/statistics?year&month` không có body và trả `200` khi thành công. Cán bộ không gửi `officerId` lên API thống kê. Các body, header idempotency và version của luồng tạo, lưu Word, gửi, xóa nháp và hủy đơn dùng hợp đồng đang có. `POST /leaves/{id}/decision` gửi `{ expectedVersion, decision, reason }`, cập nhật thành công trả `200`. Xử lý ProblemDetails, Bearer token trong bộ nhớ và refresh qua cookie HttpOnly giữ nguyên.
+- `tests/work-schedules.spec.ts` và `tests/ui-sweep-detail-1128.spec.ts` dùng fixture có sẵn. Kiểm tra nút tạo ở header và trạng thái trống, tải lại, tải/lỗi/trống, xem và hủy đơn, năm/kỳ thống kê, bảng cuộn ngang trên điện thoại và bề rộng 1920, 1440, 1366, 768, 390, 320 px. Năm bài Playwright tập trung đạt 5/5. Typecheck, lint và build đạt. Build có cảnh báo chú thích thư viện và kích thước chunk.
+- Chưa nghiệm thu bằng backend, IAM và dữ liệu thật. Công việc chỉ sửa repo frontend.
+
+## FE-DEFAULT-SCHEDULE-TWO-SHIFTS-1207 — Lịch mặc định hai ca sáng/chiều | 2026-12-07 (Asia/Saigon)
+
+- **Constant chung.** `src/lib/defaultStaffSchedule.ts` có `DEFAULT_SHIFTS` gồm ca sáng 07:30–11:30 và ca chiều 13:00–17:00. Nghỉ trưa 11:30–13:00 không tính. Tổng 8 giờ/ngày, 40 giờ/tuần, Thứ Hai–Thứ Sáu.
+- **Tạo lịch mặc định.** Mỗi ngày đủ điều kiện có hai ca, mỗi ca một `shiftId`. Ca giữ đúng khung giờ, không bị cắt ngắn:
+  - Không tạo một ca nếu ca đó trùng nghỉ phép đã duyệt, trùng ca tháng bên cạnh hoặc đã bắt đầu. Khi đó ngày dưới 8 giờ nên để trống cả ngày.
+  - Vẫn giữ quy tắc không vượt 48 giờ/tuần (tính cả tuần giao giữa hai tháng) và không tạo trùng khi bấm nhiều lần.
+  - Lịch tiếp tục đi qua bản nháp và công bố có sẵn (`PUT /schedules/{month}/draft`, rồi `/publish`). Không gọi `POST /shifts` từng ca.
+- **Giao diện.**
+  - `MonthlyScheduleView.tsx` thêm `DefaultShiftSummary`: ba thẻ Ca sáng / Nghỉ trưa / Ca chiều và tổng 8 giờ/ngày · 40 giờ/tuần.
+  - Ngày trống trong DayEditor mở sẵn hai ca mặc định. Nút "Thêm ca" gợi ý 13:00–17:00.
+  - CSS mới nằm trong `staffing.css`.
+- **Không đổi.** Giờ làm việc ở footer (`MainLayout`), giờ hẹn 16:30 (`CounterReceiptModal`), khung tính hạn tiền kiểm 07:30–16:30 của BE, và dòng mặc định của thiết lập mẫu tuần (`ScheduleWeekPattern`, dùng cho preview, là chức năng khác).
+- **BE đã đối chiếu.** `DecideChange` APPROVED chỉ hủy đúng ca được xin nghỉ và không kiểm tra lại 8 giờ, nên ca còn lại trong ngày được giữ.
+- **Test** (chỉ với mock):
+  - `staffing-validation-check` 97/97.
+  - Playwright (schedule-calendar, work-schedules, staffing-ui, ward-schedule): 67 đạt, 1 hỏng. Bài hỏng là `work-schedules.spec.ts:230`, đã hỏng từ trước.
+  - Test mới: cán bộ xin nghỉ riêng từng ca; Manager duyệt nghỉ ca sáng thì ca chiều còn nguyên.
+  - Typecheck, lint và build đạt.
+- Chưa kiểm tra với BE thật. Chưa commit.
+
+## FE-STAFFING-LEAVE-AND-SHIFT-RULES-1207 — Quy tắc giờ ca, xin nghỉ theo ca, thống kê nghỉ phép | 2026-12-07 13:10 (Asia/Saigon)
+
+Theo `fe-handoff-2026-12-07.md` / STAFFING-LEAVE-AND-SHIFT-RULES-1207. Không sửa BE, database hay SQL migration.
+
+- **Quy tắc giờ (WF-WS-03).**
+  - Tệp mới `src/lib/scheduleHours.ts`: tính bằng phút, tuần Thứ Hai–Chủ Nhật theo giờ Việt Nam; ngày ≥ 480 phút, tuần ≤ 2880 phút.
+  - `MonthlyScheduleView.tsx`, DayEditor:
+    - Hiện thời lượng từng ca, tổng ngày so với 8 giờ và tổng từng tuần so với 48 giờ.
+    - Chặn "Áp dụng" khi ngày đã sửa còn ca mà chưa đủ 8 giờ hoặc khi tuần vượt 48 giờ.
+    - Ngày 0 ca hợp lệ. Ngày không đổi so với lịch chính thức không bị kiểm 8 giờ. Ca CANCELLED không tính.
+  - CalendarLoader lấy thêm ca của các tuần giáp tháng trước và tháng sau, để tổng tuần qua ranh giới tháng có đủ dữ liệu.
+  - `defaultStaffSchedule.ts` không tạo ngày mẫu dưới 8 giờ.
+- **Lỗi giờ.**
+  - `staffingError.ts` dịch lỗi 400 `staffing.daily_hours_insufficient` và `staffing.weekly_hours_exceeded`.
+  - Cũng dịch `conflicts` trả về từ preview và `missingItems` trong lỗi 409 `schedule.conflicts`. Mã dạng `DAILY_HOURS_INSUFFICIENT:{officerId}:{date}` hoặc `WEEKLY_HOURS_EXCEEDED:{officerId}:{weekStart}` thành câu tiếng Việt có tên cán bộ.
+  - Xung đột chỉ về giờ thì giữ nháp và giữ editor mở, không hiện thông báo thành công và không khóa chế độ "xem lại" (`shared.tsx`).
+- **Xin nghỉ theo ca (thay đổi phá vỡ).**
+  - `workSchedules.ts`:
+    - `changeSchema` thêm `createdAtUtc` (có thể null), `leaveId` và trạng thái CANCELLED.
+    - `changes(page, status?, signal?)`.
+    - `requestChange({shiftId, expectedVersion, reason})`.
+    - `decideChange(id, 'APPROVED'|'REJECTED'|'CANCELLED', text)`.
+  - `ShiftChangesView.tsx` viết lại:
+    - Modal "Xin nghỉ theo ca" chỉ hiện thông tin ca và ô lý do, không còn ô giờ và không bắt buộc Word.
+    - Danh sách có bộ lọc trạng thái (đổi trạng thái thì về trang 1) và badge 4 trạng thái.
+    - MANAGER duyệt (có xác nhận) hoặc từ chối. Cán bộ hủy được yêu cầu PENDING của chính mình.
+    - Lỗi `schedule.changed`, 404 và 400 có thông báo riêng; không tự gửi lại.
+  - `staffingValidation.ts` bỏ `validateShiftChangePeriod`.
+  - `notifications.ts` chuyển thông báo "nghỉ theo ca" tới `?section=shifts&view=changes`.
+- **Thống kê nghỉ phép (WF-WS-10).**
+  - `staffing.ts` thêm schema và API `GET /api/v1/staffing/leaves/statistics?year&month?&officerId?`.
+  - Tệp mới `LeaveStatisticsView.tsx`:
+    - Lọc theo năm và kỳ (cả năm hoặc theo tháng); MANAGER lọc thêm theo cán bộ.
+    - Bốn ô số liệu; biểu đồ 12 tháng chỉ ở chế độ cả năm, có bảng dữ liệu thay thế; bảng theo cán bộ cho MANAGER.
+    - Lỗi 400, 403, 404 và 503 có thông báo riêng.
+  - `StaffingView.tsx` thêm tab "Đơn nghỉ phép / Thống kê nghỉ phép" (`?view=statistics`) và đổi tên tab thành "Yêu cầu nghỉ theo ca".
+- **Đồng bộ.** Sau thao tác thành công, làm mới toàn bộ query `['staffing']` theo cơ chế sẵn có, không gọi thêm API.
+- **Kiểm tra** (chỉ với mock, chưa tích hợp BE thật):
+  - Typecheck, lint, `npm run build` đạt; build chỉ có cảnh báo kích thước chunk đã có từ trước.
+  - `staffing-validation-check.mjs` 77/77; `api-proxy-check.mjs` đạt.
+  - Playwright (schedule-calendar, work-schedules, ui-sweep-detail-1128, ward-schedule): 70 đạt, 3 hỏng. Cả 3 bài hỏng đều đã hỏng trước task này:
+    - `work-schedules.spec.ts:230` chờ tiêu đề "Mẫu đơn nghỉ chung — chỉ xem", nhưng `LeaveDraftsView.tsx` hiện ghi "Mẫu đơn nghỉ phép đang áp dụng".
+    - `ui-sweep-detail-1128.spec.ts:152` (1440px và 390px): "Thêm thủ tục" không mở hộp thoại, vì từ 03/12 chức năng này là trang riêng. Ở 390px còn nút "3 Quy trình" vượt mép hộp thoại. Không tệp procedure-manager nào bị sửa.
+  - `staffing-ui.spec.ts` đạt 5/5.
+- **Rà soát lại (cùng ngày):**
+  - `defaultStaffSchedule.ts`: lịch mặc định (9 giờ × 5 ngày) không còn tạo ngày làm tổng tuần vượt 48 giờ khi tuần đã có ca khác, kể cả ca của tháng bên cạnh. Ngày đó được để trống.
+  - Câu hướng dẫn lịch mặc định ghi đúng là bỏ qua cả Thứ Bảy.
+  - Schema thống kê nhận `fullName` thiếu (nullish).
+  - So sánh mã cán bộ ở nút "Xin nghỉ theo ca" không phân biệt hoa thường.
+  - Kiểm tra lại: validation 81/81; tsc, lint, build đạt. Playwright (schedule-calendar, work-schedules, staffing-ui): 58 đạt, 1 hỏng (bài `work-schedules.spec.ts:230` đã hỏng từ trước).
+- **Còn chờ (BE/DevOps):** chạy `docs/sql/workflow-shift-leave-requests.sql`, deploy lại `wardmate-application-workflow` và `wardmate-analytics-system`, rồi FE nghiệm thu trên dữ liệu thật. Chưa commit.
+
 ## FE-SCHEDULE-PUBLISH-1206 — Thu gọn chi tiết theo cán bộ | 2026-12-06 22:22 (Asia/Saigon)
 
 - `src/components/staffing/MonthlyScheduleView.tsx` thu gọn từng cán bộ trong hộp thoại công bố. Tên và số ca sau công bố luôn hiện. Bấm vào dòng hoặc dùng bàn phím để xem giờ mới và giờ cũ bị bỏ. Hợp đồng API và điều kiện xác nhận công bố giữ nguyên.

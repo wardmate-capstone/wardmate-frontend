@@ -16,6 +16,9 @@ const messages: Record<string, string> = {
   'staffing.schedule_editor_required': 'Lịch đã công bố. Hãy dùng Sửa lịch trong Sắp xếp lịch tháng và công bố lại trong hạn cho phép.',
   'schedule.closure': 'Ca giao với ngày đóng cửa. Kiểm tra lịch và xác nhận ngoại lệ khi công bố.',
   'schedule.conflicts': 'Các ca đang xung đột. Kiểm tra trùng giờ, nghỉ đã duyệt và ca đã bắt đầu.',
+  'staffing.daily_hours_insufficient': 'Tổng thời lượng ca làm trong ngày phải đạt ít nhất 8 giờ.',
+  'staffing.weekly_hours_exceeded': 'Tổng thời lượng ca làm trong tuần (Thứ Hai–Chủ nhật) không được vượt quá 48 giờ.',
+  'staffing.invalid_period': 'Kỳ thống kê không hợp lệ. Chọn năm từ 2000 đến 2100 và tháng từ 1 đến 12.',
   'schedule.invalid_week': 'Mẫu tuần không hợp lệ; tối đa 200 dòng, giờ bắt đầu và kết thúc phải khác nhau.',
   'schedule.officer_ineligible': 'Cán bộ không còn đủ điều kiện làm ca. Vui lòng chọn lại.',
   'staffing.invalid_date': 'Ngày tạo phải từ hôm nay đến 366 ngày tiếp theo; khoảng xem tối đa 400 ngày.',
@@ -45,7 +48,62 @@ const messages: Record<string, string> = {
 // Lý do cán bộ chưa đủ điều kiện (danh sách ứng viên phân công/tham vấn)
 export const officerBlockers: Record<string, string> = { NO_ACTIVE_SHIFT: 'Không có ca làm hiện tại', APPROVED_LEAVE: 'Đang nghỉ phép', CATEGORY_MISMATCH: 'Chưa được gán lĩnh vực của hồ sơ (gán tại Cán bộ Một cửa)', WARD_MISMATCH: 'Khác phường', ROLE_MISMATCH: 'Sai vai trò', ACCOUNT_INACTIVE: 'Tài khoản bị khóa', ASSIGN_PERMISSION_MISSING: 'Thiếu quyền nhận hồ sơ', RESPOND_PERMISSION_MISSING: 'Thiếu quyền trả lời tham vấn', APPLICATION_OWNER: 'Là chủ hồ sơ', CURRENT_ASSIGNEE: 'Đang phụ trách hồ sơ' };
 
-export function staffingError(error: unknown): string {
+/** Tra tên cán bộ theo ID; trả về chính ID hoặc chuỗi rỗng khi chưa có trong danh bạ. */
+export type OfficerNameLookup = (officerId: string) => string;
+
+// WF-WS-03/04: mã vi phạm giờ làm trả trong preview.conflicts và missingItems của 409 schedule.conflicts.
+const vnDate = (day: string) => day.split('-').reverse().join('/');
+const addDays = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+const isDay = (value: string | undefined): value is string => Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`)));
+
+function officerLabel(officerId: string, name?: OfficerNameLookup) {
+  const found = name?.(officerId)?.trim();
+  return found && found.toLowerCase() !== officerId.toLowerCase() ? `Cán bộ ${found}` : `Cán bộ (mã ${officerId})`;
+}
+
+/** Diễn giải một mã vi phạm giờ làm; undefined nếu không phải mã giờ làm hợp lệ. */
+export function scheduleHoursRuleText(item: string, name?: OfficerNameLookup): string | undefined {
+  const [rule, officerId, day] = item.split(':');
+  if (!officerId || !isDay(day)) return undefined;
+  if (rule === 'DAILY_HOURS_INSUFFICIENT') return `${officerLabel(officerId, name)}: Tổng thời lượng làm việc ngày ${vnDate(day)} phải đạt ít nhất 8 giờ.`;
+  if (rule === 'WEEKLY_HOURS_EXCEEDED') return `${officerLabel(officerId, name)}: Tổng thời lượng làm việc trong tuần từ ${vnDate(day)} đến ${vnDate(addDays(day, 6))} không được vượt quá 48 giờ.`;
+}
+
+const conflictLabels: Record<string, string> = { SHIFT_OVERLAP: 'Ca trùng thời gian', PAST_OR_APPROVED_LEAVE: 'Ca đã bắt đầu hoặc giao với nghỉ đã duyệt', PAST_SHIFT_CHANGED: 'Ca đã bắt đầu bị thay đổi', INVALID_SLOT: 'Dòng ca không hợp lệ', INVALID_DAY_OFF: 'Ngày nghỉ không hợp lệ hoặc trùng lặp', DAY_OFF_OVERLAP: 'Giờ làm trùng ngày nghỉ đã chọn', PAST_DAY_OFF_CHANGED: 'Không được đổi ngày nghỉ đã qua' };
+
+/** Danh sách xung đột lịch (preview.conflicts hoặc missingItems) thành câu tiếng Việt; giữ cách hiển thị cũ cho các mã cũ. */
+export function scheduleConflictText(items: readonly unknown[], name?: OfficerNameLookup): { lead: string; hoursOnly: boolean; detail: string } {
+  const values = items.filter((v): v is string => typeof v === 'string');
+  const hours = values.map(v => scheduleHoursRuleText(v, name)).filter((v): v is string => Boolean(v));
+  const others = values.filter(v => !scheduleHoursRuleText(v)).map(v => { const [code, id] = v.split(':'); return (conflictLabels[code] || 'Xung đột ca') + (id ? ` (${id})` : ''); });
+  const hoursOnly = values.length > 0 && hours.length === values.length;
+  const detail = [others.join('; '), hours.map(text => `• ${text}`).join('\n')].filter(Boolean).join('\n');
+  return { lead: hoursOnly ? 'Lịch chưa đạt quy định giờ làm (tối thiểu 8 giờ/ngày có ca, tối đa 48 giờ/tuần). Bản đang soạn được giữ nguyên; hãy chỉnh lại rồi thử lưu hoặc công bố.' : messages['schedule.conflicts'], hoursOnly, detail };
+}
+
+function errorData(error: unknown): { status?: number; code?: string; data?: Record<string, unknown> & { extensions?: Record<string, unknown> } } {
+  if (!axios.isAxiosError(error)) return {};
+  const data = error.response?.data;
+  const record = data && typeof data === 'object' ? data : undefined;
+  const code = record ? record.code ?? record.extensions?.code : undefined;
+  return { status: error.response?.status, code: typeof code === 'string' ? code : undefined, data: record };
+}
+
+/** Mã lỗi nghiệp vụ BE (code hoặc extensions.code) nếu có. */
+export const staffingErrorCode = (error: unknown) => errorData(error).code;
+
+/**
+ * 409 schedule.conflicts chỉ gồm vi phạm 8 giờ/ngày hoặc 48 giờ/tuần: BE chưa lưu gì, dữ liệu gửi đi bị từ chối
+ * vì nội dung lịch. Manager được sửa và gửi lại ngay, không cần tải lại lịch như các xung đột cũ.
+ */
+export function isHoursOnlyConflict(error: unknown): boolean {
+  const { status, code, data } = errorData(error);
+  if (status !== 409 || code !== 'schedule.conflicts' || !data) return false;
+  const details = data.missingItems ?? data.extensions?.missingItems;
+  return Array.isArray(details) && scheduleConflictText(details).hoursOnly;
+}
+
+export function staffingError(error: unknown, name?: OfficerNameLookup): string {
   if (axios.isAxiosError(error)) {
     const status = error.response?.status;
     const data = error.response?.data;
@@ -55,9 +113,13 @@ export function staffingError(error: unknown): string {
     const trace = typeof data?.traceId === 'string' ? ` Mã tra cứu: ${data.traceId}` : '';
     if (code === 'schedule.conflicts') {
       const details = data.missingItems ?? data.extensions?.missingItems;
-      const labels: Record<string, string> = { SHIFT_OVERLAP: 'Ca trùng thời gian', PAST_OR_APPROVED_LEAVE: 'Ca đã bắt đầu hoặc giao với nghỉ đã duyệt', PAST_SHIFT_CHANGED: 'Ca đã bắt đầu bị thay đổi', INVALID_SLOT: 'Dòng ca không hợp lệ', INVALID_DAY_OFF: 'Ngày nghỉ không hợp lệ hoặc trùng lặp', DAY_OFF_OVERLAP: 'Giờ làm trùng ngày nghỉ đã chọn', PAST_DAY_OFF_CHANGED: 'Không được đổi ngày nghỉ đã qua' };
-      const conflicts = Array.isArray(details) ? details.filter((v): v is string => typeof v === 'string').map(v => { const [name, id] = v.split(':'); return (labels[name] || 'Xung đột ca') + (id ? ` (${id})` : ''); }).join('; ') : '';
-      return messages[code] + (conflicts ? ' ' + conflicts : '') + trace;
+      const text = scheduleConflictText(Array.isArray(details) ? details : [], name);
+      return text.lead + (text.detail ? (text.detail.includes('•') ? '\n' : ' ') + text.detail : '') + trace;
+    }
+    // POST /staffing/shifts: tiêu đề BE đã ghi rõ ngày/tuần vi phạm.
+    if (code === 'staffing.daily_hours_insufficient' || code === 'staffing.weekly_hours_exceeded') {
+      const title = typeof data?.title === 'string' && data.title.trim() ? data.title.trim() : messages[code];
+      return title + trace;
     }
     if (typeof code === 'string' && Object.hasOwn(messages, code)) return messages[code] + trace;
     if (status === 503) return 'Dịch vụ tạm thời chưa sẵn sàng. Vui lòng thử lại sau; thao tác ghi không được tự động gửi lại.' + trace;

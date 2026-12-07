@@ -135,13 +135,13 @@ for (const width of widths) {
       await check(page, 'officer-shifts-month', width, report);
     });
     await step('officer-shift-change', report, async () => {
-      await page.getByRole('button', { name: 'Yêu cầu đổi ca', exact: true }).click({ timeout: 10_000 });
+      await page.getByRole('button', { name: 'Yêu cầu nghỉ theo ca', exact: true }).click({ timeout: 10_000 });
       await check(page, 'officer-shift-requests', width, report);
     });
     await step('officer-leave-create', report, async () => {
       await page.goto('/officer?section=leaves');
       await settle(page);
-      await page.getByRole('button', { name: 'Tạo đơn nghỉ phép', exact: true }).click({ timeout: 10_000 });
+      await page.locator('main header').getByRole('button', { name: 'Tạo đơn nghỉ phép', exact: true }).click({ timeout: 10_000 });
       await expect(page.getByRole('dialog')).toBeVisible();
       await check(page, 'officer-leave-create', width, report);
     });

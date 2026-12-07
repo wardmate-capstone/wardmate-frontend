@@ -1,16 +1,22 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import axios from 'axios';
-import { useForm } from 'react-hook-form';
+import { ArrowClockwise, CalendarBlank, CalendarDots, Check, CheckCircle, Clock, FileDoc, FileText, PencilSimple, Trash, Warning } from '@phosphor-icons/react';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useQueryClient } from '@tanstack/react-query';
-import { Button, Modal, toast, DateField } from '@/components/ui';
+import { Badge, Button, Modal, toast, DateField, EmptyState } from '@/components/ui';
+import { addCalendarDays } from '@/lib/calendarRules';
+import { calendarDate } from '@/lib/scheduleCalendar';
+import { describeLeavePeriod, leaveKindLabel, leavePeriodText } from '@/lib/leavePeriod';
 import { staffingApi } from '@/lib/api/staffing';
 import { workScheduleApi, type LeaveCapabilities, type LeaveDraft } from '@/lib/api/workSchedules';
 import { staffingError } from '@/lib/api/staffingError';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { leaveMetadataSchema, vietnamIso, vietnamLocal } from '@/lib/staffingValidation';
-import { ActionForm, OperationError, Pager, QueryState, StaffPeriod, dateText, fieldClass, useStaffAccess, useStaffOperation, useStaffQuery, validatePeriod } from './shared';
+import { OperationError, Pager, QueryState, dateText, fieldClass, useStaffAccess, useStaffOperation, useStaffQuery, validatePeriod } from './shared';
+import { PersonalLeaveListToolbar, PersonalLeaveTable } from './PersonalLeaveList';
+import { useShiftLeaveRequest } from './ShiftChangesView';
 
 const DocxEditor = lazy(() => import('@/components/documents/DocxOnlineEditor'));
 const wordDialogClass = 'sm:inset-0 sm:left-0 sm:top-0 sm:max-w-none sm:w-full sm:max-h-dvh sm:translate-x-0 sm:translate-y-0';
@@ -34,7 +40,13 @@ const createLeaveSchema = z.object({
   const issue = validatePeriod(fullDayPeriod(v.from, v.range === 'single' ? v.from : v.to));
   if (issue) ctx.addIssue({ code: 'custom', path: [v.range === 'single' ? 'from' : 'to'], message: issue });
 });
-function CreateLeave({ capabilities, onClose, onCreated, onSubmitted }: { capabilities: LeaveCapabilities; onClose: () => void; onCreated: (id: string) => void; onSubmitted: (id: string) => void }) {
+type LeaveKind = 'shift' | 'single' | 'multiple';
+const leaveKinds: { value: LeaveKind; label: string; hint: string; Icon: typeof Clock }[] = [
+  { value: 'shift', label: 'Nghỉ theo ca', hint: 'Một ca ', Icon: Clock },
+  { value: 'single', label: 'Nghỉ 1 ngày', hint: 'Trọn một ngày', Icon: CalendarBlank },
+  { value: 'multiple', label: 'Nghỉ nhiều ngày', hint: 'Từ ngày đến ngày', Icon: CalendarDots },
+];
+function CreateLeave({ capabilities, onClose, onCreated, onSubmitted, onShiftLeaveSent }: { capabilities: LeaveCapabilities; onClose: () => void; onCreated: (id: string) => void; onSubmitted: (id: string) => void; onShiftLeaveSent: () => void }) {
   const [word, setWord] = useState(capabilities.wordRequired || capabilities.templateConfigured);
   const operation = useStaffOperation();
   const template = useStaffQuery(['leave-template'], signal => workScheduleApi.template(signal), word && capabilities.templateConfigured);
@@ -44,6 +56,11 @@ function CreateLeave({ capabilities, onClose, onCreated, onSubmitted }: { capabi
   const range = form.watch('range'), from = form.watch('from'), to = range === 'single' ? from : form.watch('to');
   const days = z.iso.date().safeParse(from).success && z.iso.date().safeParse(to).success && to >= from ? Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000) + 1 : 0;
   const locked = operation.busy || Boolean(request.current);
+  // Nghỉ theo ca dùng luồng shift-change-requests (ShiftChangesView); nghỉ 1 ngày / nhiều ngày giữ nguyên luồng đơn nghỉ và Word.
+  const [kind, setKind] = useState<LeaveKind>('single');
+  const shiftLeave = useShiftLeaveRequest({ enabled: kind === 'shift', onSent: onShiftLeaveSent, onClose });
+  const kindLocked = locked || shiftLeave.busy;
+  const chooseKind = (value: LeaveKind) => { setKind(value); if (value !== 'shift') form.setValue('range', value); };
   const submit = form.handleSubmit(async values => {
     if (word && (!capabilities.templateConfigured || !template.data || template.isError)) return;
     const period = fullDayPeriod(values.from, values.range === 'single' ? values.from : values.to);
@@ -69,11 +86,23 @@ function CreateLeave({ capabilities, onClose, onCreated, onSubmitted }: { capabi
       return { id: (await staffingApi.requestLeave(sent.body)).id, draft: false };
     }, result => result.draft ? onCreated(result.id) : onSubmitted(result.id), sent.word);
   });
-  return <Modal open title="Tạo đơn xin nghỉ" className="sm:max-w-3xl sm:rounded-2xl" description="Chọn thời gian nghỉ và lý do để tạo đơn Word." onOpenChange={v => !v && !operation.busy && onClose()} footer={<><Button variant="outline" disabled={locked} onClick={() => { form.reset(); setWord(capabilities.wordRequired || capabilities.templateConfigured); }}>Đặt lại</Button><Button disabled={operation.busy || (word && (!template.data || template.isError || !capabilities.templateConfigured)) || (!word && operation.review)} onClick={() => void submit()}>{operation.busy ? 'Đang lưu…' : request.current && operation.review && word ? 'Gửi lại cùng yêu cầu' : word ? 'Tạo nháp Word' : 'Gửi đơn không kèm Word'}</Button></>}>
+  const kindPicker = <fieldset className="mb-5 space-y-2" disabled={kindLocked}>
+    <legend className="mb-2 font-semibold text-slate-900">Hình thức nghỉ</legend>
+    <div role="radiogroup" aria-label="Hình thức nghỉ" className="grid gap-2 sm:grid-cols-3">{leaveKinds.map(({ value, label, hint, Icon }) =>
+      <label key={value} className={`relative flex min-h-16 cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-red-700 has-[:disabled]:cursor-not-allowed ${kind === value ? 'border-red-700 bg-red-50/40 ring-1 ring-red-700' : 'border-slate-200 bg-white hover:border-slate-300'}`}>
+        <input type="radio" name="leave-kind" value={value} checked={kind === value} aria-label={label} aria-describedby={`leave-kind-${value}-hint`} onChange={() => chooseKind(value)} className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed" />
+        <Icon size={20} className={`mt-0.5 shrink-0 ${kind === value ? 'text-red-700' : 'text-slate-500'}`} aria-hidden="true" />
+        <span className="grid gap-0.5"><span className="font-semibold text-slate-900">{label}</span><span id={`leave-kind-${value}-hint`} className="text-xs text-slate-500">{hint}</span></span>
+      </label>)}</div>
+  </fieldset>;
+  if (kind === 'shift') return <Modal open title="Tạo đơn xin nghỉ" className="sm:max-w-2xl" description="Chọn ngày, chọn một ca đã được phân công và nhập lý do xin nghỉ." onOpenChange={v => !v && !shiftLeave.busy && onClose()} footer={shiftLeave.footer}>
+    {kindPicker}{shiftLeave.body}
+  </Modal>;
+  return <Modal open title="Tạo đơn xin nghỉ" className="sm:max-w-2xl" description="Chọn thời gian nghỉ và nhập lý do nghỉ." onOpenChange={v => !v && !operation.busy && onClose()} footer={<><Button variant="ghost" className="border border-slate-200 hover:text-slate-900" disabled={locked} onClick={() => { form.reset(); setKind('single'); setWord(capabilities.wordRequired || capabilities.templateConfigured); }}>Đặt lại</Button><Button disabled={operation.busy || (word && (!template.data || template.isError || !capabilities.templateConfigured)) || (!word && operation.review)} onClick={() => void submit()}>{operation.busy ? 'Đang lưu…' : request.current && operation.review && word ? 'Gửi lại cùng yêu cầu' : word ? 'Tạo nháp Word' : 'Gửi đơn không kèm Word'}</Button></>}>
+    {kindPicker}
     {word && !capabilities.templateConfigured && <p role="alert" className="mb-4 text-red-800">Chưa có mẫu đơn Word. Vui lòng liên hệ quản trị viên.</p>}
     {word && capabilities.templateConfigured && <QueryState query={template} />}
     <form onSubmit={e => void submit(e)} noValidate className="space-y-5"><fieldset disabled={locked} className="space-y-5">
-      <fieldset className="space-y-3"><legend className="font-semibold text-slate-900">Thời gian nghỉ</legend><div className="flex flex-wrap gap-x-6 gap-y-2">{([['single', 'Nghỉ 1 ngày'], ['multiple', 'Nghỉ nhiều ngày']] as const).map(([value, label]) => <label key={value} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"><input type="radio" value={value} {...form.register('range')} className="size-4 accent-red-700" />{label}</label>)}</div></fieldset>
       <div className={`grid gap-4 ${range === 'multiple' ? 'sm:grid-cols-2' : ''}`}>
         <label className="staff-field">{range === 'single' ? 'Ngày nghỉ' : 'Từ ngày'}<DateField className={fieldClass} {...form.register('from')} aria-invalid={Boolean(form.formState.errors.from)} aria-describedby={form.formState.errors.from ? 'create-leave-from-error' : undefined} /></label>
         {range === 'multiple' && <label className="staff-field">Đến ngày<DateField className={fieldClass} {...form.register('to')} aria-invalid={Boolean(form.formState.errors.to)} aria-describedby={form.formState.errors.to ? 'create-leave-to-error' : undefined} /></label>}
@@ -88,87 +117,237 @@ function CreateLeave({ capabilities, onClose, onCreated, onSubmitted }: { capabi
   </Modal>;
 }
 
+// ---- Nháp đơn xin nghỉ: wizard 3 bước (Thông tin nghỉ → Soạn đơn Word → Kiểm tra và nộp) ----
+type DraftStep = 1 | 2 | 3;
+type InfoValues = { mode: 'days' | 'hours'; from: string; to: string; startsAt: string; endsAt: string; reason: string };
+type InfoIssues = { period?: string; reason?: string };
+const draftSteps: [DraftStep, string][] = [[1, 'Thông tin nghỉ'], [2, 'Soạn đơn Word'], [3, 'Kiểm tra và nộp']];
+const isIsoDay = (value: string) => z.iso.date().safeParse(value).success;
+const atMidnight = (iso: string) => vietnamLocal(iso).endsWith('T00:00');
+/**
+ * Nghỉ trọn ngày được lưu [00:00 ngày đầu, 00:00 ngày sau ngày cuối) giờ Việt Nam (giống CreateLeave):
+ * hiển thị "Đến ngày" = ngày kết thúc − 1, khi lưu đổi lại bằng fullDayPeriod. Khoảng khác giữ dạng ngày giờ.
+ */
+function infoDefaults(draft: LeaveDraft): InfoValues {
+  const start = vietnamLocal(draft.startsAtUtc), end = vietnamLocal(draft.endsAtUtc);
+  const days = atMidnight(draft.startsAtUtc) && atMidnight(draft.endsAtUtc);
+  return { mode: days ? 'days' : 'hours', from: start.slice(0, 10), to: days ? addCalendarDays(end.slice(0, 10), -1) : end.slice(0, 10), startsAt: start, endsAt: end, reason: draft.reason };
+}
+const infoPeriod = (v: InfoValues) => v.mode === 'days' ? fullDayPeriod(v.from, v.to) : { startsAt: v.startsAt, endsAt: v.endsAt };
+function infoIssues(v: InfoValues): InfoIssues {
+  const issues: InfoIssues = {};
+  if (v.mode === 'days' && (!isIsoDay(v.from) || !isIsoDay(v.to))) issues.period = 'Chọn ngày bắt đầu và ngày kết thúc nghỉ.';
+  else { const period = validatePeriod(infoPeriod(v)); if (period) issues.period = period; }
+  const reason = leaveMetadataSchema.shape.reason.safeParse(v.reason);
+  if (!reason.success) issues.reason = reason.error.issues[0]?.message;
+  return issues;
+}
+const calendarDays = (v: InfoValues) => v.mode === 'days' && isIsoDay(v.from) && isIsoDay(v.to) && v.to >= v.from ? Math.round((Date.parse(`${v.to}T00:00:00Z`) - Date.parse(`${v.from}T00:00:00Z`)) / 86400000) + 1 : 0;
+function leaveKindText(draft: LeaveDraft) {
+  const period = describeLeavePeriod(draft.startsAtUtc, draft.endsAtUtc);
+  return period ? leaveKindLabel(period) : '—';
+}
+
+function DraftStepper({ step, done, reachable, onSelect }: { step: DraftStep; done: (s: DraftStep) => boolean; reachable: (s: DraftStep) => boolean; onSelect: (s: DraftStep) => void }) {
+  return <nav aria-label="Các bước soạn đơn"><ol className="grid grid-cols-3 gap-2">{draftSteps.map(([value, label]) => {
+    const current = value === step, complete = !current && done(value);
+    return <li key={value} className="min-w-0">
+      <button type="button" aria-current={current ? 'step' : undefined} disabled={!current && !reachable(value)} onClick={() => onSelect(value)}
+        className={`flex w-full min-w-0 items-center gap-2 rounded-lg border-b-2 px-1 pb-2 pt-1 text-left text-sm transition-colors disabled:cursor-not-allowed ${current ? 'border-red-700 font-semibold text-red-800' : complete ? 'border-emerald-600 text-emerald-800 hover:bg-emerald-50/60' : 'border-slate-200 text-slate-500 enabled:hover:bg-slate-50'}`}>
+        <span aria-hidden="true" className={`grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold ${current ? 'bg-red-700 text-white' : complete ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'}`}>{complete ? <Check size={14} weight="bold" /> : value}</span>
+        <span className="min-w-0 truncate"><span className="sr-only">Bước {value}: </span>{label}{complete && <span className="sr-only"> (đã xong)</span>}</span>
+      </button>
+    </li>;
+  })}</ol></nav>;
+}
+
+/** Bước 1: form riêng, gắn vào nút "Lưu và tiếp tục" ở footer qua `formId`. Chỉ gọi API khi có thay đổi. */
+function DraftInfoStep({ formId, draft, disabled, onDirtyChange, onSave }: { formId: string; draft: LeaveDraft; disabled: boolean; onDirtyChange: (dirty: boolean) => void; onSave: (values: InfoValues, dirty: boolean) => void }) {
+  const form = useForm<InfoValues>({ defaultValues: infoDefaults(draft) });
+  const [issues, setIssues] = useState<InfoIssues>({});
+  const values = { ...infoDefaults(draft), ...useWatch({ control: form.control }) } as InfoValues;
+  const dirty = form.formState.isDirty;
+  useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
+  const submit = form.handleSubmit(v => { const next = infoIssues(v); setIssues(next); if (!next.period && !next.reason) onSave(v, dirty); });
+  const days = calendarDays(values);
+  return <form id={formId} onSubmit={e => void submit(e)} noValidate className="space-y-5"><fieldset disabled={disabled} className="space-y-5">
+    <fieldset className="space-y-2"><legend className="mb-2 text-sm font-semibold text-slate-900">Cách tính thời gian nghỉ</legend>
+      <div role="radiogroup" aria-label="Cách tính thời gian nghỉ" className="inline-flex max-w-full flex-wrap gap-1 rounded-lg bg-slate-100 p-1">{([['days', 'Trọn ngày'], ['hours', 'Theo giờ cụ thể']] as const).map(([value, label]) =>
+        <label key={value} className="relative flex min-h-10 cursor-pointer items-center rounded-md px-3 text-sm font-medium text-slate-700 has-checked:bg-white has-checked:font-semibold has-checked:text-slate-950 has-checked:shadow-[0_1px_2px_rgba(15,23,42,.12)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-red-700">
+          <input type="radio" value={value} {...form.register('mode')} className="absolute inset-0 size-full cursor-pointer opacity-0" />{label}
+        </label>)}</div>
+    </fieldset>
+    {values.mode === 'days' ? <div className="grid gap-4 sm:grid-cols-2">
+      <label className="staff-field">Từ ngày<DateField className={fieldClass} {...form.register('from')} aria-invalid={Boolean(issues.period)} /></label>
+      <label className="staff-field">Đến ngày<DateField className={fieldClass} {...form.register('to')} aria-invalid={Boolean(issues.period)} /></label>
+    </div> : <div className="grid gap-4 sm:grid-cols-2">
+      <label className="staff-field">Bắt đầu nghỉ (giờ Việt Nam)<input type="datetime-local" step={60} lang="vi-VN" className={fieldClass} {...form.register('startsAt')} aria-invalid={Boolean(issues.period)} /></label>
+      <label className="staff-field">Kết thúc nghỉ (giờ Việt Nam)<input type="datetime-local" step={60} lang="vi-VN" className={fieldClass} {...form.register('endsAt')} aria-invalid={Boolean(issues.period)} /></label>
+    </div>}
+    {issues.period && <p role="alert" className="text-sm text-red-800">{issues.period}</p>}
+    <div role="status" className="space-y-1 rounded-xl bg-slate-50 p-3 text-sm">{values.mode === 'days'
+      ? days ? <><p className="font-semibold text-slate-900">Tổng thời gian: {days} ngày lịch ({calendarDate(values.from)} – {calendarDate(values.to)})</p><p className="text-xs text-slate-500">Nghỉ trọn các ngày đã chọn, theo giờ Việt Nam. Tính cả ngày bắt đầu và kết thúc, chưa loại trừ cuối tuần hoặc ngày lễ.</p></> : <p className="text-slate-600">Chọn ngày bắt đầu và ngày kết thúc nghỉ.</p>
+      : <p className="text-slate-600">Thời gian theo giờ Việt Nam, định dạng 24 giờ.</p>}</div>
+    <label className="staff-field">Lý do nghỉ<textarea rows={3} maxLength={2000} className={fieldClass} {...form.register('reason')} aria-invalid={Boolean(issues.reason)} /><span className="justify-self-end text-xs font-normal tabular-nums text-slate-500">{values.reason.length}/2000 ký tự</span></label>
+    {issues.reason && <p role="alert" className="text-sm text-red-800">{issues.reason}</p>}
+  </fieldset></form>;
+}
+
 function DraftWorkspace({ id, capabilities, onClose, onSubmitted }: { id: string; capabilities: LeaveCapabilities; onClose: () => void; onSubmitted: (id: string) => void }) {
   const { user } = useStaffAccess();
   const client = useQueryClient();
+  const formId = useId();
   const query = useStaffQuery(['leave-draft', id], signal => workScheduleApi.draft(id, signal));
+  const [stepState, setStep] = useState<DraftStep>();
   const [editor, setEditor] = useState(false);
-  const [metadataDirty, setMetadataDirty] = useState(false);
-  const [metadataReset, setMetadataReset] = useState(0);
+  const [infoDirty, setInfoDirty] = useState(false);
+  const [infoReset, setInfoReset] = useState(0);
+  const [infoChanged, setInfoChanged] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [savedRevision, setSavedRevision] = useState<string>();
   const [savedMetadataVersion, setSavedMetadataVersion] = useState<number>();
   const [editorDraft, setEditorDraft] = useState<LeaveDraft>();
   const operation = useStaffOperation();
-  const guard = useUnsavedChanges(metadataDirty, operation.busy || editor);
+  const infoOp = useStaffOperation();
+  const guard = useUnsavedChanges(infoDirty, operation.busy || infoOp.busy || editor);
   const submitRequest = useRef<{ draft: LeaveDraft; key: string } | null>(null);
   const item = query.data;
   const update = (draft: LeaveDraft) => { client.setQueriesData({ queryKey: ['staffing', user?.id], predicate: q => q.queryKey.includes('leave-draft') && q.queryKey.includes(id) }, draft); };
   const replay = Boolean(submitRequest.current && operation.review);
+  const busy = operation.busy || infoOp.busy;
+  // Nộp được khi bản Word được lưu trong phiên này, đúng revision và metadataVersion hiện tại (BE: leave.revision_required).
+  // DTO nháp không cho biết bản Word cũ ứng với metadataVersion nào nên không suy đoán từ dữ liệu cũ.
+  const wordReady = Boolean(item && savedRevision && savedRevision === item.documentRevisionId && savedMetadataVersion === item.metadataVersion);
+  const infoValid = Boolean(item) && !Object.keys(infoIssues(infoDefaults(item!))).length;
+  const step: DraftStep = stepState ?? (infoValid ? 2 : 1);
+  const done = (s: DraftStep) => s === 1 ? infoValid && !infoDirty : s === 2 ? wordReady && !infoDirty : false;
+  const reachable = (s: DraftStep) => !busy && (s === 1 || (s === 2 ? infoValid && !infoDirty : wordReady && !infoDirty));
   const submit = () => {
-    if (!item) return;
+    if (!item || !wordReady && !replay) return;
     submitRequest.current ??= { draft: item, key: crypto.randomUUID() };
     const sent = submitRequest.current;
     void operation.run(() => workScheduleApi.submit(sent.draft, sent.key), receipt => onSubmitted(receipt.leaveId), true);
   };
   const reopen = async () => {
     const latest = await query.refetch();
-    if (latest.data && !latest.isError) { operation.reset(); submitRequest.current = null; setSavedRevision(undefined); setMetadataReset(value => value + 1); }
+    if (latest.data && !latest.isError) { operation.reset(); infoOp.reset(); submitRequest.current = null; setSavedRevision(undefined); setInfoReset(value => value + 1); setSaveError(''); setStep(undefined); }
   };
-  const wordReady = Boolean(item && savedRevision && savedRevision === item.documentRevisionId && savedMetadataVersion === item.metadataVersion);
-  return <Modal open title="Nháp đơn xin nghỉ" description="1. Thông tin nghỉ → 2. Soạn Word → 3. Nộp cho quản lý" className={editor ? wordDialogClass : 'sm:max-w-3xl'} onOpenChange={v => !v && guard.requestClose(onClose)}>
-    <QueryState query={query} />
-    {!query.isError && item && <div className="space-y-4">
-      {item.submittedLeaveId ? <><StaffPeriod start={item.startsAtUtc} end={item.endsAtUtc} /><p>{item.reason}</p><p role="status">Nháp đã được nộp.</p><Button onClick={() => onSubmitted(item.submittedLeaveId!)}>Xem đơn đã nộp</Button></> : <>
-        <section aria-label="Bước 1: Thông tin nghỉ" className="space-y-3 rounded-xl border border-slate-200 p-4">
-          <h3 className="font-bold text-slate-900">1. Thông tin nghỉ</h3>
-          <p className="text-sm text-slate-600">Bạn có thể sửa ngày giờ và lý do ngay bên dưới khi đơn chưa nộp. Thời gian này được dùng để tính lịch nghỉ.</p>
-          <fieldset disabled={operation.busy || operation.review || query.isFetching}>
-            <ActionForm inline key={`${item.metadataVersion}-${metadataReset}`} title="Thông tin nghỉ" onDirtyChange={setMetadataDirty} fields={[{ name: 'startsAt', label: 'Bắt đầu nghỉ (giờ Việt Nam)', type: 'datetime-local' }, { name: 'endsAt', label: 'Kết thúc nghỉ (giờ Việt Nam)', type: 'datetime-local' }, { name: 'reason', label: 'Lý do ngắn', type: 'textarea' }]} defaultValues={{ startsAt: vietnamLocal(item.startsAtUtc), endsAt: vietnamLocal(item.endsAtUtc), reason: item.reason }} validate={v => validatePeriod(v)} submit={async v => { const latest = await workScheduleApi.draft(id); if (latest.version !== item.version) throw new Error('Nháp đã thay đổi. Đọc lại trạng thái trước khi sửa.'); update(await workScheduleApi.editDraft(id, { startsAt: vietnamIso(v.startsAt), endsAt: vietnamIso(v.endsAt), reason: v.reason, expectedVersion: item.version })); setSavedRevision(undefined); }} onClose={() => {}} />
-          </fieldset>
-        </section>
-        <section aria-label="Bước 2: Soạn Word" className="space-y-3 rounded-xl border border-slate-200 p-4">
-          <h3 className="font-bold text-slate-900">2. Soạn Word</h3>
-          <p className="text-sm text-slate-600">Kiểm tra nội dung Word khớp với ngày giờ ở bước 1, rồi bấm <strong>Lưu và đóng</strong>. Đơn chưa được gửi ở bước này.</p>
-          <Button disabled={metadataDirty || operation.busy || operation.review || query.isFetching} onClick={() => { setEditorDraft(item); setSaveError(''); setEditor(true); }}>Soạn / mở lại Word</Button>
-          {wordReady && !metadataDirty && <p role="status" className="text-sm font-medium text-emerald-800">Word đã lưu. Bạn có thể nộp đơn ở bước 3.</p>}
-        </section>
-        <section aria-label="Bước 3: Nộp đơn" className="space-y-3 rounded-xl border border-slate-200 p-4">
-          <h3 className="font-bold text-slate-900">3. Nộp đơn</h3>
-          <p className="text-sm text-slate-600">Bấm một lần để gửi bản Word đã lưu cho quản lý. Sau khi nộp, bạn không thể sửa đơn.</p>
-          {!wordReady && <p className="text-sm text-amber-900">Hoàn tất và lưu Word ở bước 2 để mở nút nộp.</p>}
-          <Button disabled={metadataDirty || operation.busy || query.isFetching || (operation.review && !replay) || (!replay && !wordReady)} onClick={submit}>{operation.busy ? 'Đang nộp…' : replay ? 'Kiểm tra / gửi lại lần nộp trước' : 'Nộp cho quản lý'}</Button>
-        </section>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3"><p className="text-xs text-slate-500">Lưu lần cuối: {dateText(item.updatedAtUtc)}</p><div className="flex gap-2"><Button size="small" variant="ghost" disabled={operation.busy || query.isFetching} onClick={() => guard.requestClose(() => void reopen())}>Đọc lại trạng thái</Button><Button size="small" variant="ghost" disabled={operation.busy || operation.review || query.isFetching || metadataDirty} onClick={() => setConfirm(true)}>Xóa nháp</Button></div></div>
-      </>}
-      <OperationError operation={operation} />{saveError && <p role="alert" className="text-sm text-red-800">{saveError}</p>}
-    </div>}
-    {editor && editorDraft && <Suspense fallback={<p role="status">Đang mở trình soạn Word…</p>}><DocxEditor sourceKey={`leave-${id}`} title="Đơn xin nghỉ" author={user?.username || 'Cán bộ'} subtitle="Bấm Lưu và đóng khi soạn xong, sau đó nộp đơn cho quản lý ở bước 3" saveLabel="Lưu nháp Word" savedLabel="Đã lưu nháp, chưa nộp" saveAndCloseLabel="Lưu và đóng" errorMessage={staffingError}
-      referenceData={[{ label: 'Bắt đầu nghỉ', value: dateText(editorDraft.startsAtUtc) }, { label: 'Kết thúc nghỉ', value: dateText(editorDraft.endsAtUtc) }, { label: 'Lý do ngắn', value: editorDraft.reason }]}
-      load={async signal => { const latest = await workScheduleApi.draft(id, signal); if (latest.version !== editorDraft.version || latest.submittedLeaveId) throw new Error('Nháp đã thay đổi. Quay lại và đọc lại trạng thái trước khi soạn.'); return workScheduleApi.draftDocx(id, signal); }}
+  const saveInfo = (values: InfoValues, dirty: boolean) => {
+    if (!item) return;
+    if (!dirty) { setStep(2); return; }
+    const period = infoPeriod(values);
+    void infoOp.run(async () => {
+      const latest = await workScheduleApi.draft(id);
+      if (latest.version !== item.version || latest.submittedLeaveId) throw new Error('Nháp đã thay đổi. Bấm Tải lại trạng thái trước khi sửa.');
+      return workScheduleApi.editDraft(id, { startsAt: vietnamIso(period.startsAt), endsAt: vietnamIso(period.endsAt), reason: values.reason, expectedVersion: item.version });
+    }, result => { update(result); setInfoChanged(true); setSavedRevision(undefined); setInfoDirty(false); setStep(2); });
+  };
+  const openEditor = () => { if (!item) return; setEditorDraft(item); setSaveError(''); setEditor(true); };
+  const wordStatus = saveError ? { tone: 'danger' as const, text: 'Lỗi lưu tài liệu', note: saveError }
+    : wordReady ? { tone: 'success' as const, text: 'Đã lưu', note: `Hệ thống đã xác nhận bản Word lúc ${item ? dateText(item.updatedAtUtc) : '—'}. Bạn chưa nộp đơn.` }
+    : infoChanged ? { tone: 'warning' as const, text: 'Cần lưu lại Word', note: 'Thông tin nghỉ vừa thay đổi. Mở đơn Word, kiểm tra nội dung khớp thông tin mới rồi bấm Lưu và đóng.' }
+    : { tone: 'neutral' as const, text: 'Chưa hoàn thành', note: 'Mở đơn Word, điền và kiểm tra nội dung rồi bấm Lưu và đóng. Nội dung đã lưu trước đó (nếu có) sẽ được mở lại.' };
+  const documentCard = (compact = false) => item && <section aria-label="Tài liệu Word" className="flex flex-wrap items-start gap-4 rounded-xl border border-slate-200 bg-white p-4">
+    <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-lg bg-blue-50 text-blue-700"><FileDoc size={24} /></span>
+    <div className="min-w-0 flex-1 space-y-1">
+      <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold text-slate-900">Đơn xin nghỉ (Word)</h3><Badge variant={wordStatus.tone} className="text-xs">{wordStatus.text}</Badge></div>
+      {!compact && <p className={`text-sm ${wordStatus.tone === 'danger' ? 'text-red-800' : 'text-slate-600'}`} role={wordStatus.tone === 'danger' ? 'alert' : undefined}>{wordStatus.note}</p>}
+    </div>
+    <Button variant={compact || wordReady ? 'outline' : 'primary'} disabled={busy || query.isFetching || infoDirty} onClick={openEditor}>{wordReady ? 'Mở lại đơn Word' : 'Mở trình soạn thảo Word'}</Button>
+  </section>;
+
+  const submitted = item?.submittedLeaveId;
+  const footer = !item || query.isError ? undefined : submitted
+    ? <Button onClick={() => onSubmitted(submitted)}>Xem đơn đã nộp</Button>
+    : <>
+      <p className="mr-auto self-center text-sm text-slate-500" aria-live="polite">Bước {step}/3</p>
+      {step > 1 && <Button variant="ghost" className="border border-slate-200 hover:text-slate-900" disabled={busy} onClick={() => setStep((step - 1) as DraftStep)}>Quay lại</Button>}
+      {step === 1 && <Button type="submit" form={formId} disabled={busy || query.isFetching || infoOp.review}>{infoOp.busy ? 'Đang lưu…' : 'Lưu và tiếp tục'}</Button>}
+      {step === 2 && <Button disabled={!wordReady || busy || infoDirty} onClick={() => setStep(3)}>Tiếp tục</Button>}
+      {step === 3 && <Button disabled={infoDirty || busy || query.isFetching || (operation.review && !replay) || (!replay && !wordReady)} onClick={submit}>{operation.busy ? 'Đang nộp…' : replay ? 'Kiểm tra / gửi lại lần nộp trước' : 'Nộp cho quản lý'}</Button>}
+    </>;
+
+  return <Modal open title="Nháp đơn xin nghỉ" description="Hoàn thành thông tin để gửi đơn đến quản lý." footer={editor ? undefined : footer}
+    className={editor ? wordDialogClass : 'sm:max-h-[90dvh] sm:max-w-[52rem]'} bodyClassName={editor ? undefined : 'pt-0'} onOpenChange={v => !v && guard.requestClose(onClose)}>
+    {!editor && <>
+      <QueryState query={query} />
+      {!query.isError && item && (submitted ? <div className="space-y-4 pt-6">
+        <p role="status" className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-900"><CheckCircle size={20} aria-hidden="true" />Đơn đã được nộp cho quản lý. Bạn không thể sửa đơn này.</p>
+        <dl className="grid gap-3 rounded-xl border border-slate-200 p-4 text-sm sm:grid-cols-2"><div className="sm:col-span-2"><dt className="text-slate-500">Thời gian nghỉ</dt><dd className="font-semibold tabular-nums">{leavePeriodText(item.startsAtUtc, item.endsAtUtc)}</dd></div><div className="sm:col-span-2"><dt className="text-slate-500">Lý do</dt><dd className="whitespace-pre-wrap break-words">{item.reason}</dd></div></dl>
+      </div> : <div className="space-y-5">
+        <div className="sticky top-0 z-10 -mx-6 space-y-3 border-b border-slate-100 bg-white px-6 pb-3 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2"><Badge variant="neutral" className="text-xs">Đang soạn</Badge>
+            <div className="flex flex-wrap items-center gap-1 text-xs text-slate-500"><span className="mr-1">Lưu lần cuối: {dateText(item.updatedAtUtc)}</span>
+              <Button size="small" variant="ghost" className="min-h-9 px-2 text-xs" disabled={busy || query.isFetching} onClick={() => guard.requestClose(() => void reopen())}><ArrowClockwise size={14} aria-hidden="true" />Tải lại trạng thái</Button>
+              <Button size="small" variant="ghost" className="min-h-9 px-2 text-xs text-red-800 hover:bg-red-50" disabled={busy || query.isFetching || infoDirty} onClick={() => setConfirm(true)}><Trash size={14} aria-hidden="true" />Xóa nháp</Button>
+            </div></div>
+          <DraftStepper step={step} done={done} reachable={reachable} onSelect={value => value !== step && setStep(value)} />
+        </div>
+        {step === 1 && <section aria-label="Bước 1: Thông tin nghỉ" className="space-y-4">
+          <h3 className="text-base font-semibold text-slate-900">Thông tin nghỉ phép</h3>
+          <DraftInfoStep key={`${item.metadataVersion}-${infoReset}`} formId={formId} draft={item} disabled={busy || infoOp.review || query.isFetching} onDirtyChange={setInfoDirty} onSave={saveInfo} />
+          <OperationError operation={infoOp} />
+        </section>}
+        {step === 2 && <section aria-label="Bước 2: Soạn đơn Word" className="space-y-4">
+          <h3 className="text-base font-semibold text-slate-900">Soạn đơn Word</h3>
+          <p className="text-sm text-slate-600">Mở trình soạn thảo, kiểm tra nội dung khớp thời gian nghỉ ({leavePeriodText(item.startsAtUtc, item.endsAtUtc)}) rồi bấm <strong>Lưu và đóng</strong>. Đơn chưa được gửi ở bước này.</p>
+          {documentCard()}
+        </section>}
+        {step === 3 && <section aria-label="Bước 3: Kiểm tra và nộp" className="space-y-4">
+          <h3 className="text-base font-semibold text-slate-900">Kiểm tra và nộp</h3>
+          <section aria-label="Thông tin nghỉ" className="rounded-xl border border-slate-200 p-4">
+            <div className="mb-3 flex items-center justify-between gap-2"><h4 className="font-semibold text-slate-900">Thông tin nghỉ</h4><Button size="small" variant="ghost" className="border border-slate-200 hover:text-slate-900" disabled={busy} onClick={() => setStep(1)}><PencilSimple size={14} aria-hidden="true" />Chỉnh sửa</Button></div>
+            <dl className="grid gap-3 text-sm sm:grid-cols-2">
+              <div><dt className="text-slate-500">Cán bộ</dt><dd className="font-semibold text-slate-900">{user?.profile?.fullName?.trim() || user?.username || '—'}</dd></div>
+              <div><dt className="text-slate-500">Hình thức nghỉ</dt><dd className="font-semibold text-slate-900">{leaveKindText(item)}</dd></div>
+              <div className="sm:col-span-2"><dt className="text-slate-500">Thời gian nghỉ</dt><dd className="font-semibold tabular-nums text-slate-900">{leavePeriodText(item.startsAtUtc, item.endsAtUtc)}</dd></div>
+              <div className="sm:col-span-2"><dt className="text-slate-500">Lý do nghỉ</dt><dd className="whitespace-pre-wrap break-words text-slate-900">{item.reason}</dd></div>
+            </dl>
+          </section>
+          {documentCard(true)}
+          <p role="note" className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"><Warning size={18} className="mt-0.5 shrink-0" aria-hidden="true" />Sau khi nộp đơn cho quản lý, bạn không thể chỉnh sửa nội dung đơn.</p>
+          <OperationError operation={operation} />
+        </section>}
+        {step !== 3 && operation.error && <OperationError operation={operation} />}
+      </div>)}
+    </>}
+    {editor && editorDraft && <Suspense fallback={<p role="status">Đang mở trình soạn Word…</p>}><DocxEditor sourceKey={`leave-${id}`} title="Đơn xin nghỉ" author={user?.username || 'Cán bộ'} subtitle="Bấm Lưu và đóng khi soạn xong, sau đó kiểm tra và nộp đơn ở bước 3" saveLabel="Lưu nháp Word" savedLabel="Đã lưu nháp, chưa nộp" saveAndCloseLabel="Lưu và đóng" errorMessage={staffingError}
+      referenceData={[{ label: 'Thời gian nghỉ', value: leavePeriodText(editorDraft.startsAtUtc, editorDraft.endsAtUtc) }, { label: 'Lý do ngắn', value: editorDraft.reason }]}
+      load={async signal => { const latest = await workScheduleApi.draft(id, signal); if (latest.version !== editorDraft.version || latest.submittedLeaveId) throw new Error('Nháp đã thay đổi. Quay lại và tải lại trạng thái trước khi soạn.'); return workScheduleApi.draftDocx(id, signal); }}
       onSave={async file => {
-        try { const result = await workScheduleApi.saveDocx(editorDraft, file, capabilities.maxDocxBytes); update(result); setEditorDraft(result); setSavedRevision(result.documentRevisionId ?? undefined); setSavedMetadataVersion(result.metadataVersion); setSaveError(''); toast.success('Đã lưu nháp Word. Bạn chưa nộp đơn.'); }
+        try { const result = await workScheduleApi.saveDocx(editorDraft, file, capabilities.maxDocxBytes); update(result); setEditorDraft(result); setSavedRevision(result.documentRevisionId ?? undefined); setSavedMetadataVersion(result.metadataVersion); setInfoChanged(false); setSaveError(''); toast.success('Đã lưu nháp Word. Bạn chưa nộp đơn.'); }
         catch (error) { setSavedRevision(undefined); setSaveError(staffingError(error)); throw error; }
       }} onClose={() => { setEditor(false); void query.refetch(); }} /></Suspense>}
     {guard.confirmation}
-    {confirm && item && <Modal open title="Xóa nháp đơn nghỉ?" onOpenChange={v => !v && !operation.busy && setConfirm(false)} footer={<><Button variant="outline" disabled={operation.busy} onClick={() => setConfirm(false)}>Quay lại</Button><Button disabled={operation.busy} onClick={() => void operation.run(() => workScheduleApi.deleteDraft(id, item.version), onClose)}>{operation.busy ? 'Đang xử lý…' : 'Xóa nháp'}</Button></>}><p>Nháp chưa nộp và nội dung Word riêng sẽ không còn trong danh sách.</p><OperationError operation={operation} /></Modal>}
+    {confirm && item && <Modal open title="Xóa nháp đơn nghỉ?" onOpenChange={v => !v && !operation.busy && setConfirm(false)} footer={<><Button variant="outline" disabled={operation.busy} onClick={() => setConfirm(false)}>Quay lại</Button><Button className="bg-red-800 hover:bg-red-900" disabled={operation.busy} onClick={() => void operation.run(() => workScheduleApi.deleteDraft(id, item.version), onClose)}>{operation.busy ? 'Đang xử lý…' : 'Xóa nháp'}</Button></>}><p>Nháp chưa nộp và nội dung Word riêng sẽ không còn trong danh sách. Thao tác này không ảnh hưởng đơn đã nộp.</p><OperationError operation={operation} /></Modal>}
   </Modal>;
 }
 
-export function LeaveDraftsView({ capabilities, createOpen, onCreateClose, onSubmitted }: { capabilities: LeaveCapabilities; createOpen: boolean; onCreateClose: () => void; onSubmitted: (id: string) => void }) {
+export function LeaveDraftsView({ capabilities, createOpen, createAction, switcher, templateAction, onCreateClose, onSubmitted, onShiftLeaveSent }: {
+  capabilities: LeaveCapabilities;
+  switcher?: ReactNode;
+  createOpen: boolean;
+  createAction: ReactNode;
+  templateAction: ReactNode;
+  onCreateClose: () => void;
+  onSubmitted: (id: string) => void;
+  /** Đã gửi yêu cầu nghỉ theo ca: chuyển sang danh sách yêu cầu nghỉ theo ca để theo dõi. */
+  onShiftLeaveSent: () => void;
+}) {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string>();
-  const [templateOpen, setTemplateOpen] = useState(false);
-  const template = useStaffQuery(['leave-template'], signal => workScheduleApi.template(signal), templateOpen);
   const query = useStaffQuery(['leave-drafts', page], signal => workScheduleApi.drafts(page, signal));
-  return <div className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-600">Các đơn đang soạn chưa được gửi cho quản lý.</p><div className="staff-actions"><Button size="small" variant="outline" disabled={!capabilities.templateConfigured} onClick={() => setTemplateOpen(true)}>Xem mẫu đơn nghỉ phép</Button><Button size="small" variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}>Tải lại danh sách</Button></div></div>
+  return <div className="min-w-0 space-y-4">
+    <PersonalLeaveListToolbar title="Đơn đang soạn" switcher={switcher} templateAction={templateAction} fetching={query.isFetching} onRefresh={() => void query.refetch()} />
     <QueryState query={query} />
-    {query.isSuccess && !query.data.items.length && <div role="status" className="staff-state"><p className="font-semibold text-slate-800">Bạn chưa có đơn đang soạn</p><p>Bấm Tạo đơn nghỉ phép ở đầu trang để chọn thời gian nghỉ và bắt đầu viết đơn.</p></div>}
-    {!query.isError && <div className="staff-grid">{query.data?.items.map(item => <article key={item.id} className="staff-card"><div className="staff-card-heading"><h3>Đơn nghỉ phép đang soạn</h3><span className="staff-meta">Chưa gửi</span></div><StaffPeriod start={item.startsAtUtc} end={item.endsAtUtc} /><p className="staff-note">{item.reason}</p><div className="staff-card-footer"><Button onClick={() => setSelected(item.id)}>Tiếp tục soạn đơn</Button></div></article>)}</div>}
+    {query.isSuccess && (query.data.items.length > 0
+      ? <PersonalLeaveTable kind="drafts" items={query.data.items} onSelect={setSelected} />
+      : !query.isFetching && <EmptyState icon={FileText} title="Chưa có đơn đang soạn"
+        description="Tạo đơn nghỉ phép mới để lựa chọn thời gian nghỉ và gửi yêu cầu đến quản lý." action={createAction} />)}
     {query.data && (page > 1 || query.data.total > query.data.pageSize) && <Pager page={page} total={query.data.total} setPage={setPage} pageSize={query.data.pageSize} />}
-    {createOpen && <CreateLeave capabilities={capabilities} onClose={onCreateClose} onCreated={id => { onCreateClose(); setSelected(id); }} onSubmitted={id => { onCreateClose(); onSubmitted(id); }} />}
+    {createOpen && <CreateLeave capabilities={capabilities} onClose={onCreateClose} onCreated={id => { onCreateClose(); setSelected(id); }} onSubmitted={id => { onCreateClose(); onSubmitted(id); }} onShiftLeaveSent={() => { onCreateClose(); onShiftLeaveSent(); }} />}
     {selected && <DraftWorkspace key={selected} id={selected} capabilities={capabilities} onClose={() => setSelected(undefined)} onSubmitted={id => { setSelected(undefined); onSubmitted(id); }} />}
-    {templateOpen && (template.isSuccess ? <WordViewer title="Mẫu đơn nghỉ phép đang áp dụng" load={signal => workScheduleApi.templateDocx(template.data.versionId, template.data.sha256, signal)} onClose={() => setTemplateOpen(false)} /> : <Modal open title="Mẫu đơn nghỉ phép đang áp dụng" onOpenChange={v => !v && setTemplateOpen(false)}><QueryState query={template} /></Modal>)}
   </div>;
 }

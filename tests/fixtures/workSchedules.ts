@@ -33,6 +33,9 @@ export async function mockWorkSchedules(page: Page, manager = false) {
     startsAtUtc: '2026-11-07T01:00:00Z', endsAtUtc: '2026-11-07T05:00:00Z', reason: 'Nghỉ giải quyết việc gia đình', status: 'PENDING', leaveVersion: 0,
     fingerprint: 'A'.repeat(64), receipts: {} as Record<string, string>, draft: null as null | Record<string, unknown>, weekVersion: 0, week: [] as unknown[],
     changes: [] as Record<string, unknown>[], submittedBytes: undefined as Buffer | undefined,
+    // STAFFING-LEAVE-AND-SHIFT-RULES-1207: mã vi phạm giờ làm cho draft/publish (409) và preview.conflicts.
+    scheduleConflicts: [] as string[], previewConflicts: [] as string[], cancelledShifts: [] as string[],
+    statistics: undefined as undefined | ((query: URLSearchParams) => { status?: number; json: unknown }),
     slots: [{ shiftId: ids.shift, officerId: ids.officer, startsAt: '2026-11-07T01:00:00+00:00', endsAt: '2026-11-07T05:00:00+00:00', shiftVersion: 3 }],
   };
   let draftTemplateId = ids.template;
@@ -124,7 +127,9 @@ export async function mockWorkSchedules(page: Page, manager = false) {
     if (path.includes('/leaves/') && path.endsWith('/history')) return ok([]);
     if (path.includes('/leaves/') && path.endsWith('/decision')) { if (body.expectedVersion !== state.leaveVersion) return fail('staffing.version_or_status'); state.status = body.decision; state.leaveVersion++; return ok(leave()); }
     if (path.endsWith('/week-pattern')) { if (method === 'PUT') { state.week = body.entries; state.weekVersion++; } return ok({ version: state.weekVersion, entries: state.week }); }
-    if (path.endsWith('/preview')) return ok({ month: '2026-11-01', slots: state.slots, closures: [], conflicts: [], baseFingerprint: state.fingerprint });
+    if (path.endsWith('/preview')) return ok({ month: '2026-11-01', slots: state.slots, closures: [], conflicts: state.previewConflicts, baseFingerprint: state.fingerprint });
+    const hoursConflict = () => authReply(route, { status: 409, json: { code: 'schedule.conflicts', title: 'Cần sửa các ca bị xung đột.', missingItems: state.scheduleConflicts, traceId: 'mock-trace' } });
+    if ((path.endsWith('/draft') || path.endsWith('/publish')) && state.scheduleConflicts.length) return hoursConflict();
     if (path.endsWith('/draft')) { if (state.conflict) return fail('schedule.changed'); state.draft = { id: ids.monthly, month: '2026-11-01', status: 'DRAFT', version: Number(state.draft?.version ?? 0) + 1, baseFingerprint: body.baseFingerprint, actorId: ids.manager, reason: body.reason, publishedAtUtc: null, slots: body.slots }; return ok(state.draft); }
     if (path.endsWith('/publish')) { if (state.conflict) return fail('schedule.changed'); const result = { ...state.draft, status: 'PUBLISHED', version: Number(state.draft!.version) + 1, publishedAtUtc: '2026-11-06T02:00:00Z' }; state.slots = state.draft!.slots as typeof state.slots; state.draft = null; return ok(result); }
     if (path.includes('/schedules/') && path.endsWith('/history')) return ok([{ id: ids.monthly, month: '2026-11-01', status: 'BASELINE', version: 1, baseFingerprint: '', actorId: '00000000-0000-0000-0000-000000000000', reason: 'Dữ liệu ban đầu', publishedAtUtc: null, slots: state.slots }]);
@@ -135,9 +140,27 @@ export async function mockWorkSchedules(page: Page, manager = false) {
       return ok({ id: ids.monthly, officerId: ids.officer, month, fingerprint: body.fingerprint, confirmedAtUtc: '2026-11-06T02:00:00Z' });
     }
     if (/\/schedules\/\d{4}-\d{2}-01$/.test(path)) { const month = path.split('/').at(-1)!; return ok({ month, slots: state.slots, baseFingerprint: state.fingerprint, draft: manager ? state.draft : null, leaves: [], closures: [], confirmations: [{ officerId: ids.officer, confirmedAtUtc: state.receipts[month] === state.fingerprint ? '2026-11-06T02:00:00Z' : null }] }); }
-    if (path.endsWith('/shift-change-requests') && method === 'POST') { const value = { id: ids.change, shiftId: ids.shift, officerId: ids.officer, wardCode: 'P01', originalStart: state.slots[0].startsAt, originalEnd: state.slots[0].endsAt, originalVersion: 3, proposedStart: body.startsAt, proposedEnd: body.endsAt, reason: body.reason, status: 'PENDING', decidedBy: null, decidedAtUtc: null, decisionReason: null }; state.changes.push(value); return ok(value); }
-    if (path.endsWith('/shift-change-requests')) return ok({ items: state.changes, page: 1, pageSize: 20, total: state.changes.length });
-    if (path.includes('/shift-change-requests/') && path.endsWith('/decision')) { const value = state.changes[0]; Object.assign(value, { status: body.decision, decisionReason: body.reason }); return ok(value); }
+    if (path.endsWith('/leaves/statistics')) {
+      if (!state.statistics) return fail('mock.unhandled', 404);
+      const reply = state.statistics(url.searchParams); return authReply(route, { status: reply.status ?? 200, json: reply.json });
+    }
+    // Xin nghỉ theo ca: body chỉ shiftId/expectedVersion/reason; BE ghi proposed = giờ ca gốc.
+    if (path.endsWith('/shift-change-requests') && method === 'POST') {
+      const slot = state.slots.find(s => s.shiftId === body.shiftId);
+      if (!slot) return fail('schedule.not_found', 404);
+      if (slot.shiftVersion !== body.expectedVersion || state.changes.some(c => c.shiftId === body.shiftId && c.status === 'PENDING')) return fail('schedule.changed');
+      const value = { id: ids.change, shiftId: slot.shiftId, officerId: ids.officer, wardCode: 'P01', originalStart: slot.startsAt, originalEnd: slot.endsAt, originalVersion: slot.shiftVersion, proposedStart: slot.startsAt, proposedEnd: slot.endsAt, reason: body.reason, status: 'PENDING', createdAtUtc: '2026-11-06T02:00:00Z', leaveId: null, decidedBy: null, decidedAtUtc: null, decisionReason: null };
+      state.changes.push(value); return ok(value);
+    }
+    if (path.endsWith('/shift-change-requests')) { const status = url.searchParams.get('status'); const items = state.changes.filter(c => !status || c.status === status); return ok({ items, page: 1, pageSize: 20, total: items.length }); }
+    if (path.includes('/shift-change-requests/') && path.endsWith('/decision')) {
+      const value = state.changes.find(c => c.id === path.split('/').at(-2));
+      if (!value) return fail('schedule.not_found', 404);
+      if (value.status !== 'PENDING') return fail('schedule.changed');
+      Object.assign(value, { status: body.decision, decisionReason: body.reason, decidedBy: manager ? ids.manager : ids.officer, decidedAtUtc: '2026-11-06T02:30:00Z' });
+      if (body.decision === 'APPROVED') { state.cancelledShifts.push(String(value.shiftId)); state.slots = state.slots.filter(s => s.shiftId !== value.shiftId); value.leaveId = ids.leave; }
+      return ok(value);
+    }
     if (path.endsWith('/shifts')) return ok(state.slots.map(s => ({ id: s.shiftId, officerId: s.officerId, wardCode: 'P01', startsAtUtc: s.startsAt, endsAtUtc: s.endsAt, version: s.shiftVersion })));
     return fail('mock.unhandled', 404);
   });

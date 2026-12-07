@@ -13,8 +13,10 @@ export type ModalProps = {
   footer?: ReactNode;
   className?: string;
   bodyClassName?: string;
+  /** Nội dung phụ cạnh tiêu đề (badge trạng thái, nút tải lại…), nằm trước nút đóng. */
+  headerAside?: ReactNode;
 };
-export function Modal({ open, onOpenChange, title, description, trigger, children, footer, className, bodyClassName }: ModalProps) {
+export function Modal({ open, onOpenChange, title, description, trigger, children, footer, className, bodyClassName, headerAside }: ModalProps) {
   const descriptionId = useId();
   const previousFocus = useRef<HTMLElement | null>(null);
   return (
@@ -32,7 +34,8 @@ export function Modal({ open, onOpenChange, title, description, trigger, childre
           }}
           className={cn('fixed inset-0 z-[91] flex max-h-dvh flex-col bg-white shadow-xl sm:inset-auto sm:left-1/2 sm:top-1/2 sm:max-h-[85dvh] sm:w-[calc(100%-3rem)] sm:max-w-xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl', className)}>
           <div className="border-b border-slate-200 p-6 pr-20">
-            <Dialog.Title className="text-xl font-bold text-slate-900">{title}</Dialog.Title>
+            {headerAside ? <div className="flex flex-wrap items-center gap-x-3 gap-y-2"><Dialog.Title className="text-xl font-bold text-slate-900">{title}</Dialog.Title>{headerAside}</div>
+              : <Dialog.Title className="text-xl font-bold text-slate-900">{title}</Dialog.Title>}
             {description && <Dialog.Description id={descriptionId} className="mt-2 text-sm text-slate-600">{description}</Dialog.Description>}
           </div>
           <Dialog.Close aria-label="Đóng hộp thoại" className="absolute right-4 top-4 grid size-12 place-items-center rounded-xl text-slate-600 hover:bg-slate-100"><X size={22} aria-hidden="true" /></Dialog.Close>

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { mockWorkSchedules, scheduleIds as ids } from './fixtures/workSchedules';
 import { authReply } from './fixtures/auth';
 
@@ -8,9 +8,15 @@ async function openCalendar(page: Page) {
   await page.getByRole('combobox', { name: '1. Chọn cán bộ', exact: true }).selectOption(ids.officer);
   await expect(page.getByRole('button', { name: /^Ngày 07\/11\/2026/ })).toBeVisible({ timeout: 15000 });
 }
+/** Ngày trống mở sẵn hai ca mặc định (sáng/chiều); bỏ ca 2 khi bài kiểm tra chỉ cần một ca. */
+async function oneRow(dialog: Locator) {
+  if (await dialog.getByRole('button', { name: 'Bỏ ca 2', exact: true }).count()) await dialog.getByRole('button', { name: 'Bỏ ca 2', exact: true }).click();
+  await expect(dialog.getByLabel('Từ giờ', { exact: true })).toHaveCount(1);
+}
 async function setHours(page: Page, date: string, start: string, end: string) {
   await page.getByRole('button', { name: new RegExp('^Ngày ' + date) }).click();
   const dialog = page.getByRole('dialog', { name: 'Giờ làm ngày ' + date, exact: true });
+  await oneRow(dialog);
   await dialog.getByLabel('Từ giờ', { exact: true }).fill(start);
   await dialog.getByLabel('Đến giờ', { exact: true }).fill(end);
   await dialog.getByRole('button', { name: 'Áp dụng vào lịch', exact: true }).click();
@@ -32,7 +38,7 @@ test('Lịch mặc định đúng giờ cho mọi cán bộ, giữ sửa tay và
     closures: [{ id: ids.leave, closureDate: '2026-11-11', wardCode: 'P01' }],
   } }));
   await openCalendar(page);
-  await setHours(page, '10/11/2026', '09:00', '12:00');
+  await setHours(page, '10/11/2026', '09:00', '17:00');
   await page.getByRole('button', { name: /^Ngày 07\/11\/2026/ }).click();
   const editor = page.getByRole('dialog', { name: 'Giờ làm ngày 07/11/2026', exact: true });
   await editor.getByRole('button', { name: 'Bỏ ca 1', exact: true }).click();
@@ -41,10 +47,15 @@ test('Lịch mặc định đúng giờ cho mọi cán bộ, giữ sửa tay và
   await page.getByRole('button', { name: 'Điền lịch mặc định cho tất cả cán bộ', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('ca mặc định');
   await expect(page.getByRole('button', { name: /^Ngày 09\/11\/2026/ })).toContainText('07:30');
-  await expect(page.getByRole('button', { name: /^Ngày 09\/11\/2026/ })).toContainText('16:30');
+  await expect(page.getByRole('button', { name: /^Ngày 09\/11\/2026/ })).toContainText('17:00');
   await expect(page.getByRole('button', { name: /^Ngày 14\/11\/2026/ })).not.toContainText('07:30');
   expect(state.requests.some(r => r.method === 'PUT' || r.path.endsWith('/publish'))).toBe(false);
   const defaults = page.getByRole('region', { name: 'Lịch mặc định cho tất cả cán bộ', exact: true });
+  const summary = defaults.getByRole('group', { name: 'Khung giờ mặc định', exact: true });
+  await expect(summary).toContainText('Thứ Hai – Thứ Sáu');
+  await expect(summary.getByRole('listitem')).toHaveText(['Ca sáng07:30 – 11:304 giờ', 'Nghỉ trưa11:30 – 13:00Không tính giờ làm', 'Ca chiều13:00 – 17:004 giờ']);
+  await expect(summary).toContainText('Tổng thời gian làm việc: 8 giờ/ngày · 40 giờ/tuần');
+  await expect(defaults).not.toContainText('16:30');
   await defaults.screenshot({ path: 'test-results/default-schedule-desktop.png' });
   await page.setViewportSize({ width: 390, height: 1000 });
   await expect.poll(async () => (await defaults.boundingBox())!.x).toBeLessThan(32);
@@ -54,15 +65,18 @@ test('Lịch mặc định đúng giờ cho mọi cán bộ, giữ sửa tay và
   for (const officerId of [ids.officer, ids.officer2]) {
     const monday = state.slots.filter(s => s.officerId === officerId && s.startsAt.startsWith('2026-11-09'));
     expect(monday.map(s => [s.startsAt, s.endsAt])).toEqual([
-      ['2026-11-09T00:30:00.000Z', '2026-11-09T09:30:00.000Z'],
+      ['2026-11-09T00:30:00.000Z', '2026-11-09T04:30:00.000Z'],
+      ['2026-11-09T06:00:00.000Z', '2026-11-09T10:00:00.000Z'],
     ]);
-    // Thứ Bảy không có ca mặc định (giờ làm T2–T6 07:30–16:30 theo quy tắc tính hạn).
+    expect(new Set(monday.map(s => s.shiftId)).size).toBe(2);
+    // Thứ Bảy, Chủ nhật không có ca mặc định (T2–T6: ca sáng 07:30–11:30, ca chiều 13:00–17:00).
     expect(state.slots.filter(s => s.officerId === officerId && s.startsAt.startsWith('2026-11-14'))).toHaveLength(0);
     expect(state.slots.some(s => s.officerId === officerId && (s.startsAt.startsWith('2026-11-11') || s.startsAt.startsWith('2026-11-15')))).toBe(false);
   }
   expect(state.slots.some(s => s.officerId === ids.officer && s.startsAt.startsWith('2026-11-07'))).toBe(false);
   expect(state.slots.filter(s => s.officerId === ids.officer && s.startsAt.startsWith('2026-11-10')).map(s => s.startsAt)).toEqual(['2026-11-10T02:00:00.000Z']);
-  expect(state.slots.filter(s => s.officerId === ids.officer && s.startsAt.startsWith('2026-11-12')).map(s => [s.startsAt, s.endsAt])).toEqual([['2026-11-12T04:30:00.000Z', '2026-11-12T09:30:00.000Z']]);
+  // WF-WS-03: nghỉ phép 07:30–11:30 trùng ca sáng, ngày chỉ còn 4 giờ (< 8 giờ) nên ngày 12/11 để trống thay vì tạo ca bị BE từ chối.
+  expect(state.slots.filter(s => s.officerId === ids.officer && s.startsAt.startsWith('2026-11-12'))).toEqual([]);
 });
 
 test('Chọn cán bộ trước tháng; sửa giờ và công bố giữ đủ lịch người khác', async ({ page }) => {
@@ -74,7 +88,7 @@ test('Chọn cán bộ trước tháng; sửa giờ và công bố giữ đủ l
   await expect(page.getByText('Chọn cán bộ để xem và xếp lịch tháng.', { exact: true })).toBeVisible();
   await page.getByRole('combobox', { name: '1. Chọn cán bộ', exact: true }).selectOption(ids.officer);
   await expect(page.getByRole('button', { name: /^Ngày \d/ })).toHaveCount(30);
-  await setHours(page, '07/11/2026', '09:00', '12:00');
+  await setHours(page, '07/11/2026', '09:00', '17:00');
   await expect(await publishCalendar(page)).not.toBeVisible();
   const save = state.requests.find(r => r.method === 'PUT' && r.path.endsWith('/draft'))!;
   expect((save.body as { slots: unknown[] }).slots).toHaveLength(2);
@@ -107,7 +121,7 @@ test('Giờ sai, ca chồng nhau bị chặn; đổi cán bộ cảnh báo bỏ 
 test('Xung đột lưu: giữ giờ và không công bố, không tự gửi lại', async ({ page }) => {
   const state = await mockWorkSchedules(page, true); state.conflict = true;
   await openCalendar(page);
-  await setHours(page, '07/11/2026', '09:00', '12:00');
+  await setHours(page, '07/11/2026', '09:00', '17:00');
   const dialog = await publishCalendar(page);
   await expect(dialog.getByRole('alert')).toContainText('Ca hoặc lịch đã thay đổi');
   await expect(dialog.getByRole('button', { name: 'Công bố lịch', exact: true })).toBeDisabled();
@@ -122,7 +136,7 @@ test('Đã lưu nhưng lỗi công bố: thử lại đúng revision và không 
     if (fail) return authReply(route, { status: 503, json: { code: 'schedule.unavailable' } });
     await route.fallback();
   });
-  await openCalendar(page); await setHours(page, '07/11/2026', '09:00', '12:00');
+  await openCalendar(page); await setHours(page, '07/11/2026', '09:00', '17:00');
   const dialog = await publishCalendar(page);
   await expect(dialog.getByRole('alert')).toBeVisible();
   await dialog.getByRole('button', { name: 'Quay lại lịch', exact: true }).click();
@@ -141,7 +155,7 @@ test('Bản soạn cũ yêu cầu xác nhận trước khi lập lại từ lị
   await page.getByRole('button', { name: 'Bắt đầu lại từ lịch chính thức', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('kể cả của cán bộ khác');
   await page.getByRole('button', { name: 'Dùng lịch chính thức', exact: true }).click();
-  await setHours(page, '07/11/2026', '09:00', '12:00');
+  await setHours(page, '07/11/2026', '09:00', '17:00');
   await expect(await publishCalendar(page)).not.toBeVisible();
   expect(state.requests.find(r => r.method === 'PUT' && r.path.endsWith('/draft'))?.body).toMatchObject({ expectedVersion: 4, baseFingerprint: state.fingerprint });
 });
@@ -182,7 +196,7 @@ test('Điền lịch báo đúng số ngày, giữ ngày sửa tay và chưa lư
     slots: [8, 9].map(day => ({ ...state.slots[0], shiftId: `cccccccc-cccc-4ccc-8ccc-${String(day).padStart(12, '0')}`, startsAt: `2026-11-${String(day).padStart(2, '0')}T01:00:00Z`, endsAt: `2026-11-${String(day).padStart(2, '0')}T05:00:00Z` })),
   } }));
   await openCalendar(page);
-  await setHours(page, '08/11/2026', '10:00', '12:00');
+  await setHours(page, '08/11/2026', '10:00', '18:00');
   await page.getByText('Tiện ích xếp lịch', { exact: true }).click();
   await page.getByRole('button', { name: 'Điền theo giờ tuần', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('Đã điền giờ cho 1 ngày trống.');
@@ -201,7 +215,7 @@ test('Ngày lễ yêu cầu xác nhận ngoại lệ; nghỉ phép được duy�
   await hours.getByRole('button', { name: 'Áp dụng vào lịch', exact: true }).click();
   await expect(hours.getByRole('alert')).toContainText('nghỉ phép đã duyệt');
   await hours.getByRole('button', { name: 'Quay lại', exact: true }).click();
-  await setHours(page, '07/11/2026', '09:00', '12:00');
+  await setHours(page, '07/11/2026', '09:00', '17:00');
   await page.getByRole('button', { name: 'Xác nhận công bố lịch', exact: true }).click();
   const confirm = page.getByRole('dialog', { name: 'Công bố lịch tháng?', exact: true });
   await confirm.getByRole('checkbox', { name: 'Tôi đã kiểm tra giờ làm và các cán bộ có lịch thay đổi.' }).check();
@@ -216,12 +230,14 @@ test('Ca qua đêm hiển thị ngày sau và không tick nghỉ nhầm', async 
   await mockWorkSchedules(page, true); await openCalendar(page);
   await page.getByRole('button', { name: /^Ngày 07\/11\/2026/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Giờ làm ngày 07/11/2026', exact: true });
+  await oneRow(dialog);
   await dialog.getByLabel('Từ giờ', { exact: true }).fill('22:00');
   await dialog.getByLabel('Đến giờ', { exact: true }).fill('06:00');
   await dialog.getByLabel('Kết thúc ngày hôm sau', { exact: true }).check();
   await dialog.getByRole('button', { name: 'Áp dụng vào lịch', exact: true }).click();
   await page.getByRole('button', { name: /^Ngày 08\/11\/2026/ }).click();
   const next = page.getByRole('dialog', { name: 'Giờ làm ngày 08/11/2026', exact: true });
+  await oneRow(next);
   await next.getByLabel('Từ giờ', { exact: true }).fill('05:00');
   await next.getByRole('button', { name: 'Áp dụng vào lịch', exact: true }).click();
   await expect(next.getByRole('alert')).toContainText('trùng giờ');
@@ -231,7 +247,7 @@ test('Bản soạn người khác được giữ và xuất hiện trong xác nh
   const state = await mockWorkSchedules(page, true);
   const pending = { ...state.slots[0], officerId: ids.officer2, shiftId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' };
   state.draft = { id: ids.monthly, month: '2026-11-01', status: 'DRAFT', version: 2, baseFingerprint: state.fingerprint, actorId: ids.manager, reason: 'Lịch đang soạn', publishedAtUtc: null, slots: [...state.slots, pending] };
-  await openCalendar(page); await setHours(page, '07/11/2026', '09:00', '12:00');
+  await openCalendar(page); await setHours(page, '07/11/2026', '09:00', '17:00');
   await page.getByRole('button', { name: 'Xác nhận công bố lịch', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Công bố lịch tháng?', exact: true });
   const secondOfficer = dialog.locator('details').filter({ has: page.locator('summary').filter({ hasText: 'Cán bộ thứ hai' }) });
@@ -280,7 +296,7 @@ test('Lỗi đọc lại nền không làm mất giờ đang chỉnh hoặc tr�
   const state = await mockWorkSchedules(page, true);
   let offline = false;
   await page.route('**/api/v1/staffing/schedules/2026-11-01', async route => offline ? route.abort() : route.fallback());
-  await openCalendar(page); await setHours(page, '07/11/2026', '09:00', '12:00');
+  await openCalendar(page); await setHours(page, '07/11/2026', '09:00', '17:00');
   offline = true;
   const dialog = await publishCalendar(page);
   await expect(dialog.getByRole('alert')).toBeVisible();
@@ -301,10 +317,12 @@ test('Ca từ tháng trước hiển thị và chặn trùng, không bị đưa 
   await page.getByRole('combobox', { name: 'Tháng làm việc', exact: true }).selectOption('12');
   await page.getByRole('button', { name: /^Ngày 01\/12\/2026/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Giờ làm ngày 01/12/2026', exact: true });
+  await oneRow(dialog);
   await dialog.getByLabel('Từ giờ', { exact: true }).fill('08:00');
   await dialog.getByRole('button', { name: 'Áp dụng vào lịch', exact: true }).click();
   await expect(dialog.getByRole('alert')).toContainText('trùng giờ');
   await dialog.getByLabel('Từ giờ', { exact: true }).fill('10:00');
+  await dialog.getByLabel('Đến giờ', { exact: true }).fill('18:30');
   await dialog.getByRole('button', { name: 'Áp dụng vào lịch', exact: true }).click();
   await page.getByRole('button', { name: 'Xác nhận công bố lịch', exact: true }).click();
   const confirm = page.getByRole('dialog', { name: 'Công bố lịch tháng?', exact: true });
@@ -330,7 +348,7 @@ test('Công bố thành công nhưng tải lại lỗi vẫn cho phép lấy l�
     state.slots = state.draft!.slots as typeof state.slots; state.draft = null; offline = true;
     return authReply(route, { json: revision });
   });
-  await openCalendar(page); await setHours(page, '07/11/2026', '09:00', '12:00');
+  await openCalendar(page); await setHours(page, '07/11/2026', '09:00', '17:00');
   await expect(await publishCalendar(page)).not.toBeVisible();
   await expect(page.getByRole('button', { name: 'Lấy lịch mới', exact: true })).toBeEnabled();
   offline = false;
@@ -367,7 +385,7 @@ for (const stage of ['draft', 'publish']) test(`Sửa và gửi lại được s
     await route.fallback();
   });
   await openCalendar(page);
-  await setHours(page, '07/11/2026', '09:00', '12:00');
+  await setHours(page, '07/11/2026', '09:00', '17:00');
   const dialog = await publishCalendar(page);
   await expect(dialog.getByRole('alert')).toBeVisible();
   await dialog.getByLabel('Ghi chú công bố').fill('Điều chỉnh ghi chú sau khi kiểm tra');
@@ -382,6 +400,7 @@ test('Ca đầu tháng sau chặn ca qua đêm cuối tháng trước', async ({
   await openCalendar(page);
   await page.getByRole('button', { name: /^Ngày 30\/11\/2026/ }).click();
   const dialog = page.getByRole('dialog', { name: 'Giờ làm ngày 30/11/2026', exact: true });
+  await oneRow(dialog);
   await dialog.getByLabel('Từ giờ', { exact: true }).fill('22:00');
   await dialog.getByLabel('Đến giờ', { exact: true }).fill('09:00');
   await dialog.getByLabel('Kết thúc ngày hôm sau', { exact: true }).check();
@@ -400,3 +419,113 @@ test('Danh sách hiển thị ca qua đêm vào ngày hôm sau và ca từ thán
   await expect(page.getByRole('row').filter({ has: page.getByRole('cell', { name: '08/11/2026', exact: true }) })).toContainText('22:00–09:00 (từ 07/11/2026)');
 });
 
+
+// STAFFING-LEAVE-AND-SHIFT-RULES-1207 (WF-WS-03/04): >= 8 giờ/ngày có ca, <= 48 giờ/tuần.
+test('Ngày có ca cần đủ 8 giờ; hai ca 4 giờ hợp lệ; bỏ hết ca là ngày nghỉ; ngày giữ nguyên không bị chặn', async ({ page }) => {
+  const state = await mockWorkSchedules(page, true);
+  await openCalendar(page);
+  await page.getByRole('button', { name: /^Ngày 10\/11\/2026/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Giờ làm ngày 10/11/2026', exact: true });
+  // Ngày trống mở sẵn ca sáng 07:30–11:30 và ca chiều 13:00–17:00 (8 giờ).
+  for (const [i, [start, end]] of [['07:30', '11:30'], ['13:00', '17:00']].entries()) {
+    await expect(dialog.getByLabel('Từ giờ', { exact: true }).nth(i)).toHaveValue(start);
+    await expect(dialog.getByLabel('Đến giờ', { exact: true }).nth(i)).toHaveValue(end);
+  }
+  await expect(dialog.getByRole('region', { name: 'Tổng giờ làm' })).toContainText('8 giờ / tối thiểu 8 giờ');
+  await oneRow(dialog);
+  await dialog.getByLabel('Từ giờ', { exact: true }).fill('08:00');
+  await dialog.getByLabel('Đến giờ', { exact: true }).fill('12:00');
+  await expect(dialog.getByRole('region', { name: 'Tổng giờ làm' })).toContainText('4 giờ / tối thiểu 8 giờ');
+  await expect(dialog.getByRole('region', { name: 'Tổng giờ làm' })).toContainText('Chưa đủ 8 giờ');
+  await dialog.getByRole('button', { name: 'Áp dụng vào lịch', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('chưa đạt tối thiểu 8 giờ');
+  await dialog.getByRole('button', { name: 'Thêm ca trong ngày', exact: true }).click();
+  await dialog.getByLabel('Từ giờ', { exact: true }).nth(1).fill('13:00');
+  await dialog.getByLabel('Đến giờ', { exact: true }).nth(1).fill('17:00');
+  await expect(dialog.getByRole('region', { name: 'Tổng giờ làm' })).toContainText('8 giờ / tối thiểu 8 giờ');
+  await dialog.getByRole('button', { name: 'Áp dụng vào lịch', exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  // Ngày 07/11 có ca chính thức 4 giờ: mở và áp dụng nguyên trạng không bị chặn bởi quy tắc 8 giờ.
+  await page.getByRole('button', { name: /^Ngày 07\/11\/2026/ }).click();
+  const unchanged = page.getByRole('dialog', { name: 'Giờ làm ngày 07/11/2026', exact: true });
+  await expect(unchanged).toContainText('không bị kiểm tra lại quy định 8 giờ');
+  await unchanged.getByRole('button', { name: 'Áp dụng vào lịch', exact: true }).click();
+  await expect(unchanged).not.toBeVisible();
+  // Bỏ hết ca: lưu như ngày nghỉ.
+  await page.getByRole('button', { name: /^Ngày 10\/11\/2026/ }).click();
+  await dialog.getByRole('button', { name: 'Bỏ ca 2', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Bỏ ca 1', exact: true }).click();
+  await expect(dialog).toContainText('ngày này được lưu như ngày nghỉ');
+  await dialog.getByRole('button', { name: 'Áp dụng vào lịch', exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  expect(state.requests.some(r => r.method !== 'GET')).toBe(false);
+});
+
+test('Tổng tuần tối đa 48 giờ: 49 giờ bị chặn, đúng 48 giờ hợp lệ', async ({ page }) => {
+  const state = await mockWorkSchedules(page, true);
+  // Thứ Hai 09/11–Thứ Sáu 13/11 mỗi ngày 8 giờ (08:00–16:00) = 40 giờ (lịch chính thức).
+  state.slots = [9, 10, 11, 12, 13].map(day => ({ shiftId: `cccccccc-cccc-4ccc-8ccc-${String(day).padStart(12, '0')}`, officerId: ids.officer, startsAt: `2026-11-${String(day).padStart(2, "0")}T01:00:00.000Z`, endsAt: `2026-11-${String(day).padStart(2, "0")}T09:00:00.000Z`, shiftVersion: 1 }));
+  await openCalendar(page);
+  await page.getByRole('button', { name: /^Ngày 14\/11\/2026/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Giờ làm ngày 14/11/2026', exact: true });
+  const totals = dialog.getByRole('region', { name: 'Tổng giờ làm' });
+  // Ngày trống mở sẵn hai ca mặc định (8 giờ) → tuần đúng 48 giờ; kéo ca sáng tới 12:30 thành 49 giờ.
+  await expect(totals).toContainText('Tuần 09/11/2026 – 15/11/2026');
+  await expect(totals).toContainText('48 giờ / tối đa 48 giờ');
+  await dialog.getByLabel('Đến giờ', { exact: true }).first().fill('12:30');
+  await expect(totals).toContainText('49 giờ / tối đa 48 giờ');
+  await expect(totals).toContainText('Vượt quá 48 giờ/tuần');
+  await dialog.getByRole('button', { name: 'Áp dụng vào lịch', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('tuần từ 09/11/2026 đến 15/11/2026 là 49 giờ, vượt quá 48 giờ');
+  await dialog.getByLabel('Đến giờ', { exact: true }).first().fill('11:30');
+  await expect(totals).toContainText('48 giờ / tối đa 48 giờ');
+  await dialog.getByRole('button', { name: 'Áp dụng vào lịch', exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+});
+
+test('Tuần giao thoa tính cả ca tháng bên cạnh', async ({ page }) => {
+  await mockWorkSchedules(page, true);
+  // 30/11 (Thứ Hai) thuộc tháng 11; 01–05/12 là tháng sau: 5 x 9 giờ = 45 giờ đọc từ /shifts.
+  const shiftQueries: string[] = [];
+  await page.route('**/api/v1/staffing/shifts?*', route => { shiftQueries.push(new URL(route.request().url()).search); return authReply(route, { json: [1, 2, 3, 4, 5].map(day => ({ id: `dddddddd-dddd-4ddd-8ddd-00000000000${day}`, officerId: ids.officer, wardCode: 'P01', startsAtUtc: `2026-12-0${day}T00:30:00Z`, endsAtUtc: `2026-12-0${day}T09:30:00Z`, version: 1 })) }); });
+  await openCalendar(page);
+  // Tải từ Thứ Hai 26/10 (00:00 giờ Việt Nam) đến hết tuần chứa 30/11.
+  expect(shiftQueries[0]).toContain('from=2026-10-25T17:00:00.000Z');
+  expect(shiftQueries[0]).toContain('to=2026-12-06T17:00:00.000Z');
+  await page.getByRole('button', { name: /^Ngày 30\/11\/2026/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Giờ làm ngày 30/11/2026', exact: true });
+  await expect(dialog.getByRole('region', { name: 'Tổng giờ làm' })).toContainText('Tuần 30/11/2026 – 06/12/2026');
+  await expect(dialog.getByRole('region', { name: 'Tổng giờ làm' })).toContainText('53 giờ / tối đa 48 giờ');
+  await dialog.getByRole('button', { name: 'Áp dụng vào lịch', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('tuần từ 30/11/2026 đến 06/12/2026');
+});
+
+test('409 vi phạm giờ khi công bố: giữ bản đang soạn, báo tên cán bộ/ngày/tuần, sửa và gửi lại được', async ({ page }) => {
+  const state = await mockWorkSchedules(page, true);
+  state.scheduleConflicts = [`DAILY_HOURS_INSUFFICIENT:${ids.officer}:2026-11-09`, `WEEKLY_HOURS_EXCEEDED:${ids.officer2}:2026-11-09`];
+  await openCalendar(page);
+  await setHours(page, '07/11/2026', '09:00', '17:00');
+  const dialog = await publishCalendar(page);
+  const alert = dialog.getByRole('alert');
+  await expect(alert).toContainText('Cán bộ Cán bộ kiểm thử: Tổng thời lượng làm việc ngày 09/11/2026 phải đạt ít nhất 8 giờ.');
+  await expect(alert).toContainText('Cán bộ Cán bộ thứ hai: Tổng thời lượng làm việc trong tuần từ 09/11/2026 đến 15/11/2026 không được vượt quá 48 giờ.');
+  await expect(alert).not.toContainText('Đọc lại dữ liệu trước khi thao tác tiếp');
+  await expect(page.getByText('Đã lưu thay đổi.')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Công bố lịch', exact: true })).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Quay lại lịch', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Ngày 07\/11\/2026/ })).toContainText('09:00');
+  state.scheduleConflicts = [];
+  await expect(await publishCalendar(page)).not.toBeVisible();
+  expect(state.requests.filter(r => r.path.endsWith('/draft'))).toHaveLength(2);
+  expect(state.slots.find(s => s.officerId === ids.officer)?.startsAt).toBe('2026-11-07T02:00:00.000Z');
+});
+
+test('Bản xem trước có vi phạm giờ hiển thị chi tiết thay vì điền lịch', async ({ page }) => {
+  const state = await mockWorkSchedules(page, true);
+  state.previewConflicts = [`DAILY_HOURS_INSUFFICIENT:${ids.officer}:2026-11-10`];
+  await openCalendar(page);
+  await page.getByText('Tiện ích xếp lịch', { exact: true }).click();
+  await page.getByRole('button', { name: 'Điền theo giờ tuần', exact: true }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'bản xem trước có xung đột' })).toContainText('Cán bộ Cán bộ kiểm thử: Tổng thời lượng làm việc ngày 10/11/2026 phải đạt ít nhất 8 giờ.');
+  expect(state.requests.some(r => r.method !== 'GET')).toBe(false);
+});

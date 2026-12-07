@@ -8,7 +8,7 @@ import { Badge, Button, LIST_SEARCH_THRESHOLD, ListSelect, Modal, Pagination, to
 import { CalendarBlank, Clock, ArrowsClockwise } from '@phosphor-icons/react';
 import './staffing.css';
 import { useAuthStore } from '@/stores/authStore';
-import { staffingError } from '@/lib/api/staffingError';
+import { isHoursOnlyConflict, staffingError, type OfficerNameLookup } from '@/lib/api/staffingError';
 import { getManagerOfficers } from '@/lib/api';
 import { staffingFormSchema } from '@/lib/staffingValidation';
 export { validatePeriod, vietnamIso } from '@/lib/staffingValidation';
@@ -54,7 +54,8 @@ export function useStaffQuery<T>(key: readonly unknown[], fn: (signal: AbortSign
   const { user } = useStaffAccess();
   return useQuery({ queryKey: ['staffing', user?.id, user?.wardId, user?.roles.slice().sort().join('|'), user?.permissions.slice().sort().join('|'), ...key], queryFn: ({ signal }) => fn(signal), enabled: Boolean(user) && enabled, retry: false, refetchOnMount: 'always' });
 }
-export function useStaffOperation() {
+/** `name`: tra tên cán bộ để diễn giải mã vi phạm giờ làm (DAILY_HOURS_INSUFFICIENT/WEEKLY_HOURS_EXCEEDED). */
+export function useStaffOperation(name?: OfficerNameLookup) {
   const client = useQueryClient();
   const lock = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -71,15 +72,16 @@ export function useStaffOperation() {
       return result;
     } catch (e) {
       const status = axios.isAxiosError(e) ? e.response?.status : undefined;
-      const needsReview = status === undefined || [403, 404, 409, 422].includes(status) || status >= 500;
-      setReview(needsReview); setError(staffingError(e));
+      // Vi phạm giờ làm (409 chỉ gồm mã 8 giờ/48 giờ) không lưu gì: giữ bản đang soạn, cho sửa và gửi lại.
+      const needsReview = !isHoursOnlyConflict(e) && (status === undefined || [403, 404, 409, 422].includes(status) || status >= 500);
+      setReview(needsReview); setError(staffingError(e, name));
       if (needsReview) await refresh();
     } finally { lock.current = false; setBusy(false); }
   };
   return { busy, error, review, run, refresh, reset: () => { setReview(false); setError(''); } };
 }
 export function OperationError({ operation }: { operation: { error: string; review: boolean } }) {
-  return operation.error ? <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"><p>{operation.error}</p>{operation.review && <p className="mt-2">Đọc lại dữ liệu trước khi thao tác tiếp. Nội dung đang soạn được giữ lại.</p>}</div> : null;
+  return operation.error ? <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"><p className="whitespace-pre-line">{operation.error}</p>{operation.review && <p className="mt-2">Đọc lại dữ liệu trước khi thao tác tiếp. Nội dung đang soạn được giữ lại.</p>}</div> : null;
 }
 export function useStaffDirectory(enabled: boolean) {
   return useStaffQuery(['directory'], async () => {
@@ -105,12 +107,14 @@ export function Pager({ page, total, setPage, pageSize = 20 }: { page: number; t
 const SEARCH_THRESHOLD = LIST_SEARCH_THRESHOLD;
 // 'listbox': ô chọn tùy biến (ListSelect) cho lựa chọn cần nhiều dòng thông tin, danh sách nằm trong hộp thoại
 type Field = { name: string; label: string; type?: 'text' | 'textarea' | 'time' | 'datetime-local' | 'select' | 'listbox'; options?: ListSelectOption[]; max?: number; placeholder?: string };
-export function ActionForm({ title, description, fields, validate, submit, onClose, children, defaultValues, inline = false, onDirtyChange, submitLabel = 'Xác nhận', submitDisabled = false }: {
+export function ActionForm({ title, description, fields, validate, submit, onClose, children, defaultValues, inline = false, onDirtyChange, submitLabel = 'Xác nhận', submitDisabled = false, describeError }: {
   title: string; description?: string; fields: Field[]; validate?: (values: Record<string, string>) => string | undefined;
   submit: (values: Record<string, string>) => Promise<unknown>; onClose: () => void; children?: ReactNode; defaultValues?: Record<string, string>;
   inline?: boolean; onDirtyChange?: (dirty: boolean) => void;
   /** Nhãn nút lưu (mặc định "Xác nhận") và khóa nút khi chưa có lựa chọn hợp lệ */
   submitLabel?: string; submitDisabled?: boolean;
+  /** Thông báo lỗi riêng cho màn hình; trả undefined để dùng thông báo chung. */
+  describeError?: (error: unknown) => string | undefined;
 }) {
   const formId = useId();
   const client = useQueryClient();
@@ -157,7 +161,7 @@ export function ActionForm({ title, description, fields, validate, submit, onClo
         setConflict(true);
         await Promise.all(['staffing', 'workflow', 'document-form'].map(key => client.invalidateQueries({ queryKey: [key] })));
       }
-      setError(`${staffingError(e)}${review ? ' Đóng hộp thoại và kiểm tra dữ liệu mới nhất trước khi thao tác lại.' : ''}`);
+      setError(describeError?.(e) ?? `${staffingError(e)}${review ? ' Đóng hộp thoại và kiểm tra dữ liệu mới nhất trước khi thao tác lại.' : ''}`);
     } finally { lock.current = false; }
   });
   // Ô nhập dài (textarea có giới hạn) hiện bộ đếm ký tự thay vì ghi "(tối đa … ký tự)" vào nhãn

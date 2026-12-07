@@ -21,6 +21,7 @@ export const SECTION_TITLES: Record<OfficerSection, { title: string; subtitle?: 
   shifts: { title: 'Lịch ca làm của tôi' },
   closures: { title: 'Lịch ngày nghỉ' },
   leaves: { title: 'Nghỉ phép của tôi' },
+  'leave-statistics': { title: 'Thống kê nghỉ phép' },
   consultations: { title: 'Tham vấn chuyên môn' },
   dashboard: { title: 'Tổng quan' },
   'apps-all': { title: 'Tất cả hồ sơ' },

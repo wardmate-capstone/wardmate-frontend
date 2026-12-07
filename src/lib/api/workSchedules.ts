@@ -43,8 +43,13 @@ const monthlySchema = z.object({ month: date, slots: z.array(slotSchema), baseFi
 const weekEntrySchema = z.object({ day: z.number().int().min(0).max(6), start: z.string().regex(/^\d{2}:\d{2}:\d{2}(\.\d+)?$/), end: z.string().regex(/^\d{2}:\d{2}:\d{2}(\.\d+)?$/), officerId: guid });
 export type WeekEntry = z.infer<typeof weekEntrySchema>;
 const weekSchema = z.object({ version: natural, entries: z.array(weekEntrySchema).max(200) });
+// STAFFING-LEAVE-AND-SHIFT-RULES-1207: route giữ tên shift-change-requests nhưng nghiệp vụ là "xin nghỉ theo ca".
+// proposedStart/proposedEnd vẫn có trong response (BE ghi bằng giờ ca gốc) nhưng FE không dùng để hiển thị đổi giờ.
+export const shiftChangeStatuses = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'] as const;
+export type ShiftChangeStatus = typeof shiftChangeStatuses[number];
 const changeSchema = z.object({ id: guid, shiftId: guid, officerId: guid, wardCode: z.string(), originalStart: time, originalEnd: time, originalVersion: natural,
-  proposedStart: time, proposedEnd: time, reason: z.string(), status: z.enum(['PENDING', 'APPROVED', 'REJECTED']), decidedBy: guid.nullable(), decidedAtUtc: time.nullable(), decisionReason: z.string().nullable() });
+  proposedStart: time, proposedEnd: time, reason: z.string(), status: z.enum(shiftChangeStatuses), createdAtUtc: time.nullish(), leaveId: guid.nullish(),
+  decidedBy: guid.nullable(), decidedAtUtc: time.nullable(), decisionReason: z.string().nullable() });
 export type ShiftChange = z.infer<typeof changeSchema>;
 const capabilitiesSchema = z.object({ wordRequired: z.boolean(), templateConfigured: z.boolean(), maxDocxBytes: z.number().int().positive() });
 export type LeaveCapabilities = z.infer<typeof capabilitiesSchema>;
@@ -141,7 +146,19 @@ export const workScheduleApi = {
   },
   history: (month: string, signal?: AbortSignal) => read(`/schedules/${monthSchema.parse(month)}/history`, z.array(revisionSchema), signal),
   confirm: (month: string, fingerprint: string) => write('post', `/schedules/${monthSchema.parse(month)}/confirm`, { fingerprint: hash.parse(fingerprint) }, z.object({ id: guid, officerId: guid, month: date, fingerprint: hash, confirmedAtUtc: time })),
-  changes: (p: number, signal?: AbortSignal) => read('/shift-change-requests', page(changeSchema), signal, { page: p, pageSize: 20 }),
-  requestChange: (input: { shiftId: string; expectedVersion: number; startsAt: string; endsAt: string; reason: string }) => write('post', '/shift-change-requests', z.object({ shiftId: guid, expectedVersion: natural, ...period }).parse(input), changeSchema),
-  decideChange: async (id: string, decision: 'APPROVED' | 'REJECTED', text: string) => sameId(await write('post', `/shift-change-requests/${guid.parse(id)}/decision`, { decision, reason: reason.parse(text) }, changeSchema), id),
+  // Xin nghỉ theo ca: status tùy chọn; xem tất cả thì bỏ hẳn tham số.
+  changes: (p: number, status?: ShiftChangeStatus, signal?: AbortSignal) => read('/shift-change-requests', page(changeSchema), signal, { page: p, pageSize: 20, ...(status ? { status: z.enum(shiftChangeStatuses).parse(status) } : {}) }),
+  // Body chỉ gồm shiftId, expectedVersion (version thật của ca) và lý do; không gửi startsAt/endsAt.
+  requestChange: async (input: { shiftId: string; expectedVersion: number; reason: string }) => {
+    const body = z.object({ shiftId: guid, expectedVersion: natural, reason }).strict().parse(input);
+    const result = await write('post', '/shift-change-requests', body, changeSchema);
+    if (result.shiftId.toLowerCase() !== body.shiftId.toLowerCase() || result.status !== 'PENDING') throw new Error('Máy chủ chưa xác nhận yêu cầu nghỉ cho đúng ca. Vui lòng tải lại danh sách yêu cầu.');
+    return result;
+  },
+  // Manager: APPROVED/REJECTED; cán bộ chủ đơn: CANCELLED khi đơn còn PENDING.
+  decideChange: async (id: string, decision: 'APPROVED' | 'REJECTED' | 'CANCELLED', text: string) => {
+    const result = sameId(await write('post', `/shift-change-requests/${guid.parse(id)}/decision`, { decision, reason: reason.parse(text) }, changeSchema), id);
+    if (result.status !== decision) throw new Error('Máy chủ chưa xác nhận đúng kết quả xử lý. Vui lòng tải lại danh sách yêu cầu.');
+    return result;
+  },
 };

@@ -57,8 +57,14 @@ const SECTION_STATUS: Partial<Record<OfficerSection, string>> = {
 };
 
 // M-09: mục đang mở nằm trên URL (?section=) để chia sẻ, đánh dấu và dùng nút Back như khu công dân.
-const OFFICER_SECTIONS: OfficerSection[] = ['dashboard', 'apps-all', 'apps-pending', 'apps-reviewing', 'apps-need-revision', 'apps-resubmitted', 'apps-approved', 'apps-received', 'audit-log', 'notifications', 'shifts', 'closures', 'leaves', 'consultations', 'profile'];
+const OFFICER_SECTIONS: OfficerSection[] = ['dashboard', 'apps-all', 'apps-pending', 'apps-reviewing', 'apps-need-revision', 'apps-resubmitted', 'apps-approved', 'apps-received', 'audit-log', 'notifications', 'shifts', 'closures', 'leaves', 'leave-statistics', 'consultations', 'profile'];
 const isOfficerSection = (value: string | null): value is OfficerSection => Boolean(value && (OFFICER_SECTIONS as string[]).includes(value));
+
+function readOfficerSection(params: URLSearchParams): OfficerSection | undefined {
+  const section = params.get('section');
+  if (section === 'leaves' && params.get('view') === 'statistics') return 'leave-statistics';
+  return isOfficerSection(section) ? section : undefined;
+}
 
 // Ngày chọn là ngày Việt Nam; gửi mốc đầu/cuối ngày theo giờ trình duyệt dạng ISO.
 function dayBoundary(date: string, end: boolean): string | undefined {
@@ -74,21 +80,21 @@ export const OfficerPage: React.FC = () => {
 
   // Navigation States
   const [searchParams, setSearchParams] = useSearchParams();
-  const [activeSection, setActiveSectionState] = useState<OfficerSection>(() => {
-    const section = searchParams.get('section');
-    return isOfficerSection(section) ? section : 'dashboard';
-  });
+  const [activeSection, setActiveSectionState] = useState<OfficerSection>(() => readOfficerSection(searchParams) ?? 'dashboard');
+  const hasPersonalStaffingHeading = (activeSection === 'leaves' || activeSection === 'leave-statistics') &&
+    !user?.roles.includes('MANAGER') && user?.permissions.includes('workflow.staffing.read');
   // Đổi mục: ghi lên URL (tạo mục lịch sử) để Back quay lại mục trước thay vì rời trang.
   // Đổi do chính trang (vd. sau khi xác nhận sẵn sàng vẫn ở lại workspace) thì không đóng hồ sơ đang mở.
   const ownSectionChange = useRef(false);
   const setActiveSection = (section: OfficerSection) => {
     setActiveSectionState(section);
-    if (searchParams.get('section') === section && !searchParams.has('applicationId')) return;
+    if (searchParams.get('section') === section && readOfficerSection(searchParams) === section && !searchParams.has('applicationId')) return;
     ownSectionChange.current = true;
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
       next.set('section', section);
       next.delete('applicationId');
+      if (next.get('view') === 'statistics') next.delete('view');
       return next;
     });
   };
@@ -101,8 +107,8 @@ export const OfficerPage: React.FC = () => {
   // Back/Forward hoặc liên kết thông báo đổi ?section= thì mở đúng mục (section sai thì giữ mục hiện tại).
   useEffect(() => {
     if (ownSectionChange.current) { ownSectionChange.current = false; return; }
-    const section = searchParams.get('section');
-    if (isOfficerSection(section)) {
+    const section = readOfficerSection(searchParams);
+    if (section) {
       setActiveSectionState(section);
       if (!searchParams.get('applicationId')) setReviewingApp(null);
     }
@@ -424,8 +430,8 @@ export const OfficerPage: React.FC = () => {
 
         {/* Semantic Main Content */}
         <main ref={mainRef} id="officer-main" className="admin-main flex-1" tabIndex={-1}>
-          {/* Tiêu đề trang chung (như Admin/Manager/Công dân); màn kiểm tra hồ sơ và Hồ sơ cá nhân tự có tiêu đề */}
-          {!reviewingApp && activeSection !== 'profile' && (
+          {/* Các màn có tiêu đề riêng tự quản lý phần đầu trang trong vùng nội dung. */}
+          {!reviewingApp && activeSection !== 'profile' && !hasPersonalStaffingHeading && (
             <div className="admin-page-heading mb-6">
               <div>
                 <h1>{(SECTION_TITLES[activeSection] ?? SECTION_TITLES.dashboard).title}</h1>
@@ -523,6 +529,7 @@ export const OfficerPage: React.FC = () => {
               {activeSection === 'shifts' && <StaffingView mode="shifts" />}
               {activeSection === 'closures' && <CalendarClosuresView />}
               {activeSection === 'leaves' && <StaffingView mode="leaves" />}
+              {activeSection === 'leave-statistics' && <StaffingView mode="leave-statistics" />}
               {activeSection === 'consultations' && <ConsultationsView />}
               {activeSection === 'profile' && <UnifiedSelfProfileView />}
             </>
