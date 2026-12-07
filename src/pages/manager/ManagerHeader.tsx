@@ -9,7 +9,7 @@ import { ManagerSectionId } from './types';
 
 export const managerSectionTitles: Record<ManagerSectionId, { title: string; subtitle?: string }> = {
   // L-25: hai mục cùng có giao/chuyển cán bộ; phụ đề nói rõ mục đích chính của từng mục.
-  dispatch: { title: 'Điều phối hồ sơ', subtitle: 'Hàng việc cần phân công: giao, chuyển cán bộ và cân tải công việc giữa cán bộ' },
+  dispatch: { title: 'Điều phối hồ sơ' },
   shifts: { title: 'Lịch ca làm' },
   closures: { title: 'Lịch ngày nghỉ' },
   leaves: { title: 'Duyệt nghỉ phép' },

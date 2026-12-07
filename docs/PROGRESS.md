@@ -1,5 +1,12 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-SCHEDULE-REMOVE-BULK-DEFAULT-1207 — Gỡ khối điền lịch mặc định hàng loạt | 2026-12-07 20:24 +07:00 (Asia/Saigon)
+
+- Đã gỡ cả khối và nút điền mặc định đồng loạt trên lịch tháng của Manager. Sửa từng ngày, điền theo giờ tuần/tháng nguồn, lưu nháp và công bố vẫn dùng luồng hiện có.
+- Tệp sửa: `src/components/staffing/MonthlyScheduleView.tsx`, `src/components/staffing/staffing.css`, `tests/schedule-calendar.spec.ts`, `docs/FRONTEND_SETUP.md`, `docs/PROGRESS.md`.
+- API/phân quyền giữ nguyên. Không đổi endpoint, phương thức, body, mã HTTP, DTO, ProblemDetails hoặc token.
+- Playwright lịch tháng (HTTP mock): lượt đầu ghi nhận 28 đạt, 1 lỗi do Vite gặp lỗi cú pháp tạm thời tại `ManagerHeader.tsx`. Chạy lại riêng ca lỗi sau khi tệp ổn định: 1/1 đạt. ESLint hai tệp TS/TSX đã sửa đạt. Build web ban đầu đạt, có cảnh báo thư viện và kích thước bundle. Typecheck sau đó báo TS2741 tại `DispatchView.tsx:353` vì thiếu prop `description` trong thay đổi ngoài phạm vi.
+
 ## FE-LEAVE-DETAIL-DISPLAY-1207 — Sửa hiển thị thời gian nghỉ và thiết kế lại modal Chi tiết nghỉ phép | 2026-12-07 17:33 +07:00 (Asia/Saigon)
 
 - **Nguyên nhân:** BE lưu khoảng nghỉ nửa mở `[startsAtUtc, endsAtUtc)` (`OfficerLeave`, `LeaveDraft`) và không có trường hình thức nghỉ. Nghỉ trọn ngày do FE tạo là [00:00 ngày đầu, 00:00 ngày sau ngày cuối) giờ Việt Nam. Modal cũ (`StaffPeriod`) và bảng danh sách in nguyên hai mốc, nên một ngày trông như hai ngày. Dữ liệu BE đúng; đây là lỗi hiển thị FE.

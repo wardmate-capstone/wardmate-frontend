@@ -45,12 +45,10 @@
 - Radio chọn sao của CitizenFeedbackModal có vùng input phủ đủ biểu tượng, SVG không chặn pointer; giữ điều khiển native bằng bàn phím và trạng thái focus. Sao lưu dùng combobox/datalist cho chọn gợi ý hoặc nhập mã target khác; không suy gợi ý thành target đã được provision vì BE chưa có API discovery.
 - Đã đối chiếu role/permission, request/query, DTO/null và status: rebuild/check-now/create-backup/replay 202 là xếp hàng, create-feedback 201, verify 200 phải kiểm tra metadata. Swagger check-now/create-backup còn mô tả 200 nhưng source trả 202; giữ logic FE theo source, không sửa BE trong lượt này.
 
-## Khung giờ mặc định cho mọi cán bộ — 09/11/2026
+## Khung giờ mặc định khi chỉnh ngày làm việc — 07/12/2026
 
-- Người dùng chốt đây là ca mặc định để lưu thật, không chỉ giờ tham khảo: Thứ Hai–Thứ Sáu 07:30–11:30, 13:00–17:00; Thứ Bảy 07:30–11:30, giờ Việt Nam. Không tự thêm ca Chủ nhật; ca ngoại lệ đã có vẫn giữ nguyên.
-- `src/lib/defaultStaffSchedule.ts` tạo các ca mới cho cán bộ Frontdesk đang hoạt động thuộc danh bạ Manager trong phường. `MonthlyScheduleView.tsx` đặt **Điền lịch mặc định cho tất cả cán bộ** ngay trên lịch Manager; điền vào bản đang soạn của tháng đã chọn, rồi dùng Lưu bản nháp/Xác nhận công bố lịch hiện có. Không tự ghi khi mở trang và không giả ca đã công bố ở Frontdesk. Frontdesk có dòng giải thích giờ mặc định và tiếp tục đọc ca thực tế từ BE. Khung giờ mặc định nằm ở một chỗ duy nhất là `DEFAULT_SHIFTS`: Thứ Hai–Thứ Sáu, ca sáng 07:30–11:30 và ca chiều 13:00–17:00. Đây là hai ca riêng, tổng 8 giờ/ngày, 40 giờ/tuần; nghỉ trưa không tính. Nếu một ca trùng nghỉ phép, trùng ca khác hoặc đã bắt đầu thì không tạo ca đó; ngày khi đó dưới 8 giờ nên để trống. FE cũng không tạo ngày làm tổng tuần vượt 48 giờ.
-- Giữ ngày có ca hoặc đã sửa tay (kể cả ngày vừa bỏ hết ca), bỏ ngày lễ/đóng cửa, ca đã bắt đầu, buổi giao với nghỉ phép được duyệt hoặc ca qua đêm từ tháng bên cạnh. Thông báo số ca thêm; bấm lần nữa không thêm trùng. Sau công bố, ca được dùng trong xác nhận/đổi ca/xin nghỉ như trước.
-- BE hiện giới hạn tổng 500 ca/tháng. FE chặn nếu điền tất cả vượt giới hạn, không ghi một phần; cần BE tăng giới hạn nếu số cán bộ khiến cả tháng vượt mức này. Không đổi hợp đồng hoặc tự né giới hạn. Mẫu tuần tùy chỉnh và ca đang có không bị ghi đè.
+- Chọn ngày trống trong lịch tháng để mở sẵn hai ca từ `DEFAULT_SHIFTS`: 07:30–11:30 và 13:00–17:00, giờ Việt Nam. Cán bộ Frontdesk vẫn đọc ca đã công bố.
+- Manager có thể điền theo giờ tuần hoặc lịch tháng nguồn cho cán bộ đang chọn trong **Tiện ích xếp lịch**. Khối điền lịch mặc định đồng loạt đã được gỡ khỏi màn hình.
 
 ## Form tạo đơn nghỉ theo gợi ý UI — 09/11/2026
 

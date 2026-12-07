@@ -30,53 +30,14 @@ async function publishCalendar(page: Page) {
   return dialog;
 }
 
-test('Lịch mặc định đúng giờ cho mọi cán bộ, giữ sửa tay và bỏ lễ/nghỉ phép', async ({ page }) => {
+test('Lịch tháng không hiển thị khối điền mặc định cho tất cả cán bộ', async ({ page }) => {
   const state = await mockWorkSchedules(page, true);
-  await page.route('**/api/v1/staffing/schedules/2026-11-01', route => authReply(route, { json: {
-    month: '2026-11-01', slots: state.slots, baseFingerprint: state.fingerprint, draft: state.draft, confirmations: [],
-    leaves: [{ id: ids.leave, officerId: ids.officer, startsAtUtc: '2026-11-12T00:30:00Z', endsAtUtc: '2026-11-12T04:30:00Z' }],
-    closures: [{ id: ids.leave, closureDate: '2026-11-11', wardCode: 'P01' }],
-  } }));
   await openCalendar(page);
-  await setHours(page, '10/11/2026', '09:00', '17:00');
-  await page.getByRole('button', { name: /^Ngày 07\/11\/2026/ }).click();
-  const editor = page.getByRole('dialog', { name: 'Giờ làm ngày 07/11/2026', exact: true });
-  await editor.getByRole('button', { name: 'Bỏ ca 1', exact: true }).click();
-  await editor.getByRole('button', { name: 'Áp dụng vào lịch', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Lịch mặc định cho tất cả cán bộ', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Điền lịch mặc định cho tất cả cán bộ', exact: true })).toHaveCount(0);
   await page.getByText('Tiện ích xếp lịch', { exact: true }).click();
-  await page.getByRole('button', { name: 'Điền lịch mặc định cho tất cả cán bộ', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('ca mặc định');
-  await expect(page.getByRole('button', { name: /^Ngày 09\/11\/2026/ })).toContainText('07:30');
-  await expect(page.getByRole('button', { name: /^Ngày 09\/11\/2026/ })).toContainText('17:00');
-  await expect(page.getByRole('button', { name: /^Ngày 14\/11\/2026/ })).not.toContainText('07:30');
-  expect(state.requests.some(r => r.method === 'PUT' || r.path.endsWith('/publish'))).toBe(false);
-  const defaults = page.getByRole('region', { name: 'Lịch mặc định cho tất cả cán bộ', exact: true });
-  const summary = defaults.getByRole('group', { name: 'Khung giờ mặc định', exact: true });
-  await expect(summary).toContainText('Thứ Hai – Thứ Sáu');
-  await expect(summary.getByRole('listitem')).toHaveText(['Ca sáng07:30 – 11:304 giờ', 'Nghỉ trưa11:30 – 13:00Không tính giờ làm', 'Ca chiều13:00 – 17:004 giờ']);
-  await expect(summary).toContainText('Tổng thời gian làm việc: 8 giờ/ngày · 40 giờ/tuần');
-  await expect(defaults).not.toContainText('16:30');
-  await defaults.screenshot({ path: 'test-results/default-schedule-desktop.png' });
-  await page.setViewportSize({ width: 390, height: 1000 });
-  await expect.poll(async () => (await defaults.boundingBox())!.x).toBeLessThan(32);
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await defaults.screenshot({ path: 'test-results/default-schedule-mobile.png' });
-  await expect(await publishCalendar(page)).not.toBeVisible();
-  for (const officerId of [ids.officer, ids.officer2]) {
-    const monday = state.slots.filter(s => s.officerId === officerId && s.startsAt.startsWith('2026-11-09'));
-    expect(monday.map(s => [s.startsAt, s.endsAt])).toEqual([
-      ['2026-11-09T00:30:00.000Z', '2026-11-09T04:30:00.000Z'],
-      ['2026-11-09T06:00:00.000Z', '2026-11-09T10:00:00.000Z'],
-    ]);
-    expect(new Set(monday.map(s => s.shiftId)).size).toBe(2);
-    // Thứ Bảy, Chủ nhật không có ca mặc định (T2–T6: ca sáng 07:30–11:30, ca chiều 13:00–17:00).
-    expect(state.slots.filter(s => s.officerId === officerId && s.startsAt.startsWith('2026-11-14'))).toHaveLength(0);
-    expect(state.slots.some(s => s.officerId === officerId && (s.startsAt.startsWith('2026-11-11') || s.startsAt.startsWith('2026-11-15')))).toBe(false);
-  }
-  expect(state.slots.some(s => s.officerId === ids.officer && s.startsAt.startsWith('2026-11-07'))).toBe(false);
-  expect(state.slots.filter(s => s.officerId === ids.officer && s.startsAt.startsWith('2026-11-10')).map(s => s.startsAt)).toEqual(['2026-11-10T02:00:00.000Z']);
-  // WF-WS-03: nghỉ phép 07:30–11:30 trùng ca sáng, ngày chỉ còn 4 giờ (< 8 giờ) nên ngày 12/11 để trống thay vì tạo ca bị BE từ chối.
-  expect(state.slots.filter(s => s.officerId === ids.officer && s.startsAt.startsWith('2026-11-12'))).toEqual([]);
+  await expect(page.getByRole('button', { name: 'Điền theo giờ tuần', exact: true })).toBeVisible();
+  expect(state.requests.some(r => r.method !== 'GET')).toBe(false);
 });
 
 test('Chọn cán bộ trước tháng; sửa giờ và công bố giữ đủ lịch người khác', async ({ page }) => {

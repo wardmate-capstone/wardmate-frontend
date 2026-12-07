@@ -181,13 +181,6 @@
 .manager-schedule-workspace .ward-roster-legend { gap: 12px 24px; padding: 16px 20px; font-size: 11px; }
 .manager-schedule-workspace .staff-hint { margin-top: 12px; font-size: 12px; }
 .manager-schedule-month > div > .schedule-controls { padding: 20px; border: 1px solid var(--schedule-border); border-radius: 8px; background: #fff; }
-.manager-schedule-month .schedule-default-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 24px; padding: 16px 20px; border-color: var(--schedule-border); border-radius: 8px; background: #fff; }
-.manager-schedule-month .schedule-default-tools > * { margin-top: 0; }
-.manager-schedule-month .schedule-default-tools > h4 { font-size: 13px; }
-.manager-schedule-month .schedule-default-tools > p { grid-column: 1; font-size: 12px; line-height: 1.7; }
-.manager-schedule-month .schedule-default-tools > button { grid-column: 2; grid-row: 1 / span 3; align-self: center; border: 1px solid #cbd5e1; background: #fff; color: #334155; font-size: 12px; box-shadow: none; }
-.manager-schedule-month .schedule-default-tools > .schedule-default-shifts { grid-column: 1; }
-.manager-schedule-month .schedule-default-tools > button:hover:not(:disabled) { border-color: #991b1b; background: #fff7f7; color: #991b1b; }
 .manager-schedule-month .schedule-month-heading { padding: 16px 20px; border-bottom: 1px solid #f1f5f9; background: #fff; }
 .manager-schedule-month .schedule-month-heading h3 { font-size: 18px; font-weight: 600; color: #0f172a; }
 .manager-schedule-month .schedule-month-heading p { color: #64748b; font-size: 12px; }
@@ -209,8 +202,6 @@
 @media (max-width: 1279px) {
   .manager-schedule-workspace .ward-schedule-filter .schedule-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .manager-schedule-timezone { padding-bottom: 8px; }
-  .manager-schedule-month .schedule-default-tools { grid-template-columns: minmax(0, 1fr); }
-  .manager-schedule-month .schedule-default-tools > button { grid-column: 1; grid-row: auto; justify-self: start; margin-top: 6px; }
 }
 @media (max-width: 767px) {
   .manager-schedule-workspace .staff-tabs { gap: 0; width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -227,7 +218,6 @@
   .manager-schedule-workspace .ward-roster-table { min-width: 1000px; }
   .manager-schedule-workspace .ward-roster-legend { gap: 12px; padding: 16px; }
   .manager-schedule-month > div > .schedule-controls { padding: 16px; }
-  .manager-schedule-month .schedule-default-tools { padding: 16px; }
   .manager-schedule-month .schedule-cell { min-height: 100px; }
   .manager-schedule-month .schedule-date { padding: 4px 2px; }
   .manager-schedule-month .schedule-range { padding: 3px 2px; gap: 0; }
@@ -290,18 +280,3 @@
 
 /* Rà soát UI 28/11: cuối tuần không có ca dùng nền xám nhạt, tách khỏi màu hồng của ngày lễ/nghỉ phép. */
 .schedule-cell.is-weekend { background: #f8fafc; }
-
-/* Khung giờ mặc định: ca sáng, nghỉ trưa, ca chiều (DEFAULT_SHIFTS). */
-.schedule-default-shifts { display: grid; gap: 8px; min-width: 0; font-size: 13px; color: #334155; }
-.schedule-default-shifts .schedule-default-days { font-weight: 600; color: #0f172a; }
-.schedule-default-shifts ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
-.schedule-default-shift { display: grid; gap: 2px; min-width: 0; padding: 8px 12px; border: 1px solid #e2e8f0; border-left: 3px solid #1d4ed8; border-radius: 6px; background: #fff; }
-.schedule-default-shift span { font-size: 12px; font-weight: 600; color: #475569; }
-.schedule-default-shift strong { font-size: 14px; font-weight: 600; color: #0f172a; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.schedule-default-shift em { font-size: 12px; font-style: normal; color: #64748b; }
-.schedule-default-shift.is-break { border-style: dashed; border-left: 3px dashed #cbd5e1; background: #f8fafc; }
-.schedule-default-shift.is-break strong { color: #64748b; font-weight: 500; }
-.schedule-default-shifts .schedule-default-total strong { color: #0f172a; font-variant-numeric: tabular-nums; }
-@media (max-width: 640px) {
-  .schedule-default-shifts ul { grid-template-columns: minmax(0, 1fr); }
-}

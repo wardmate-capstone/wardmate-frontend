@@ -350,7 +350,7 @@ export function DispatchView({
 
   return (
     <section className="staff-workspace">
-      <StaffHeading description="Hồ sơ trong phường. Chỉ phân công khi cán bộ có ca làm và đủ điều kiện.">
+      <StaffHeading >
         <RefreshButton
           loading={query.isFetching}
           onClick={() => void query.refetch()}

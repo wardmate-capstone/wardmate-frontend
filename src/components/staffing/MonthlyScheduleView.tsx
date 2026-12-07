@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatDateTime } from '@/lib/dateFormat';
 import { CaretDown, Plus } from '@phosphor-icons/react';
@@ -17,7 +17,7 @@ import { MAX_WEEKLY_MINUTES, MIN_DAILY_MINUTES, clockMinutes, coveredWeeks, form
 import { validatePeriod, vietnamIso, vietnamLocal } from '@/lib/staffingValidation';
 import { OperationError, QueryState, StaffPeriod, fieldClass, useStaffAccess, useStaffDirectory, useStaffOperation, useStaffQuery } from './shared';
 import { ScheduleWeekPattern } from './ScheduleWeekPattern';
-import { DEFAULT_DAILY_MINUTES, DEFAULT_LUNCH_BREAK, DEFAULT_SHIFTS, DEFAULT_SHIFT_DETAILS, DEFAULT_WEEKLY_MINUTES, DEFAULT_WORKDAYS_LABEL, defaultStaffSchedule, defaultWorkingHours } from '@/lib/defaultStaffSchedule';
+import { DEFAULT_SHIFTS, defaultWorkingHours } from '@/lib/defaultStaffSchedule';
 
 type MonthData = Awaited<ReturnType<typeof workScheduleApi.month>> & { carry?: ScheduleSlot[] };
 const weekdays = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ nhật'];
@@ -51,22 +51,8 @@ export function MonthlyScheduleView({ onRequestChange }: { onRequestChange: (slo
       {!manager && <div ref={setConfirmationTarget} className="ml-auto" />}
     </div>
     {manager && <QueryState query={directory} />}
-    {!officerId ? <div className="staff-state"><p className="font-semibold">Chọn cán bộ để xem và xếp lịch tháng.</p><p>Bấm ngày để đặt giờ. Ngày có ca cần tổng tối thiểu 8 giờ; mỗi tuần (Thứ Hai–Chủ nhật) tối đa 48 giờ.</p></div> : <CalendarLoader key={`${officerId}:${month}:${generation}`} officerId={officerId} officerIds={officers.map(o => o.id)} confirmationTarget={confirmationTarget} month={month + '-01'} name={name} onDirty={setDirty} onBusy={setBusy} onRequestChange={onRequestChange} onPublished={() => { setDirty(false); setBusy(false); setGeneration(g => g + 1); }} move={move} />}
+    {!officerId ? <div className="staff-state"><p className="font-semibold">Chọn cán bộ để xem và xếp lịch tháng.</p><p>Bấm ngày để đặt giờ. Ngày có ca cần tổng tối thiểu 8 giờ; mỗi tuần (Thứ Hai–Chủ nhật) tối đa 48 giờ.</p></div> : <CalendarLoader key={`${officerId}:${month}:${generation}`} officerId={officerId} confirmationTarget={confirmationTarget} month={month + '-01'} name={name} onDirty={setDirty} onBusy={setBusy} onRequestChange={onRequestChange} onPublished={() => { setDirty(false); setBusy(false); setGeneration(g => g + 1); }} move={move} />}
     {guard.confirmation}
-  </div>;
-}
-
-/** Khung giờ mặc định (ca sáng, nghỉ trưa, ca chiều) lấy từ DEFAULT_SHIFTS, không hardcode giờ tại component. */
-function DefaultShiftSummary() {
-  return <div className="schedule-default-shifts" role="group" aria-label="Khung giờ mặc định">
-    <p className="schedule-default-days">{DEFAULT_WORKDAYS_LABEL}</p>
-    <ul>
-      {DEFAULT_SHIFT_DETAILS.map((shift, i) => <Fragment key={shift.key}>
-        <li className={`schedule-default-shift is-${shift.key}`}><span>{shift.label}</span><strong>{shift.start} – {shift.end}</strong><em>{formatMinutes(shift.minutes)}</em></li>
-        {i === 0 && <li className="schedule-default-shift is-break"><span>Nghỉ trưa</span><strong>{DEFAULT_LUNCH_BREAK.start} – {DEFAULT_LUNCH_BREAK.end}</strong><em>Không tính giờ làm</em></li>}
-      </Fragment>)}
-    </ul>
-    <p className="schedule-default-total">Tổng thời gian làm việc: <strong>{formatMinutes(DEFAULT_DAILY_MINUTES)}/ngày · {formatMinutes(DEFAULT_WEEKLY_MINUTES)}/tuần</strong></p>
   </div>;
 }
 
@@ -94,8 +80,8 @@ function CalendarLoader(props: BoardProps & { month: string }) {
   // Start from a fresh response, but keep the editor mounted if a later background read fails.
   return <><QueryState query={{ ...query, isPending: !ready && !query.isError }} />{ready && query.data && <CalendarBoard key={manager ? 'manager' : `${query.data.baseFingerprint}:${query.data.confirmations.find(c => c.officerId === props.officerId)?.confirmedAtUtc ?? ''}`} {...props} initial={query.data} />}</>;
 }
-type BoardProps = { confirmationTarget: HTMLDivElement | null; officerId: string; officerIds: string[]; month: string; name: (id: string) => string; onDirty: (v: boolean) => void; onBusy: (v: boolean) => void; onPublished: () => void; onRequestChange: (s: ScheduleSlot) => void; move: (n: number) => void };
-function CalendarBoard({ initial, confirmationTarget, officerId, officerIds, month, name, onDirty, onBusy, onPublished, onRequestChange, move }: BoardProps & { initial: MonthData }) {
+type BoardProps = { confirmationTarget: HTMLDivElement | null; officerId: string; month: string; name: (id: string) => string; onDirty: (v: boolean) => void; onBusy: (v: boolean) => void; onPublished: () => void; onRequestChange: (s: ScheduleSlot) => void; move: (n: number) => void };
+function CalendarBoard({ initial, confirmationTarget, officerId, month, name, onDirty, onBusy, onPublished, onRequestChange, move }: BoardProps & { initial: MonthData }) {
   const { manager, officer, can, user } = useStaffAccess();
   const [base] = useState(initial);
   const [confirmedFingerprint, setConfirmedFingerprint] = useState<string>();
@@ -105,8 +91,6 @@ function CalendarBoard({ initial, confirmationTarget, officerId, officerIds, mon
   const source = manager && base.draft && !stale && !useOfficial ? base.draft.slots : base.slots;
   const draftRef = useRef<ScheduleRevision | null>(base.draft);
   const [persisted, setPersisted] = useState(source);
-  const [defaultSlots, setDefaultSlots] = useState<ScheduleSlot[]>([]);
-  const [defaultNotice, setDefaultNotice] = useState('');
   const [changes, setChanges] = useState(new Map<string, ScheduleSlot[]>());
   const [selected, setSelected] = useState<string>();
   const [viewDay, setViewDay] = useState<string>();
@@ -120,7 +104,7 @@ function CalendarBoard({ initial, confirmationTarget, officerId, officerIds, mon
   const operation = useStaffOperation(name);
   const saved = useRef<{ revisionId: string; expectedVersion: number; allowClosure: boolean; reason: string } | null>(null);
   const attempted = useRef(false);
-  const slots = [...[...source, ...defaultSlots].filter(s => s.officerId !== officerId || !changes.has(scheduleDay(s.startsAt))), ...Array.from(changes.values()).flat()];
+  const slots = [...source.filter(s => s.officerId !== officerId || !changes.has(scheduleDay(s.startsAt))), ...Array.from(changes.values()).flat()];
   const personal = slots.filter(s => s.officerId === officerId);
   const dirty = !sameSchedule(slots, persisted) || useOfficial;
   const days = calendarDays(month);
@@ -198,18 +182,6 @@ function CalendarBoard({ initial, confirmationTarget, officerId, officerIds, mon
   return <div className="space-y-5">
     {!manager && <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600"><strong className="text-slate-900">Khung giờ mặc định: </strong>{defaultWorkingHours} Lịch bên dưới là các ca đã được công bố.</p>}
     {stale && <div role="alert" className="staff-note"><p>Bản đang soạn trên hệ thống dựa trên lịch cũ. Bạn đang xem lịch chính thức; cần lập lại bản soạn trước khi sửa.</p><Button variant="outline" onClick={() => setResetDraft(true)}>Bắt đầu lại từ lịch chính thức</Button></div>}
-    {manager && can('workflow.staffing.manage') && (
-        <section aria-label="Lịch mặc định cho tất cả cán bộ" className="schedule-default-tools space-y-3 rounded-xl border border-red-100 bg-red-50/40 p-4">
-          <h4 className="font-semibold">Lịch mặc định cho tất cả cán bộ</h4>
-          <DefaultShiftSummary />
-          <p className="text-sm text-slate-600">Áp dụng cho {officerIds.length} cán bộ trong tháng {Number(month.slice(5, 7))}/{month.slice(0, 4)}. Mỗi ngày tạo hai ca riêng (cán bộ có thể xin nghỉ từng ca). Giữ ngày đã có ca hoặc đã chỉnh; bỏ qua Thứ Bảy, Chủ nhật, ngày lễ, ngày có ca trùng nghỉ phép đã duyệt (không đủ 8 giờ) và ngày làm tổng tuần vượt 48 giờ. Chỉ thêm ca chưa bắt đầu.</p>
-          <Button disabled={!editable || !officerIds.length} onClick={() => { setDefaultNotice(''); void operation.run(async () => {
-            const additions = defaultStaffSchedule(month, officerIds, slots, base.leaves, base.closures, { editedDays: Array.from(changes.keys(), day => ({ officerId, day })), carry: base.carry });
-            setDefaultSlots(prev => [...prev, ...additions]);
-            return additions.length;
-          }, count => setDefaultNotice(count ? `Đã điền ${count} ca mặc định. Kiểm tra lịch rồi bấm Xác nhận công bố lịch để áp dụng cho cán bộ.` : 'Không có ca mặc định cần thêm. Các ngày đã có lịch hoặc không đủ điều kiện được giữ nguyên.'), false, true); }}>Điền lịch mặc định cho tất cả cán bộ</Button>
-        {defaultNotice && <p role="status" className="text-sm font-medium text-blue-900">{defaultNotice}</p>}</section>
-    )}
     <div className="schedule-board">
       <div className="schedule-month-heading"><Button variant="outline" aria-label="Tháng trước" disabled={operation.busy || month.slice(0, 7) <= firstMonth()} onClick={() => move(-1)}>‹</Button><div><h3>Tháng {Number(month.slice(5, 7))} / {month.slice(0, 4)}</h3><p>{name(officerId)}</p></div><Button variant="outline" aria-label="Tháng sau" disabled={operation.busy || month.slice(0, 7) >= lastMonth()} onClick={() => move(1)}>›</Button></div>
       <p className="px-4 py-3 text-sm text-slate-600">{manager ? 'Bấm ngày để đặt hoặc bỏ ca. Chỉ thay đổi ca chưa bắt đầu.' : 'Bấm ngày để xem giờ làm.'} Giờ Việt Nam, định dạng 24 giờ.</p>
@@ -352,7 +324,7 @@ function DayEditor({ day, rows, official, all, data, officerId, name, onSave, on
     if (hours) { form.setError('root', { message: hours }); return; }
     onSave(result);
   });
-  return <Modal open title={`Giờ làm ngày ${calendarDate(day)}`} description={`${name} · Giờ Việt Nam (24 giờ). Ngày có ca cần tổng tối thiểu 8 giờ; bỏ hết ca để xem là ngày nghỉ. Thay đổi áp dụng sau khi công bố.`} onOpenChange={v => !v && guard.requestClose(onClose)}><form onSubmit={e => void submit(e)} className="space-y-4" noValidate>{array.fields.map((r, i) => <div key={r.id} className="schedule-time-row"><p className="col-span-2 flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold text-slate-800">Ca {i + 1}</span><span className="text-slate-600">Thời lượng: <strong className="tabular-nums text-slate-900">{watched[i] && clockMinutes(watched[i].start, watched[i].end, watched[i].next) ? formatMinutes(clockMinutes(watched[i].start, watched[i].end, watched[i].next)) : '—'}</strong></span></p><label className="staff-field">Từ giờ<input type="time" className={fieldClass} {...form.register(`rows.${i}.start`)} /></label><label className="staff-field">Đến giờ<input type="time" className={fieldClass} {...form.register(`rows.${i}.end`)} /></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" {...form.register(`rows.${i}.next`)} />Kết thúc ngày hôm sau</label><Button variant="outline" type="button" aria-label={`Bỏ ca ${i + 1}`} onClick={() => array.remove(i)}>Bỏ ca</Button></div>)}<Button type="button" variant="outline" disabled={array.fields.length >= 20} onClick={() => array.append({ shiftId: crypto.randomUUID(), shiftVersion: 0, start: DEFAULT_SHIFTS[1].start, end: DEFAULT_SHIFTS[1].end, next: false })}><Plus size={16} weight="bold" aria-hidden="true" />Thêm ca trong ngày</Button>
+  return <Modal open title={`Giờ làm ngày ${calendarDate(day)}`} description={`${name} `} onOpenChange={v => !v && guard.requestClose(onClose)}><form onSubmit={e => void submit(e)} className="space-y-4" noValidate>{array.fields.map((r, i) => <div key={r.id} className="schedule-time-row"><p className="col-span-2 flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold text-slate-800">Ca {i + 1}</span><span className="text-slate-600">Thời lượng: <strong className="tabular-nums text-slate-900">{watched[i] && clockMinutes(watched[i].start, watched[i].end, watched[i].next) ? formatMinutes(clockMinutes(watched[i].start, watched[i].end, watched[i].next)) : '—'}</strong></span></p><label className="staff-field">Từ giờ<input type="time" className={fieldClass} {...form.register(`rows.${i}.start`)} /></label><label className="staff-field">Đến giờ<input type="time" className={fieldClass} {...form.register(`rows.${i}.end`)} /></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" {...form.register(`rows.${i}.next`)} />Kết thúc ngày hôm sau</label><Button variant="outline" type="button" aria-label={`Bỏ ca ${i + 1}`} onClick={() => array.remove(i)}>Bỏ ca</Button></div>)}<Button type="button" variant="outline" disabled={array.fields.length >= 20} onClick={() => array.append({ shiftId: crypto.randomUUID(), shiftVersion: 0, start: DEFAULT_SHIFTS[1].start, end: DEFAULT_SHIFTS[1].end, next: false })}><Plus size={16} weight="bold" aria-hidden="true" />Thêm ca trong ngày</Button>
     <section aria-label="Tổng giờ làm" aria-live="polite" className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
       <p className="flex flex-wrap justify-between gap-2"><span>Tổng giờ trong ngày</span><span><strong className={`tabular-nums ${dayState.tone}`}>{watched.length ? formatMinutes(dayTotal) : '0 giờ'}</strong><span className="text-slate-500"> / tối thiểu 8 giờ</span></span></p>
       <p className={dayState.tone}>{dayState.note}</p>
