@@ -322,10 +322,9 @@ export const OfficerPage: React.FC = () => {
 
   // ACTION: Mở chi tiết hồ sơ thẩm định (tải chi tiết từ backend)
   const handleOpenReview = async (app: OfficerApplication) => {
-    // Hồ sơ công dân gửi lại vẫn giữ cán bộ cũ: chỉ người đó nhận lại được để chuyển sang UNDER_REVIEW.
-    if (app.status === 'RESUBMITTED') {
-      if (isMine(app)) await handleTakeApplication(app.id);
-      else toast.info(`Hồ sơ đang do ${app.assignedOfficer} phụ trách.`);
+    // Chỉ cán bộ đang thụ lý nhận lại hồ sơ. Cán bộ khác mở chi tiết để xem.
+    if (app.status === 'RESUBMITTED' && isMine(app)) {
+      await handleTakeApplication(app.id);
       return;
     }
     // Hồ sơ chưa có người nhận: mở ở chế độ chỉ xem (workspace chỉ cho sửa khi cán bộ đang thụ lý), không còn là ngõ cụt (L13).

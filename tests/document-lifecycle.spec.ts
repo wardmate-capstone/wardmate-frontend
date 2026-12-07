@@ -1,6 +1,26 @@
 import { test, expect } from '@playwright/test';
 import { documentIds, mockDocumentWorkflow } from './fixtures/documentWorkflow';
 
+test('điều phối khi FD1 đang mở hồ sơ chuyển màn hình sang chỉ xem', async ({ page }) => {
+  test.setTimeout(60_000);
+  const state = await mockDocumentWorkflow(page, 'officer', 'UNDER_REVIEW');
+  await page.goto('/officer');
+  await page.getByRole('button', { name: 'Tất cả hồ sơ', exact: true }).click();
+  await page.clock.install();
+  await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
+  await page.getByRole('button', { name: 'Nhận xét', exact: true }).click();
+  await expect(page.getByLabel('Nội dung nhận xét')).toBeEnabled();
+  const revisionButton = page.getByRole('button', { name: 'Yêu cầu bổ sung', exact: true });
+  await expect(revisionButton).toBeEnabled();
+
+  state.assignedOfficerId = '10000000-0000-4000-8000-000000000009';
+  await page.clock.fastForward(16_000);
+  await expect(page.getByText(/Chế độ chỉ xem/)).toBeVisible();
+  await expect(page.getByLabel('Nội dung nhận xét')).toBeDisabled();
+  await expect(revisionButton).toBeDisabled();
+  expect(state.writes).toHaveLength(0);
+});
+
 test('vòng bổ sung v1 → gửi lại v2 → duyệt, không PATCH khi NEED_REVISION', async ({ page }) => {
   test.setTimeout(60_000);
   const state = await mockDocumentWorkflow(page, 'officer', 'UNDER_REVIEW');

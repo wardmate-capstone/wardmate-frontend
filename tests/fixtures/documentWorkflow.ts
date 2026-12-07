@@ -16,13 +16,14 @@ export async function mockDocumentWorkflow(page: Page, actor: 'citizen' | 'offic
   const docx = await createPreviewDocx();
   const state = { actor, status, version: status === 'DRAFT' ? 0 : 1, submissionStatus: '', checklistStatus: 'PENDING', evidenceQuantity: 0, failChot: false, failPatch: false, failComment: false, failDecision: false, withoutForm: false, qr: false,
     presentOnly: false,
+    assignedOfficerId: documentIds.officer,
     writes: [] as { path: string; body: string }[], reads: [] as string[], comments: [] as Record<string, unknown>[], pdfs: [] as Record<string, unknown>[] };
   const evidenceSubmissionType = () => state.presentOnly ? 'XUAT_TRINH' : 'NOP';
   const checklists = () => [
     { id: documentIds.checklist, code: 'TO_KHAI', title: 'Tờ khai thử nghiệm', formTemplateId: documentIds.template, quantity: 1, submissionType: 'NOP', documentCopyType: 'ORIGINAL', sortOrder: 1, isRequired: true, status: state.checklistStatus, createdAt: time, updatedAt: time },
     { id: documentIds.evidence, code: 'GIAY_TO', title: 'Giấy tờ thử nghiệm', formTemplateId: null, quantity: 2, submissionType: evidenceSubmissionType(), documentCopyType: 'ORIGINAL', sortOrder: 2, isRequired: true, status: state.evidenceQuantity >= 2 ? 'COMPLETED' : 'PENDING', createdAt: time, updatedAt: time },
   ].filter(x => !state.withoutForm || x.id !== documentIds.checklist);
-  const app = () => ({ id: documentIds.application, applicationCode: 'HS-TEST-01', userId: documentIds.citizen, procedureId: documentIds.template, procedureTitle: 'Thủ tục thử nghiệm', caseCode: null, wardCode: 'WARD_A', status: state.status, formData: { applicantName: 'Người kiểm thử', 'a/b~c': 'Giá trị kiểm thử' }, checklists: checklists(), history: [], resubmitCount: Math.max(0, state.version - 1), currentVersionNumber: state.version, assignedOfficerId: state.status === 'DRAFT' ? null : documentIds.officer, assignmentVersion: state.status === 'DRAFT' ? 0 : 2, createdAt: time, updatedAt: time });
+  const app = () => ({ id: documentIds.application, applicationCode: 'HS-TEST-01', userId: documentIds.citizen, procedureId: documentIds.template, procedureTitle: 'Thủ tục thử nghiệm', caseCode: null, wardCode: 'WARD_A', status: state.status, formData: { applicantName: 'Người kiểm thử', 'a/b~c': 'Giá trị kiểm thử' }, checklists: checklists(), history: [], resubmitCount: Math.max(0, state.version - 1), currentVersionNumber: state.version, assignedOfficerId: state.status === 'DRAFT' ? null : state.assignedOfficerId, assignmentVersion: state.status === 'DRAFT' ? 0 : 2, createdAt: time, updatedAt: time });
   const submission = () => ({ id: documentIds.submission, templateId: documentIds.template, applicationId: documentIds.application, checklistId: documentIds.checklist, applicantId: documentIds.citizen, fileName: 'to-khai.docx', fileSizeBytes: docx.length, status: state.submissionStatus, createdAt: time, updatedAt: time });
   const saved = () => ({ submissionId: documentIds.submission, status: state.submissionStatus, fileName: 'to-khai.docx', fileSizeBytes: docx.length, updatedAt: time });
   await page.route('**/api/v1/**', async route => {

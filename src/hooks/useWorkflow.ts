@@ -102,8 +102,7 @@ export function useAddCommentMutation() {
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: AddCommentInput }) =>
       workflowApi.addComment(id, input),
-    onSuccess: (_, { id }) => {
-      queryClient.invalidateQueries({ queryKey: ['workflow', 'application', id, 'comments'] });
+    onSettled: (_, _error, { id }) => {
       queryClient.invalidateQueries({ queryKey: ['workflow', 'application', id] });
       queryClient.invalidateQueries({ queryKey: ['document-form', 'applications', id] });
     },
@@ -115,8 +114,7 @@ export function useWithdrawCommentMutation() {
   return useMutation({
     mutationFn: ({ id, commentId, reason }: { id: string; commentId: string; reason: string }) =>
       workflowApi.withdrawComment(id, commentId, reason),
-    onSuccess: (_, { id }) => {
-      queryClient.invalidateQueries({ queryKey: ['workflow', 'application', id, 'comments'] });
+    onSettled: (_, _error, { id }) => {
       queryClient.invalidateQueries({ queryKey: ['workflow', 'application', id] });
       queryClient.invalidateQueries({ queryKey: ['document-form', 'applications', id] });
     },

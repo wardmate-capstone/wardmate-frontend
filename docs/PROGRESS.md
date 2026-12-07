@@ -8,6 +8,13 @@
 - Đổi `src/components/staffing/LeaveStatisticsView.tsx`, thêm `src/components/staffing/LeaveDaysTable.tsx`, cập nhật `tests/work-schedules.spec.ts` và nhật ký này.
 - Lint đạt 0 lỗi, 0 cảnh báo. Build production đạt; Vite báo cảnh báo chú thích trong thư viện và kích thước chunk. Playwright nhóm thống kê với HTTP mock đạt 4 ca, 0 lỗi, 0 bỏ qua. Chưa kiểm thử với API thật.
 
+## FE-TRANSFER-READONLY-1207 — Chỉ xem sau khi điều phối hồ sơ | 2026-12-07 (UTC+7)
+
+- `OfficerReviewWorkspaceView.tsx` đọc lại chi tiết mỗi 15 giây khi tab đang hoạt động và khóa thao tác dựa trên người đang thụ lý. `useWorkflow.ts` làm mới chi tiết sau cả thành công/lỗi khi thêm hoặc rút nhận xét. `OfficerPage.tsx` mở chi tiết hồ sơ đã gửi lại ở chế độ xem cho cán bộ khác.
+- Dùng lại `GET /api/v1/officer/applications/{id}` và API ghi hiện có. DTO, body, mã HTTP và token giữ nguyên. Backend từ chối ghi của người thụ lý cũ bằng 403.
+- Thêm ca hồi quy trên Playwright HTTP mock ở `tests/document-lifecycle.spec.ts` và `tests/fixtures/documentWorkflow.ts`. Chờ BE xác nhận và kiểm tra HTTP thật theo `docs/BE_HANDOFF_TRANSFER_READONLY_2026-12-07.md`.
+- Typecheck và lint các tệp thay đổi đạt. Ca Playwright điều phối FD1 chạy riêng đạt 1/1 với HTTP mock. Lượt chạy nhóm ban đầu dừng sau các lỗi timeout và chưa có kết quả toàn nhóm.
+
 ## FE-DEPLOY-BUILD-1207 — Sửa lỗi build web ở Điều phối hồ sơ | 2026-12-07 20:35 +07:00 (Asia/Saigon)
 
 - Sửa `src/components/staffing/DispatchView.tsx`: bỏ import `StaffHeading` còn sót sau khi gỡ phần bọc tiêu đề (TS6133 và ESLint no-unused-vars), giữ nút Làm mới.

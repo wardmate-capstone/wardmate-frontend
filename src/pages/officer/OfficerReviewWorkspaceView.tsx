@@ -81,6 +81,7 @@ export function OfficerReviewWorkspaceView({
     queryKey: ['workflow', 'application', application.id, 'officer', user?.id],
     queryFn: ({ signal }) => workflowApi.getOfficerApplication(application.id, signal),
     enabled: Boolean(user?.id),
+    refetchInterval: 15_000,
   });
 
   const version = detail.data?.currentVersionNumber ?? application.currentVersion;
@@ -147,29 +148,23 @@ export function OfficerReviewWorkspaceView({
   // Chỉ cảnh báo khi rời workspace với nhận xét chưa lưu; đóng modal quyết định không hỏi lại.
   const guard = useUnsavedChanges(commentForm.formState.isDirty, busy || addComment.isPending);
 
-  const editable =
-    !writing &&
-    detail.isSuccess &&
-    detail.data.status === 'UNDER_REVIEW' &&
-    detail.data.assignedOfficerId === user?.id &&
-    detail.data.userId !== user?.id;
+  const isCurrentAssignee = detail.isSuccess && Boolean(
+    user?.id && detail.data.assignedOfficerId?.toLowerCase() === user.id.toLowerCase() && detail.data.userId !== user.id,
+  );
+  const editable = !writing && isCurrentAssignee && detail.data?.status === 'UNDER_REVIEW';
 
   // WF-ASSIGN-REL-01: cán bộ đang thụ lý được trả hồ sơ đang kiểm tra hoặc đang chờ người dân bổ sung
   const releaseVariant = detail.data?.status === 'NEED_REVISION' ? 'revision' : 'queue';
   const canRelease =
     !writing &&
-    detail.isSuccess &&
-    ['UNDER_REVIEW', 'NEED_REVISION'].includes(detail.data.status) &&
-    detail.data.assignedOfficerId === user?.id &&
-    detail.data.userId !== user?.id;
+    isCurrentAssignee &&
+    ['UNDER_REVIEW', 'NEED_REVISION'].includes(detail.data?.status ?? '');
 
   // L02: cán bộ thụ lý tiếp nhận tại quầy hồ sơ đã sẵn sàng (BE kiểm tra lại quyền workflow.receipt.confirm, phường, người thụ lý).
   const canReceive =
     !writing &&
-    detail.isSuccess &&
-    detail.data.status === 'DOCUMENTS_READY' &&
-    detail.data.assignedOfficerId === user?.id &&
-    detail.data.userId !== user?.id &&
+    isCurrentAssignee &&
+    detail.data?.status === 'DOCUMENTS_READY' &&
     Boolean(user?.permissions.includes('workflow.receipt.confirm'));
 
   // M-07 / L-24: ô "Quyền xử lý" phải khớp nút đang bật (thụ lý, tiếp nhận tại quầy) thay vì luôn "Chỉ xem".
@@ -182,7 +177,7 @@ export function OfficerReviewWorkspaceView({
   } : null;
 
   const isManager = Boolean(user?.roles.includes('WARD_MANAGER'));
-  const canVerifyAi = Boolean(detail.data?.assignedOfficerId === user?.id && !isManager);
+  const canVerifyAi = isCurrentAssignee && !isManager;
 
   const openComments = comments.data?.filter(x => x.status === 'OPEN' && x.versionNumber === version) ?? [];
   const checklists = detail.data?.checklists ?? [];
@@ -318,7 +313,7 @@ export function OfficerReviewWorkspaceView({
       const currentApplication = current.data;
       if (
         currentApplication?.status !== 'UNDER_REVIEW' ||
-        currentApplication.assignedOfficerId !== user?.id ||
+        currentApplication.assignedOfficerId?.toLowerCase() !== user?.id.toLowerCase() ||
         currentApplication.userId === user?.id ||
         currentApplication.currentVersionNumber !== decisionContext.version
       ) {
@@ -1134,7 +1129,7 @@ export function OfficerReviewWorkspaceView({
 
       {/* 3. Decision Modal with Pre-flight Verification */}
       <Modal
-        open={Boolean(decision)}
+        open={Boolean(decision) && isCurrentAssignee}
         onOpenChange={open => {
           if (!open && !busy) setDecision(undefined);
         }}
@@ -1246,7 +1241,7 @@ export function OfficerReviewWorkspaceView({
       </Modal>
 
       <ReleaseApplicationModal
-        open={releaseOpen}
+        open={releaseOpen && isCurrentAssignee}
         onOpenChange={setReleaseOpen}
         applicationNumber={application.applicationNumber}
         onConfirm={handleRelease}
@@ -1254,7 +1249,7 @@ export function OfficerReviewWorkspaceView({
       />
 
       <CounterReceiptModal
-        open={receiptOpen}
+        open={receiptOpen && isCurrentAssignee}
         onOpenChange={setReceiptOpen}
         applicationNumber={application.applicationNumber}
         onConfirm={handleReceive}
@@ -1262,7 +1257,7 @@ export function OfficerReviewWorkspaceView({
 
       {withdrawingComment && (
         <Modal
-          open={Boolean(withdrawingComment)}
+          open={isCurrentAssignee}
           onOpenChange={(open) => { if (!open) setWithdrawingComment(null); }}
           title="Rút nhận xét khỏi hồ sơ"
         >
@@ -1306,10 +1301,10 @@ export function OfficerReviewWorkspaceView({
               <Button
                 variant="primary"
                 size="small"
-                disabled={withdrawing || withdrawReason.trim().length < 5}
+                disabled={!editable || withdrawing || withdrawReason.trim().length < 5}
                 loading={withdrawing}
                 onClick={async () => {
-                  if (withdrawReason.trim().length < 5) return;
+                  if (!editable || withdrawReason.trim().length < 5) return;
                   setWithdrawing(true);
                   setWithdrawError('');
                   try {
