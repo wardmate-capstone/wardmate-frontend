@@ -8,9 +8,9 @@ import { staffingApi, type LeaveStatisticsTotals } from '@/lib/api/staffing';
 import { staffingError } from '@/lib/api/staffingError';
 import { vietnamLocal } from '@/lib/staffingValidation';
 import { fieldClass, StaffHeading, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
+import { LeaveDaysTable, loadLeaveDays } from './LeaveDaysTable';
 
-// WF-WS-10: GET /api/v1/staffing/leaves/statistics. BE đã tổng hợp (cả nghỉ thường lẫn nghỉ theo ca đã duyệt);
-// FE chỉ hiển thị, không tự cộng đơn hay quy đổi giờ sang ngày.
+// Các thẻ và biểu đồ dùng nguyên số tổng hợp của GET /api/v1/staffing/leaves/statistics.
 const amount = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
 
 function statisticsError(error: unknown): string {
@@ -34,8 +34,13 @@ export function LeaveStatisticsView() {
   const officers = (directory.data ?? []).filter(o => o.roles.includes('FRONT_DESK_OFFICER') && !o.roles.includes('MANAGER'));
   // Cán bộ không bao giờ gửi officerId (BE tự giới hạn về chính mình); Manager bỏ trống = tất cả cán bộ.
   const target = manager && officerId ? officerId : undefined;
-  const query = useStaffQuery(['leave-statistics', year, month ?? 'year', target ?? 'all'],
-    signal => staffingApi.leaveStatistics({ year, month, officerId: target }, signal), can('workflow.staffing.read'));
+  const scope = [year, month ?? 'year', target ?? 'all'] as const;
+  const canRead = can('workflow.staffing.read');
+  const query = useStaffQuery(['leave-statistics', ...scope],
+    signal => staffingApi.leaveStatistics({ year, month, officerId: target }, signal), canRead);
+  const daysQuery = useStaffQuery(['leave-statistics-days', ...scope],
+    signal => loadLeaveDays(year, month, target, signal), canRead);
+  const refresh = () => void Promise.all([query.refetch(), daysQuery.refetch()]);
   const name = (id: string, fullName?: string | null) => {
     const person = directory.data?.find(o => o.id.toLowerCase() === id.toLowerCase());
     return fullName?.trim() || person?.fullName?.trim() || person?.username || id;
@@ -46,7 +51,7 @@ export function LeaveStatisticsView() {
   const months = [...(data?.monthlyBreakdown ?? [])].sort((a, b) => a.month - b.month);
   const metricLabel = metric === 'approvedHours' ? 'Giờ nghỉ đã duyệt' : 'Ngày nghỉ đã duyệt';
 
-  if (!can('workflow.staffing.read')) return <p role="alert">Bạn không có quyền xem thống kê nghỉ phép.</p>;
+  if (!canRead) return <p role="alert">Bạn không có quyền xem thống kê nghỉ phép.</p>;
   return <div className={officer ? 'min-w-0 space-y-6' : 'space-y-5'}>
     {officer ? <div>
       <h1 className="text-2xl font-semibold text-slate-950">Thống kê nghỉ phép</h1>
@@ -56,7 +61,7 @@ export function LeaveStatisticsView() {
       <label>Năm<select className={fieldClass} value={year} onChange={e => setYear(Number(e.target.value))}>{years.map(y => <option key={y} value={y}>{y}</option>)}</select></label>
       <label>Kỳ thống kê<select className={fieldClass} value={month ?? ''} onChange={e => setMonth(e.target.value ? Number(e.target.value) : undefined)}><option value="">Cả năm</option>{Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>Tháng {i + 1}</option>)}</select></label>
       {manager && <label>Cán bộ<select className={fieldClass} value={officerId} disabled={directory.isPending && !directory.isError} onChange={e => setOfficerId(e.target.value)}><option value="">Tất cả cán bộ</option>{officers.map(o => <option key={o.id} value={o.id}>{o.fullName || o.username}{o.isActive ? '' : ' (ngừng hoạt động)'}</option>)}</select></label>}
-      <RefreshButton label="Làm mới thống kê" loading={query.isFetching} onClick={() => void query.refetch()} />
+      <RefreshButton label="Làm mới thống kê" loading={query.isFetching || daysQuery.isFetching} onClick={refresh} />
     </div>{manager && directory.isError && <p className="staff-hint">Chưa tải được danh bạ cán bộ; vẫn xem được thống kê tất cả cán bộ.</p>}</div>
 
     {query.isPending ? <StatGridSkeleton count={officer ? 3 : 4} />
@@ -71,6 +76,8 @@ export function LeaveStatisticsView() {
           </dl>
           <SecondaryCounts totals={data.totals} personal={officer} />
         </section>
+        <LeaveDaysTable key={scope.join('/')} query={daysQuery} period={period}
+          officerName={manager && !target ? id => name(id, data.byOfficer.find(person => person.officerId.toLowerCase() === id)?.fullName) : undefined} />
         {!data.totals.totalRequests && (!officer || !query.isFetching) && <EmptyState title={`Chưa có đơn nghỉ trong ${period}.`}
           description={officer ? 'Chọn kỳ khác để xem thống kê.' : 'Chọn kỳ hoặc cán bộ khác để xem thống kê.'} />}
 

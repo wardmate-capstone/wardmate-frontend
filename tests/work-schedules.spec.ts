@@ -655,6 +655,90 @@ test('Thống kê nghỉ phép cán bộ: không có chọn cán bộ, không g�
   await expect(page.getByRole('heading', { name: 'Thống kê nghỉ phép', level: 1 })).toBeVisible();
 });
 
+const leaveForStatistics = (number: number, startsAtUtc: string, endsAtUtc: string, officerId = ids.officer, status = 'APPROVED') => ({
+  id: `eeeeeeee-eeee-4eee-8eee-${String(number).padStart(12, '0')}`,
+  officerId, wardCode: 'P01', startsAtUtc, endsAtUtc, status, reason: 'Nghỉ phép', version: 1,
+});
+
+test('Danh sách ngày nghỉ tách ngày qua ranh giới quý, gộp ca, phân trang và lọc cán bộ', async ({ page }) => {
+  const state = await mockWorkSchedules(page, true);
+  state.statistics = yearlyStatistics;
+  const longLeave = leaveForStatistics(1, '2026-09-29T17:00:00Z', '2026-10-10T17:00:00Z');
+  const morning = leaveForStatistics(2, '2026-11-09T00:30:00Z', '2026-11-09T04:30:00Z');
+  const afternoon = leaveForStatistics(3, '2026-11-09T06:00:00Z', '2026-11-09T10:00:00Z');
+  const otherOfficer = leaveForStatistics(4, '2026-11-10T00:30:00', '2026-11-10T04:30:00', ids.officer2);
+  const pending = leaveForStatistics(5, '2026-11-11T00:30:00Z', '2026-11-11T04:30:00Z', ids.officer, 'PENDING');
+  const ranges: [string, string][] = [];
+  await page.route('**/api/v1/staffing/leaves?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    const from = params.get('from')!, to = params.get('to')!;
+    ranges.push([from, to]);
+    return authReply(route, { json: [longLeave, morning, afternoon, otherOfficer, pending].filter(leave =>
+      Date.parse(leave.startsAtUtc.length === 19 ? leave.startsAtUtc + 'Z' : leave.startsAtUtc) < Date.parse(to) &&
+      Date.parse(leave.endsAtUtc.length === 19 ? leave.endsAtUtc + 'Z' : leave.endsAtUtc) > Date.parse(from)) });
+  });
+  await page.goto('/manager?section=leaves&view=statistics');
+  const section = page.getByRole('region', { name: 'Danh sách ngày nghỉ' });
+  const table = section.getByRole('table');
+  const rows = table.locator('tbody tr');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText('10/11/2026');
+  await expect(rows.first()).toContainText('Thứ Ba');
+  await expect(rows.first()).toContainText('Ca sáng');
+  await expect(rows.first()).toContainText('07:30 – 11:30');
+  await expect(rows.first()).toContainText('Đã duyệt');
+  await expect(rows.nth(1)).toContainText('Cả ngày');
+  await expect(rows.nth(1)).toContainText('13:00 – 17:00');
+  await expect(section.getByText('12 giờ (1,5 ngày công)')).toBeVisible();
+  await page.getByRole('combobox', { name: 'Kỳ thống kê' }).selectOption('');
+  await expect(rows).toHaveCount(10);
+  await expect(section.getByText('100 giờ (12,5 ngày công)')).toBeVisible();
+  expect(ranges.slice(-4).sort((a, b) => a[0].localeCompare(b[0]))).toEqual([
+    ['2025-12-31T17:00:00.000Z', '2026-03-31T17:00:00.000Z'],
+    ['2026-03-31T17:00:00.000Z', '2026-06-30T17:00:00.000Z'],
+    ['2026-06-30T17:00:00.000Z', '2026-09-30T17:00:00.000Z'],
+    ['2026-09-30T17:00:00.000Z', '2026-12-31T17:00:00.000Z'],
+  ]);
+  await section.getByRole('button', { name: 'Trang sau' }).click();
+  await expect(rows).toHaveCount(3);
+  await expect(rows.last()).toContainText('30/09/2026');
+  await expect(section.getByText('100 giờ (12,5 ngày công)')).toBeVisible();
+  await page.getByRole('combobox', { name: 'Cán bộ' }).selectOption(ids.officer2);
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('10/11/2026');
+  await expect(section.getByText('4 giờ (0,5 ngày công)')).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 900 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(rows.first()).toContainText('Đã duyệt');
+  await page.getByRole('combobox', { name: 'Năm', exact: true }).selectOption('2025');
+  await expect(section.getByText('Chưa có ngày nghỉ đã duyệt trong kỳ này.')).toBeVisible();
+});
+
+test('Danh sách ngày nghỉ có trạng thái tải và thử lại, giữ số tổng hợp khi API chi tiết lỗi', async ({ page }) => {
+  const state = await mockWorkSchedules(page);
+  state.statistics = yearlyStatistics;
+  let releaseRequest!: () => void;
+  const pending = new Promise<void>(resolve => { releaseRequest = resolve; });
+  await page.route('**/api/v1/staffing/leaves?*', route => authReply(route, { json: [] }));
+  // Playwright xét route đăng ký sau trước.
+  await page.route('**/api/v1/staffing/leaves?*', async route => {
+    await pending;
+    return authReply(route, { status: 503, json: { code: 'staffing.iam_unavailable' } });
+  }, { times: 1 });
+  await page.goto('/officer?section=leave-statistics');
+  const section = page.getByRole('region', { name: 'Danh sách ngày nghỉ' });
+  try {
+    await expect(section.getByRole('status')).toContainText('Đang tải dữ liệu');
+    await expect(section.getByRole('table')).toHaveCount(0);
+  } finally {
+    releaseRequest();
+  }
+  await expect(section.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('region', { name: /Tổng hợp nghỉ phép/ }).getByText('13,5', { exact: true })).toBeVisible();
+  await section.getByRole('button', { name: 'Thử lại' }).click();
+  await expect(section.getByText('Chưa có ngày nghỉ đã duyệt trong kỳ này.')).toBeVisible();
+});
+
 // Lịch mặc định 07/12/2026: ca sáng 07:30–11:30 và ca chiều 13:00–17:00 là hai bản ghi riêng → xin nghỉ/duyệt từng ca.
 const morningId = 'eeeeeeee-eeee-4eee-8eee-000000000001', afternoonId = 'eeeeeeee-eeee-4eee-8eee-000000000002';
 const defaultDay = (officerId: string) => [

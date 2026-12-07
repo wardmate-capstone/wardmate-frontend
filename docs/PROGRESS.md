@@ -1,5 +1,13 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-LEAVE-STATISTICS-DAYS-1207 — Bảng ngày nghỉ đã duyệt | 2026-12-07 21:50 +07:00 (Asia/Saigon)
+
+- Web thêm “Danh sách ngày nghỉ” dưới phần tổng quan cho Cán bộ và Manager. Mỗi dòng là một ngày theo giờ Việt Nam của một cán bộ, ngày mới nhất đứng đầu. Bảng hiển thị thứ, ca, thời gian, số giờ và trạng thái; có 10 dòng mỗi trang, trạng thái tải, rỗng và thử lại. Tổng cuối bảng áp dụng cho cả kỳ, kể cả các trang chưa mở.
+- Dùng `GET /api/v1/staffing/leaves?from&to` hiện có để lấy `OfficerLeave[]` và chỉ hiển thị bản ghi `APPROVED`. Xem cả năm gọi bốn khoảng theo quý để mỗi khoảng trong giới hạn 93 ngày; đơn giao ranh giới được khử trùng theo ID. Manager lọc cán bộ trên dữ liệu trong phường theo bộ lọc hiện có.
+- Quy đổi theo ca chuẩn 07:30–11:30 và 13:00–17:00. Một ca chuẩn tính 4 giờ; khoảng đủ ngày lịch hoặc hai ca chuẩn cùng ngày tính 8 giờ. Khung giờ khác dùng thời lượng thực tế. Chỉ số tổng quan dùng nguyên giá trị API thống kê; `approvedDays` đếm ngày có nghỉ theo cán bộ và `approvedHours` đo khoảng thời gian đã duyệt, nên số giờ có thể khác phần quy đổi ở cuối bảng.
+- Đổi `src/components/staffing/LeaveStatisticsView.tsx`, thêm `src/components/staffing/LeaveDaysTable.tsx`, cập nhật `tests/work-schedules.spec.ts` và nhật ký này.
+- Lint đạt 0 lỗi, 0 cảnh báo. Build production đạt; Vite báo cảnh báo chú thích trong thư viện và kích thước chunk. Playwright nhóm thống kê với HTTP mock đạt 4 ca, 0 lỗi, 0 bỏ qua. Chưa kiểm thử với API thật.
+
 ## FE-DEPLOY-BUILD-1207 — Sửa lỗi build web ở Điều phối hồ sơ | 2026-12-07 20:35 +07:00 (Asia/Saigon)
 
 - Sửa `src/components/staffing/DispatchView.tsx`: bỏ import `StaffHeading` còn sót sau khi gỡ phần bọc tiêu đề (TS6133 và ESLint no-unused-vars), giữ nút Làm mới.
