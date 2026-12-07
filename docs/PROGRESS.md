@@ -1,5 +1,13 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-DEPLOY-BUILD-1207 — Sửa lỗi build web ở Điều phối hồ sơ | 2026-12-07 20:35 +07:00 (Asia/Saigon)
+
+- Sửa `src/components/staffing/DispatchView.tsx`: bỏ import `StaffHeading` còn sót sau khi gỡ phần bọc tiêu đề (TS6133 và ESLint no-unused-vars), giữ nút Làm mới.
+- Ca hồi quy xác nhận khối điền mặc định hàng loạt đã biến mất và tiện ích điền theo giờ tuần vẫn mở được.
+- Web: `npm run lint` đạt (0 lỗi, 0 cảnh báo), `npm run build` đạt (TypeScript 0 lỗi, Vite có cảnh báo annotation ở dependency và kích thước bundle). Playwright trên Edge với HTTP mock: 35 đạt, 0 lỗi, 0 bỏ qua ở lịch tháng, điều phối và tham vấn. Vite Preview của bản production trả 200 cho trang chủ, trang lịch tháng, trang điều phối và tệp JS chính.
+- API giữ nguyên phương thức, đường dẫn, body, mã HTTP, DTO, ProblemDetails và token. Chưa kiểm thử API thật hoặc triển khai lên Vercel/Azure.
+- Tệp cập nhật: `src/components/staffing/DispatchView.tsx` và `docs/PROGRESS.md`.
+
 ## FE-SCHEDULE-REMOVE-BULK-DEFAULT-1207 — Gỡ khối điền lịch mặc định hàng loạt | 2026-12-07 20:24 +07:00 (Asia/Saigon)
 
 - Đã gỡ cả khối và nút điền mặc định đồng loạt trên lịch tháng của Manager. Sửa từng ngày, điền theo giờ tuần/tháng nguồn, lưu nháp và công bố vẫn dùng luồng hiện có.

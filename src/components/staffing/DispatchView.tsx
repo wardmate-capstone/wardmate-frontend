@@ -7,7 +7,6 @@ import { getManagerOfficers } from "@/lib/api";
 import { officerBlockers } from "@/lib/api/staffingError";
 import {
   ActionForm,
-  StaffHeading,
   dateText,
   Pager,
   QueryState,
@@ -350,12 +349,11 @@ export function DispatchView({
 
   return (
     <section className="staff-workspace">
-      <StaffHeading >
-        <RefreshButton
-          loading={query.isFetching}
-          onClick={() => void query.refetch()}
-        />
-      </StaffHeading>
+      <RefreshButton
+        loading={query.isFetching}
+        onClick={() => void query.refetch()}
+      />
+
 
       <div role="search" className="flex flex-wrap items-center gap-2">
         <label htmlFor="dispatch-search" className="sr-only">
