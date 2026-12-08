@@ -1,5 +1,26 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-ADMIN-HIDE-PROCEDURE-MENU-1208 — Ẩn lối vào Quản lý thủ tục trong menu Quản trị | 2026-12-08 17:44 +07:00 (Asia/Saigon)
+
+- Ẩn mục “Quản lý thủ tục” trong menu tài khoản khi đang ở màn Quản trị. Menu tài khoản ở trang công khai tiếp tục hiển thị lối vào theo vai trò hiện có. Menu Quản trị vẫn có Đăng xuất.
+- Tệp Frontend gồm `src/components/layout/UserDropdown.tsx`, `tests/auth-session.spec.ts`, `docs/PROGRESS.md`. Backend cập nhật `PROGRESS.md`.
+- Thay đổi chỉ ở menu giao diện. Route truy cập, vai trò, phương thức API, request body, mã HTTP, DTO, ProblemDetails và luồng token giữ nguyên.
+- Lint web đạt 0 lỗi, 0 cảnh báo. Build web đạt với cảnh báo chú thích thư viện và kích thước chunk. Playwright nhóm IT_ADMIN dùng HTTP mock đạt 4 ca, 0 lỗi, 0 bỏ qua, kiểm tra menu Quản trị và menu công khai, truy cập workspace theo vai trò và đăng xuất. Build và test Backend Release không khởi chạy do thiếu .NET SDK 8.0.400.
+
+## FE-MONITORING-HIDE-ASSIGN-1208 — Ẩn nút Giao cán bộ | 2026-12-08 17:41 +07:00 (Asia/Saigon)
+
+- Gỡ nút “Giao cán bộ” và luồng mở hộp thoại phân công khỏi màn Giám sát hồ sơ của Manager. Cột Thao tác còn nút xem lịch sử. Manager tiếp tục giao và chuyển cán bộ ở màn Điều phối hồ sơ theo quyền hiện có.
+- Tệp Frontend gồm `src/pages/manager/views/ManagerApplicationsView.tsx`, `tests/assignment.spec.ts`, `docs/PROGRESS.md`. Backend cập nhật `PROGRESS.md`.
+- Hợp đồng API, DTO, ProblemDetails và token giữ nguyên. Màn Giám sát vẫn đọc lịch sử bằng `GET /api/v1/officer/applications/{id}`, không body, trả `200` với `assignmentHistory`, `403` khi thiếu quyền hoặc `404` khi ngoài phạm vi. Màn Điều phối dùng `GET /api/v1/manager/applications/{id}/assignment-candidates` không body và `POST /api/v1/manager/applications/{id}/assignments` với `{ officerId, expectedAssignmentVersion, reason }`. Cả hai trả `200` khi thành công. POST trả `409 dispatch.version_conflict` khi phiên bản phân công đã thay đổi.
+- Lint web đạt 0 lỗi, 0 cảnh báo. Build web đạt, có cảnh báo từ thư viện và kích thước chunk. Playwright nhóm Manager với HTTP mock đạt 3 ca, 0 lỗi, 0 bỏ qua, kiểm tra hai nút được ẩn và lịch sử vẫn mở, bộ lọc theo khối lượng, và luồng phân công tại Điều phối với kiểm tra lý do, payload và lỗi 409. Build và test Backend Release không khởi chạy do thiếu .NET SDK 8.0.400.
+
+## FE-MONITORING-HIDE-TRANSFER-1208 — Ẩn nút Chuyển cán bộ | 2026-12-08 17:38 +07:00 (Asia/Saigon)
+
+- Gỡ nút “Chuyển cán bộ” khỏi các dòng trên màn hình Giám sát hồ sơ của Manager. Nút xem lịch sử phân công và nút “Giao cán bộ” cho hồ sơ chưa phân công vẫn hiển thị theo điều kiện hiện hành. Manager vẫn có thể chuyển hồ sơ ở màn Điều phối hồ sơ theo quyền hiện có.
+- Tệp cập nhật ở Frontend gồm `src/pages/manager/views/ManagerApplicationsView.tsx`, `tests/assignment.spec.ts`, `docs/PROGRESS.md`. Backend cập nhật `PROGRESS.md`.
+- Thay đổi chỉ ở giao diện. Hợp đồng API giữ nguyên, gồm phương thức, đường dẫn, request body, mã HTTP, DTO, ProblemDetails và luồng token. Lịch sử vẫn đọc qua `GET /api/v1/officer/applications/{id}` không body, trả `200` với `assignmentHistory`, hoặc `403` khi thiếu quyền và `404` cho hồ sơ ngoài phạm vi.
+- Lint web đạt với 0 lỗi, 0 cảnh báo. Build web đạt, có cảnh báo chú thích dependency và kích thước chunk. Playwright dùng HTTP mock đạt 1 ca, 0 lỗi, 0 bỏ qua, kiểm tra ẩn nút chuyển và giữ nút giao cùng lịch sử. Build và test Backend Release không khởi chạy do thiếu .NET SDK 8.0.400, không có kết quả unit test Backend mới.
+
 ## FE-TRANSFER-READONLY-1208 — Tích hợp phản hồi quyền từ BE | 2026-12-08 (UTC+7)
 
 - Workspace dùng `canMutate: false` để khóa ghi cùng với kiểm tra `assignedOfficerId`; phản hồi chưa có trường này vẫn dùng điều kiện phân công hiện hành. Kiểm tra lại quyền trước khi gửi quyết định. Trình Word đang mở chuyển sang chỉ đọc khi mất quyền, kể cả khi lần làm mới bắt nguồn từ lỗi lưu; giữ các cơ chế đọc lại sau mutation và khi tab đang hoạt động.

@@ -117,41 +117,48 @@ test.describe('Manager: giám sát, giao/chuyển và lịch sử phân công', 
     await page.setViewportSize({ width: 1440, height: 900 });
     await mockWorkspaceAuth(page, ['MANAGER'], [
       'iam.profile.read', 'iam.profile.write', 'iam.accounts.read', 'iam.accounts.manage', 'iam.wards.read',
-      'workflow.queue.read', 'workflow.read', 'workflow.assign.manage',
+      'workflow.queue.read', 'workflow.read', 'workflow.dispatch.read', 'workflow.dispatch.write',
     ]);
   });
 
-  test('giao hồ sơ chưa phân công: lý do bắt buộc, gửi assignmentVersion và báo xung đột 409', async ({ page }) => {
-    await mockOfficerList(page, () => [summary('aaaaaaaa-0000-4000-8000-000000000003', 'HS-CHUA-GIAO', { assignmentVersion: 3 })]);
+  test('điều phối hồ sơ: lý do bắt buộc, gửi assignmentVersion và báo xung đột 409', async ({ page }) => {
+    const id = 'aaaaaaaa-0000-4000-8000-000000000003';
+    await page.route('**/api/v1/manager/applications?*', route => authReply(route, { json: {
+      items: [summary(id, 'HS-CHUA-GIAO', { assignmentVersion: 3 })], page: 1, pageSize: 10, total: 1,
+    } }));
+    await page.route(`**/api/v1/manager/applications/${id}/assignment-candidates`, route => authReply(route, { json: [
+      { officerId: OFFICER_A, fullName: 'Nguyễn Văn An', eligible: true, activeApplicationCount: 0, blockingReasons: [] },
+    ] }));
     const bodies: Array<Record<string, unknown>> = [];
-    await page.route('**/api/v1/manager/applications/*/assignee', route => {
+    await page.route(`**/api/v1/manager/applications/${id}/assignments`, route => {
+      if (route.request().method() === 'OPTIONS') return authReply(route, { status: 204 });
       bodies.push(route.request().postDataJSON());
-      return authReply(route, { status: 409, json: { title: 'Conflict', code: 'workflow.assignment_conflict' } });
+      return authReply(route, { status: 409, json: { title: 'Conflict', code: 'dispatch.version_conflict', detail: 'Phân công đã thay đổi. Tải lại hồ sơ.' } });
     });
-    await page.goto('/manager');
-    await page.getByRole('button', { name: 'Giám sát hồ sơ' }).click();
+    await page.goto('/manager?section=dispatch');
 
     const row = page.getByRole('row').filter({ hasText: 'HS-CHUA-GIAO' });
-    await row.getByRole('button', { name: 'Giao cán bộ' }).click();
-    const modal = page.getByRole('dialog', { name: 'Giao hồ sơ cho cán bộ' });
-    // Cán bộ đúng lĩnh vực (Hộ tịch) đứng đầu danh sách.
-    await expect(modal.getByLabel('Cán bộ nhận hồ sơ').locator('option').nth(1)).toContainText('Nguyễn Văn An · Đúng lĩnh vực');
-
-    await modal.getByRole('button', { name: 'Giao hồ sơ' }).click();
-    await expect(modal.getByText('Chọn cán bộ nhận hồ sơ.')).toBeVisible();
+    await row.getByRole('button', { name: 'Phân công', exact: true }).click();
+    const modal = page.getByRole('dialog', { name: 'Phân công cán bộ' });
+    await modal.getByRole('combobox').click();
+    await modal.getByRole('option', { name: /Nguyễn Văn An/ }).click();
+    await modal.getByRole('button', { name: 'Xác nhận' }).click();
+    await expect(modal.getByLabel('Lý do phân công')).toHaveAttribute('aria-invalid', 'true');
     expect(bodies).toHaveLength(0);
 
-    await modal.getByLabel('Cán bộ nhận hồ sơ').selectOption(OFFICER_A);
-    await modal.getByLabel('Lý do').fill('Đúng lĩnh vực phụ trách');
-    await modal.getByRole('button', { name: 'Giao hồ sơ' }).click();
+    await modal.getByLabel('Lý do phân công').fill('Đúng lĩnh vực phụ trách');
+    await modal.getByRole('button', { name: 'Xác nhận' }).click();
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0]).toEqual({ officerId: OFFICER_A, reason: 'Đúng lĩnh vực phụ trách', expectedAssignmentVersion: 3 });
-    await expect(modal.getByText('Phân công hồ sơ vừa thay đổi bởi thao tác khác.', { exact: false })).toBeVisible();
+    await expect(modal.getByRole('alert')).toContainText('kiểm tra dữ liệu mới nhất');
   });
 
-  test('chuyển cán bộ không liệt kê người đang phụ trách; xem được lịch sử phân công', async ({ page }) => {
+  test('giám sát hồ sơ ẩn nút giao và chuyển cán bộ, vẫn xem được lịch sử phân công', async ({ page }) => {
     const id = 'aaaaaaaa-0000-4000-8000-000000000004';
-    await mockOfficerList(page, () => [summary(id, 'HS-DANG-XU-LY', { status: 'UNDER_REVIEW', assignedOfficerId: OFFICER_A, assignmentVersion: 2 })]);
+    await mockOfficerList(page, () => [
+      summary(id, 'HS-DANG-XU-LY', { status: 'UNDER_REVIEW', assignedOfficerId: OFFICER_A, assignmentVersion: 2 }),
+      summary('aaaaaaaa-0000-4000-8000-000000000003', 'HS-CHUA-GIAO'),
+    ]);
     await page.route(`**/api/v1/officer/applications/${id}`, route => authReply(route, { json: detail(id, {
       assignedOfficerId: OFFICER_A,
       assignmentHistory: [
@@ -163,12 +170,11 @@ test.describe('Manager: giám sát, giao/chuyển và lịch sử phân công', 
     await page.getByRole('button', { name: 'Giám sát hồ sơ' }).click();
 
     const row = page.getByRole('row').filter({ hasText: 'HS-DANG-XU-LY' });
-    await row.getByRole('button', { name: 'Chuyển cán bộ' }).click();
-    const modal = page.getByRole('dialog', { name: 'Chuyển cán bộ phụ trách' });
-    const select = modal.getByLabel('Cán bộ nhận hồ sơ');
-    await expect(select.locator(`option[value="${OFFICER_A}"]`)).toHaveCount(0);
-    await expect(select.locator(`option[value="${OFFICER_B}"]`)).toHaveCount(1);
-    await modal.getByRole('button', { name: 'Hủy' }).click();
+    await expect(row).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Chuyển cán bộ' })).toHaveCount(0);
+    const unassignedRow = page.getByRole('row').filter({ hasText: 'HS-CHUA-GIAO' });
+    await expect(unassignedRow.getByRole('button', { name: 'Xem lịch sử phân công hồ sơ HS-CHUA-GIAO' })).toBeVisible();
+    await expect(unassignedRow.getByRole('button', { name: 'Giao cán bộ' })).toHaveCount(0);
 
     await row.getByRole('button', { name: 'Xem lịch sử phân công hồ sơ HS-DANG-XU-LY' }).click();
     const history = page.getByRole('dialog', { name: 'Lịch sử phân công' });

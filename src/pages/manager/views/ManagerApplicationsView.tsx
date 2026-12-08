@@ -1,11 +1,9 @@
 import { useMemo, useState } from 'react';
 import { formatDateTime } from '@/lib/dateFormat';
 import { useQuery } from '@tanstack/react-query';
-import { CaretDown, CaretUp, ClockCounterClockwise, Tray, UserSwitch, UserPlus, WarningCircle } from '@phosphor-icons/react';
-import { ProcedureName, Button, LIST_SEARCH_THRESHOLD, ListSelect, Modal, Pagination, RefreshButton, SearchInput, TableSkeletonRows, toast, type ListSelectOption, EmptyState, ErrorAlert } from '@/components/ui';
-import { AssignDialog } from '@/components/staffing/DispatchView';
+import { CaretDown, CaretUp, ClockCounterClockwise, Tray, WarningCircle } from '@phosphor-icons/react';
+import { ProcedureName, Button, LIST_SEARCH_THRESHOLD, ListSelect, Modal, Pagination, RefreshButton, SearchInput, TableSkeletonRows, type ListSelectOption, EmptyState, ErrorAlert } from '@/components/ui';
 import { ApplicationStatusBadge } from '@/components/workflow/ApplicationStatusBadge';
-import type { DispatchApplication } from '@/lib/api/staffing';
 import { useOfficerApplications, useAssignmentSummary } from '@/hooks/useWorkflow';
 import { useProcedureCategories } from '@/hooks/useProcedureCategories';
 import { authErrorMessage, getManagerOfficers } from '@/lib/api';
@@ -23,7 +21,6 @@ const WORKLOAD_PREVIEW = 8;
 const foldVietnamese = (text: string) =>
   text.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
 const quickChip = 'inline-flex min-h-10 items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800 focus-visible:ring-offset-2';
-const TRANSFERABLE = ['UNDER_REVIEW', 'NEED_REVISION', 'DOCUMENTS_READY'];
 // Cùng nhóm trạng thái BE dùng để đếm activeCount trong assignment-summary.
 const ACTIVE_STATUSES = 'SUBMITTED,UNDER_REVIEW,NEED_REVISION,DOCUMENTS_READY';
 
@@ -105,8 +102,6 @@ export function ManagerApplicationsView() {
   const [codeInput, setCodeInput] = useState('');
   const [code, setCode] = useState('');
   const [historyItem, setHistoryItem] = useState<ApplicationSummaryDto | null>(null);
-  const [target, setTarget] = useState<DispatchApplication | null>(null);
-  const canDispatch = useAuthStore(s => s.user?.permissions.includes('workflow.dispatch.read') && s.user?.permissions.includes('workflow.dispatch.write'));
 
   const filters: OfficerListInput = {
     page,
@@ -166,19 +161,6 @@ export function ManagerApplicationsView() {
     if (!id) return 'Chưa phân công';
     const found = officers.data?.items.find((o) => o.id.toLowerCase() === id.toLowerCase());
     return found?.fullName?.trim() || found?.username || `Cán bộ (${id.slice(0, 8)})`;
-  };
-
-  const openAssign = (item: ApplicationSummaryDto) => {
-    if (typeof item.assignmentVersion !== 'number') {
-      toast.error('Hồ sơ chưa có thông tin phiên bản phân công. Vui lòng làm mới danh sách.');
-      return;
-    }
-    setTarget({
-      id: item.id, applicationCode: item.applicationCode, procedureId: item.procedureId,
-      procedureTitle: item.procedureTitle || 'Thủ tục hành chính', status: item.status || '',
-      assignedOfficerId: item.assignedOfficerId, assignmentVersion: item.assignmentVersion,
-      procedureCategoryId: item.categoryId,
-    });
   };
 
   const resetPage = () => setPage(1);
@@ -385,54 +367,40 @@ export function ManagerApplicationsView() {
                 <tr>
                   <td colSpan={6}><EmptyState title="Không có hồ sơ nào phù hợp với bộ lọc hiện tại." description={hasFilter ? 'Thử bỏ bớt điều kiện lọc hoặc bấm “Xóa bộ lọc”.' : undefined} /></td>
                 </tr>
-              ) : items.map((item) => {
-                const canAssign = item.status === 'SUBMITTED' && !item.assignedOfficerId;
-                const canTransfer = TRANSFERABLE.includes(item.status || '') && Boolean(item.assignedOfficerId);
-                return (
-                  <tr key={item.id}>
-                    <td className="whitespace-nowrap font-mono text-xs font-bold text-slate-900" data-label="Mã hồ sơ">{item.applicationCode || `HS-${item.id.slice(0, 8).toUpperCase()}`}</td>
-                    <td data-label="Thủ tục & lĩnh vực">
-                      <ProcedureName name={item.procedureTitle} className="block text-[13px] font-semibold text-slate-900" />
-                      <span className="block text-xs text-slate-500">{item.categoryName?.trim() || UNKNOWN_CATEGORY_LABEL}</span>
-                    </td>
-                    <td className="whitespace-nowrap text-xs text-slate-600" data-label="Ngày gửi">
-                      <div>{formatDate(item.submittedAt || item.createdAt)}</div>
-                      {isOverdue(item) && <span className="mt-1 inline-flex rounded border border-red-200 bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold text-red-800">Quá hạn</span>}
-                    </td>
-                    <td className="whitespace-nowrap" data-label="Trạng thái"><ApplicationStatusBadge status={(item.status || '').toUpperCase() === 'SUBMITTED' && (item.resubmitCount ?? 0) > 0 ? 'RESUBMITTED' : item.status || ''} label={statusLabel(item)} /></td>
-                    <td className="text-xs" data-label="Cán bộ phụ trách">
-                      {item.assignedOfficerId
-                        ? <span className="font-semibold text-slate-800">{officerName(item.assignedOfficerId, item.assignedOfficerName)}</span>
-                        : <span className="italic text-slate-400">Chưa phân công</span>}
-                    </td>
-                    {/* Cột thao tác ghim phải; Lịch sử chỉ còn biểu tượng để dòng không bị chật */}
-                    <td className="mgr-stack-actions sticky right-0 z-10 whitespace-nowrap bg-white text-right shadow-[-8px_0_12px_-12px_rgba(15,23,42,0.35)]" data-label="">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <Button
-                          size="small"
-                          variant="ghost"
-                          className="min-h-10 min-w-10 px-2"
-                          onClick={() => setHistoryItem(item)}
-                          aria-label={`Xem lịch sử phân công hồ sơ ${item.applicationCode || item.id.slice(0, 8)}`}
-                          title="Lịch sử phân công"
-                        >
-                          <ClockCounterClockwise size={16} aria-hidden="true" />
-                        </Button>
-                        {canAssign && canDispatch && (
-                          <Button size="small" className="gap-1.5" onClick={() => openAssign(item)}>
-                            <UserPlus size={14} aria-hidden="true" /> Giao cán bộ
-                          </Button>
-                        )}
-                        {canTransfer && canDispatch && (
-                          <Button size="small" variant="outline" className="gap-1.5" onClick={() => openAssign(item)}>
-                            <UserSwitch size={14} aria-hidden="true" /> Chuyển cán bộ
-                          </Button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
+              ) : items.map((item) => (
+                <tr key={item.id}>
+                  <td className="whitespace-nowrap font-mono text-xs font-bold text-slate-900" data-label="Mã hồ sơ">{item.applicationCode || `HS-${item.id.slice(0, 8).toUpperCase()}`}</td>
+                  <td data-label="Thủ tục & lĩnh vực">
+                    <ProcedureName name={item.procedureTitle} className="block text-[13px] font-semibold text-slate-900" />
+                    <span className="block text-xs text-slate-500">{item.categoryName?.trim() || UNKNOWN_CATEGORY_LABEL}</span>
+                  </td>
+                  <td className="whitespace-nowrap text-xs text-slate-600" data-label="Ngày gửi">
+                    <div>{formatDate(item.submittedAt || item.createdAt)}</div>
+                    {isOverdue(item) && <span className="mt-1 inline-flex rounded border border-red-200 bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold text-red-800">Quá hạn</span>}
+                  </td>
+                  <td className="whitespace-nowrap" data-label="Trạng thái"><ApplicationStatusBadge status={(item.status || '').toUpperCase() === 'SUBMITTED' && (item.resubmitCount ?? 0) > 0 ? 'RESUBMITTED' : item.status || ''} label={statusLabel(item)} /></td>
+                  <td className="text-xs" data-label="Cán bộ phụ trách">
+                    {item.assignedOfficerId
+                      ? <span className="font-semibold text-slate-800">{officerName(item.assignedOfficerId, item.assignedOfficerName)}</span>
+                      : <span className="italic text-slate-400">Chưa phân công</span>}
+                  </td>
+                  {/* Cột thao tác ghim phải; Lịch sử chỉ còn biểu tượng để dòng không bị chật */}
+                  <td className="mgr-stack-actions sticky right-0 z-10 whitespace-nowrap bg-white text-right shadow-[-8px_0_12px_-12px_rgba(15,23,42,0.35)]" data-label="">
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Button
+                        size="small"
+                        variant="ghost"
+                        className="min-h-10 min-w-10 px-2"
+                        onClick={() => setHistoryItem(item)}
+                        aria-label={`Xem lịch sử phân công hồ sơ ${item.applicationCode || item.id.slice(0, 8)}`}
+                        title="Lịch sử phân công"
+                      >
+                        <ClockCounterClockwise size={16} aria-hidden="true" />
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
@@ -450,7 +418,6 @@ export function ManagerApplicationsView() {
       </section>
 
       <AssignmentHistoryModal item={historyItem} lookup={historyLookup} onClose={() => setHistoryItem(null)} />
-      {target && <AssignDialog application={target} onClose={() => setTarget(null)} />}
     </div>
   );
 }

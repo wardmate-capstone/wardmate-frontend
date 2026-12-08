@@ -38,7 +38,11 @@ export const UserDropdown: React.FC<UserDropdownProps> = ({
   const user = useAuthStore(state => state.user);
   const { pathname } = useLocation();
   const currentWorkspace = workspaces.find(workspace => [workspace.path, workspace.alias].some(path => pathname === path || pathname.startsWith(`${path}/`)));
-  const availableWorkspaces = workspaces.filter(workspace => workspace !== currentWorkspace && user?.roles.some(role => workspace.roles.includes(role)));
+  const availableWorkspaces = workspaces.filter(workspace =>
+    workspace !== currentWorkspace &&
+    !(currentWorkspace?.path === '/admin' && workspace.path === '/procedure-manager') &&
+    user?.roles.some(role => workspace.roles.includes(role)),
+  );
   const menuLinks = currentWorkspace?.path === '/citizen' && user?.roles.includes('REGISTERED_CITIZEN')
     ? [{ path: '/', label: 'Về trang chủ' }, ...availableWorkspaces]
     : availableWorkspaces;

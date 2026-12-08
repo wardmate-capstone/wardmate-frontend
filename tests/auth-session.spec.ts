@@ -201,7 +201,7 @@ for (const [role, path] of [
     await expect(page.locator(`[role="menuitem"][href="${path}"]`)).toHaveCount(0);
     await expect(page.locator('aside .admin-sidebar-user')).toHaveCount(0);
     await expect(page.locator('aside').getByRole('button', { name: /Đăng xuất/ })).toHaveCount(0);
-    if (role === 'IT_ADMIN') await expect(page.getByRole('menuitem', { name: /Quản lý thủ tục/ })).toBeVisible();
+    if (role === 'IT_ADMIN') await expect(page.getByRole('menuitem', { name: /Quản lý thủ tục/ })).toHaveCount(0);
     await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
     await page.getByRole('menuitem', { name: 'Đăng xuất', exact: true }).press('Enter');
     await expect(page.getByRole('menuitem', { name: 'Đang đăng xuất...' })).toBeDisabled();
