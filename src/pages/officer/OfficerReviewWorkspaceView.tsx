@@ -149,9 +149,11 @@ export function OfficerReviewWorkspaceView({
   const guard = useUnsavedChanges(commentForm.formState.isDirty, busy || addComment.isPending);
 
   const isCurrentAssignee = detail.isSuccess && Boolean(
-    user?.id && detail.data.assignedOfficerId?.toLowerCase() === user.id.toLowerCase() && detail.data.userId !== user.id,
+    user?.id && detail.data.canMutate !== false &&
+    detail.data.assignedOfficerId?.toLowerCase() === user.id.toLowerCase() && detail.data.userId !== user.id,
   );
-  const editable = !writing && isCurrentAssignee && detail.data?.status === 'UNDER_REVIEW';
+  const canEdit = isCurrentAssignee && detail.data?.status === 'UNDER_REVIEW';
+  const editable = !writing && canEdit;
 
   // WF-ASSIGN-REL-01: cán bộ đang thụ lý được trả hồ sơ đang kiểm tra hoặc đang chờ người dân bổ sung
   const releaseVariant = detail.data?.status === 'NEED_REVISION' ? 'revision' : 'queue';
@@ -313,6 +315,7 @@ export function OfficerReviewWorkspaceView({
       const currentApplication = current.data;
       if (
         currentApplication?.status !== 'UNDER_REVIEW' ||
+        currentApplication.canMutate === false ||
         currentApplication.assignedOfficerId?.toLowerCase() !== user?.id.toLowerCase() ||
         currentApplication.userId === user?.id ||
         currentApplication.currentVersionNumber !== decisionContext.version
@@ -710,6 +713,7 @@ export function OfficerReviewWorkspaceView({
             <OfficerDocumentsPanel
               applicationId={application.id}
               applicationNumber={application.applicationNumber}
+              readOnly={!canEdit}
               editable={editable && !busy}
               canVerify={canVerifyAi}
               onComment={id => {

@@ -17,6 +17,7 @@ export async function mockDocumentWorkflow(page: Page, actor: 'citizen' | 'offic
   const state = { actor, status, version: status === 'DRAFT' ? 0 : 1, submissionStatus: '', checklistStatus: 'PENDING', evidenceQuantity: 0, failChot: false, failPatch: false, failComment: false, failDecision: false, withoutForm: false, qr: false,
     presentOnly: false,
     assignedOfficerId: documentIds.officer,
+    canMutate: undefined as boolean | undefined,
     writes: [] as { path: string; body: string }[], reads: [] as string[], comments: [] as Record<string, unknown>[], pdfs: [] as Record<string, unknown>[] };
   const evidenceSubmissionType = () => state.presentOnly ? 'XUAT_TRINH' : 'NOP';
   const checklists = () => [
@@ -46,7 +47,7 @@ export async function mockDocumentWorkflow(page: Page, actor: 'citizen' | 'offic
       if (path.endsWith('/diff')) return reply([]);
       if (path.endsWith('/pending')) return reply({ items: ['SUBMITTED', 'UNDER_REVIEW'].includes(state.status) ? [app()] : [], page: 1, pageSize: 50, total: ['SUBMITTED', 'UNDER_REVIEW'].includes(state.status) ? 1 : 0 });
       if (path.endsWith('/applications')) return reply({ items: [app()], page: 1, pageSize: 50, total: 1 });
-      return reply(app());
+      return reply({ ...app(), canMutate: state.canMutate });
     }
     state.writes.push({ path, body: request.postDataBuffer()?.toString() || '' });
     if (path.endsWith('/annotate-docx')) return reply(saved());

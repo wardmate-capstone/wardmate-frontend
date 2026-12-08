@@ -40,6 +40,7 @@ export function OfficerDocumentsPanel({
   applicationId,
   applicationNumber,
   editable,
+  readOnly,
   canVerify = false,
   onComment,
   referenceData,
@@ -52,6 +53,7 @@ export function OfficerDocumentsPanel({
   applicationId: string;
   applicationNumber?: string;
   editable: boolean;
+  readOnly: boolean;
   canVerify?: boolean;
   onComment: (checklistId: string) => void;
   referenceData?: { label: string; value: string }[];
@@ -372,6 +374,7 @@ export function OfficerDocumentsPanel({
           subtitle={applicationNumber ? `Hồ sơ ${applicationNumber}` : undefined}
           author={user?.profile?.fullName || user?.username || 'Cán bộ thụ lý'}
           referenceData={referenceData}
+          readOnly={readOnly}
           commentable
           load={signal => documentFormApi.officerDownloadSubmission(editing.id, signal)}
           onSave={async file => {

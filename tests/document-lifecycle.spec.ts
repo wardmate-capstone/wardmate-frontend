@@ -1,9 +1,11 @@
 import { test, expect } from '@playwright/test';
+import { authReply } from './fixtures/auth';
 import { documentIds, mockDocumentWorkflow } from './fixtures/documentWorkflow';
 
 test('điều phối khi FD1 đang mở hồ sơ chuyển màn hình sang chỉ xem', async ({ page }) => {
   test.setTimeout(60_000);
   const state = await mockDocumentWorkflow(page, 'officer', 'UNDER_REVIEW');
+  state.submissionStatus = 'Submitted';
   await page.goto('/officer');
   await page.getByRole('button', { name: 'Tất cả hồ sơ', exact: true }).click();
   await page.clock.install();
@@ -12,13 +14,41 @@ test('điều phối khi FD1 đang mở hồ sơ chuyển màn hình sang chỉ 
   await expect(page.getByLabel('Nội dung nhận xét')).toBeEnabled();
   const revisionButton = page.getByRole('button', { name: 'Yêu cầu bổ sung', exact: true });
   await expect(revisionButton).toBeEnabled();
+  await page.getByRole('button', { name: 'Tờ khai & giấy tờ', exact: true }).click();
+  await page.getByRole('button', { name: 'Chú thích & nhận xét Word', exact: true }).click();
+  await expect(page.getByText(/Chế độ: Soạn thảo/)).toBeVisible();
 
   state.assignedOfficerId = '10000000-0000-4000-8000-000000000009';
+  state.canMutate = false;
   await page.clock.fastForward(16_000);
+  await expect(page.getByText('Chế độ: Chỉ đọc', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Đóng hộp thoại', exact: true }).click();
+  await page.getByRole('button', { name: 'Nhận xét', exact: true }).click();
   await expect(page.getByText(/Chế độ chỉ xem/)).toBeVisible();
   await expect(page.getByLabel('Nội dung nhận xét')).toBeDisabled();
   await expect(revisionButton).toBeDisabled();
   expect(state.writes).toHaveLength(0);
+});
+
+test('FD1 bị từ chối lưu DOCX thì đọc lại quyền ngay và khóa thao tác khi canMutate là false', async ({ page }) => {
+  const state = await mockDocumentWorkflow(page, 'officer', 'UNDER_REVIEW');
+  state.submissionStatus = 'Submitted';
+  state.canMutate = true;
+  await page.route('**/officer/submissions/*/annotate-docx', route => {
+    if (route.request().method() === 'OPTIONS') return authReply(route, { status: 204 });
+    state.canMutate = false;
+    return authReply(route, { status: 403, json: { code: 'document.application_forbidden', title: 'Hồ sơ không còn quyền ghi.' } });
+  });
+  await page.goto('/officer');
+  await page.getByRole('button', { name: 'Tất cả hồ sơ', exact: true }).click();
+  await page.clock.install();
+  await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
+  await page.getByRole('button', { name: 'Tờ khai & giấy tờ', exact: true }).click();
+  await page.getByLabel('Tải lên tờ khai Word có ghi chú').setInputFiles({ name: 'ghi-chu.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: Buffer.from('mock DOCX') });
+
+  await expect(page.getByText(/Chế độ chỉ xem/)).toBeVisible({ timeout: 8_000 });
+  await expect(page.getByRole('button', { name: 'Chú thích & nhận xét Word', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Yêu cầu bổ sung', exact: true })).toBeDisabled();
 });
 
 test('vòng bổ sung v1 → gửi lại v2 → duyệt, không PATCH khi NEED_REVISION', async ({ page }) => {

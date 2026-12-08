@@ -78,6 +78,7 @@ export const applicationDtoSchema = z.object({
   checklists: z.array(checklistDtoSchema).nullish(),
   history: z.array(historyDtoSchema).nullish(),
   assignedOfficerId: z.string().nullish(),
+  canMutate: z.boolean().nullish(),
   // Lĩnh vực/phân công theo WORKFLOW-ASSIGN-01 (docs/OFFICER_CATEGORY_ROUTING_BACKEND_SPEC.md).
   assignedOfficerName: z.string().nullish(),
   assignedAt: z.string().nullish(),

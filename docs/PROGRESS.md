@@ -1,5 +1,12 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-TRANSFER-READONLY-1208 — Tích hợp phản hồi quyền từ BE | 2026-12-08 (UTC+7)
+
+- Workspace dùng `canMutate: false` để khóa ghi cùng với kiểm tra `assignedOfficerId`; phản hồi chưa có trường này vẫn dùng điều kiện phân công hiện hành. Kiểm tra lại quyền trước khi gửi quyết định. Trình Word đang mở chuyển sang chỉ đọc khi mất quyền, kể cả khi lần làm mới bắt nguồn từ lỗi lưu; giữ các cơ chế đọc lại sau mutation và khi tab đang hoạt động.
+- Giữ route/payload FE hiện hành theo controller và gateway trong source local. Hand-off BE ngày 08/12 ghi khác prefix cho một số POST nhận xét/bổ sung, đường GET tài liệu và method chú thích DOCX. Source local dùng POST dưới `/api/v1/officer/applications/{id}`, GET `/api/v1/officer/submissions/by-application/{applicationId}` và `.../{id}/download-docx`, PUT `.../{id}/annotate-docx`. Cần đối chiếu route và mã 403 bằng phiên kiểm thử trên Azure.
+- Hai health endpoint công khai của Workflow và DocumentForm qua Gateway trả HTTP 200. Chờ ca tích hợp bằng tài khoản Manager/FD1/FD2 trên hồ sơ mẫu. Typecheck và lint các tệp đã sửa đạt.
+- Playwright HTTP mock đạt 2/2 ca FD1: màn hồ sơ và Word đang mở chuyển sang chỉ đọc sau điều phối; lỗi 403 khi lưu DOCX làm mới quyền ngay cả khi phản hồi còn cùng mã cán bộ nhưng `canMutate` đã là `false`.
+
 ## FE-LEAVE-STATISTICS-DAYS-1207 — Bảng ngày nghỉ đã duyệt | 2026-12-07 21:50 +07:00 (Asia/Saigon)
 
 - Web thêm “Danh sách ngày nghỉ” dưới phần tổng quan cho Cán bộ và Manager. Mỗi dòng là một ngày theo giờ Việt Nam của một cán bộ, ngày mới nhất đứng đầu. Bảng hiển thị thứ, ca, thời gian, số giờ và trạng thái; có 10 dòng mỗi trang, trạng thái tải, rỗng và thử lại. Tổng cuối bảng áp dụng cho cả kỳ, kể cả các trang chưa mở.
