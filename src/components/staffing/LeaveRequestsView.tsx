@@ -44,7 +44,8 @@ function LeaveDetail({ id, name, onClose }: { id: string; name: (id: string) => 
   const item = query.data?.leave;
   const current = query.isSuccess && query.isFetchedAfterMount && !query.isFetching;
   const canDecide = Boolean(current && item && manage && item.officerId !== user?.id && item.status === 'PENDING' && Date.parse(item.endsAtUtc) > Date.now());
-  const canCancel = Boolean(current && item && Date.parse(item.endsAtUtc) > Date.now() && ((manage && ['PENDING', 'APPROVED'].includes(item.status)) || (officer && can('workflow.leave.request') && item.officerId === user?.id && item.status === 'PENDING')));
+  // Đơn đã duyệt (APPROVED) là quyết định cuối; chỉ hủy được khi còn PENDING.
+  const canCancel = Boolean(current && item && item.status === 'PENDING' && Date.parse(item.endsAtUtc) > Date.now() && (manage || (officer && can('workflow.leave.request') && item.officerId === user?.id)));
   const period = item ? describeLeavePeriod(item.startsAtUtc, item.endsAtUtc) : null;
   const shiftName = period && shiftSource ? shiftNameFor(period) : undefined;
   const fetching = query.isFetching || history.isFetching;
