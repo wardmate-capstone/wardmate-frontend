@@ -11,6 +11,16 @@ function useKnowledgeKey() {
   return ['ai-knowledge', userId] as const;
 }
 
+/** Tải lại danh sách tài liệu và tình trạng sẵn sàng (không gọi AI, không đồng bộ thủ tục). */
+export function useRefreshKnowledge() {
+  const key = useKnowledgeKey();
+  const queryClient = useQueryClient();
+  return () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: [...key, 'documents'] }),
+    queryClient.invalidateQueries({ queryKey: [...key, 'index-status'] }),
+  ]);
+}
+
 export function useKnowledgeDocuments(query: KnowledgeListQuery) {
   const key = useKnowledgeKey();
   const enabled = useCanManageKnowledge();

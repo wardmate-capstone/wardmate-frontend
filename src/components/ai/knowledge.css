@@ -38,7 +38,6 @@
 .kb-docs-head p { margin-top: 2px; color: #64748b; font-size: 12px; }
 .kb-docs-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .kb-sync { display: inline-flex; align-items: center; }
-.kb-sync > span { display: inline-flex; align-items: center; gap: 6px; margin-right: 8px; color: #475569; font-size: 12px; font-weight: 500; }
 .kb-sync > button:nth-of-type(1) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .kb-sync > button:nth-of-type(2) { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .kb-docs-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; padding: 16px 20px; border-bottom: 1px solid #f1f5f9; }

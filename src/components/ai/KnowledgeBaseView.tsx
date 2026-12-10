@@ -8,6 +8,7 @@ import {
   useKnowledgeDocuments,
   useKnowledgeIndexStatus,
   useKnowledgeSearch,
+  useRefreshKnowledge,
 } from '@/hooks/useAiKnowledge';
 import {
   formatDateTime,
@@ -170,6 +171,12 @@ export function KnowledgeBaseView() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [action, setAction] = useState<{ action: KnowledgeAction; doc: KnowledgeDocumentSummary } | null>(null);
   const [tab, setTab] = useState<Tab>('documents');
+  const refreshKnowledge = useRefreshKnowledge();
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = () => {
+    setRefreshing(true);
+    void refreshKnowledge().finally(() => setRefreshing(false));
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => { setSearch(searchInput.trim()); setPage(1); }, 400);
@@ -230,10 +237,12 @@ export function KnowledgeBaseView() {
               <div className="kb-docs-actions">
                 <Button size="toolbar" onClick={() => setCreatingText(true)}><Plus size={16} weight="bold" aria-hidden="true" /> Thêm văn bản/FAQ</Button>
                 <Button size="small" variant="outline" onClick={() => setUploadingPdf(true)}><FilePdf size={16} aria-hidden="true" /> Tải PDF</Button>
+                <Button size="small" variant="outline" loading={refreshing} onClick={refresh} aria-label="Làm mới danh sách tài liệu và tình trạng">
+                  <ArrowsClockwise size={16} aria-hidden="true" /> Làm mới
+                </Button>
                 <div role="group" aria-label="Đồng bộ thủ tục" className="kb-sync">
-                  <span><ArrowsClockwise size={15} aria-hidden="true" /> Đồng bộ thủ tục</span>
-                  <Button size="small" variant="outline" aria-label="Đồng bộ một thủ tục" onClick={() => setSyncingOne(true)}>Một thủ tục</Button>
-                  <Button size="small" variant="outline" aria-label="Đồng bộ tất cả thủ tục" onClick={() => setSyncingAll(true)}>Tất cả</Button>
+                  <Button size="small" variant="outline" aria-label="Đồng bộ một thủ tục" onClick={() => setSyncingOne(true)}>Đồng bộ một thủ tục</Button>
+                  <Button size="small" variant="outline" aria-label="Đồng bộ tất cả thủ tục" onClick={() => setSyncingAll(true)}>Đồng bộ tất cả</Button>
                 </div>
               </div>
             </div>
