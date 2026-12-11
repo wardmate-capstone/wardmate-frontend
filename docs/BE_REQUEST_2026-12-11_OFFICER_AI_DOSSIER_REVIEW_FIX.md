@@ -5,6 +5,7 @@
 - **API:** `POST /api/v1/ai-ocr/applications/{applicationId}/dossier-assist` (AI-OFFICER-ASSIST-01)
 - **Code liên quan (origin/main):** `GeminiAssistant.Review`, `GeminiAssistant.DossierParts`, `DossierSource.Load`
 - **Mức độ:** Cao. Cán bộ có thể tin kết luận "không phát hiện vấn đề" trong khi hồ sơ nộp sai giấy tờ.
+- **Trạng thái:** BE đã sửa và deploy 11/12/2026 (AI-DOSSIER-FIX-1211, DEPLOY-1211b, AIOCR `dossierfix-20261211-01`). FE đã đối chiếu source BE, xem mục 6. **Chờ nghiệm thu trên môi trường thật** (mục 4).
 
 ## 1. Hiện tượng
 
@@ -103,3 +104,31 @@ Hồ sơ đúng (tờ khai đủ + ảnh GCN thật) vẫn phải ra `NO_ISSUES_
 
 ## 5. Phía FE sẽ làm (không cần chờ BE)
 - Thẻ AI của cán bộ: bỏ mã thô `NO_ISSUES_FOUND` trên giao diện, đổi nhãn kết luận sang cách nói tham khảo ("AI chưa thấy điểm bất thường"), bỏ màu xanh "đạt".
+
+## 6. BE đã làm (FE đối chiếu source `origin/main`, 11/12/2026)
+
+| Đề xuất | BE làm | Chỗ trong code |
+|---|---|---|
+| 3.1 Prompt cán bộ kiểm loại giấy tờ, chỉ trích từ tờ khai, không so tờ khai với tờ khai | Có | `GeminiAssistant.OfficerInstruction` |
+| 3.1 Prompt người dân cũng kiểm loại giấy tờ | Có (thêm) | `GeminiAssistant.CitizenInstruction` |
+| 3.2 Gửi yêu cầu bản chính/bản sao cho cán bộ | Có | `Review` gọi `DossierParts(bundle, true)` |
+| 3.2 Nhãn "tờ khai theo mẫu" / "giấy tờ: cần ảnh/bản scan" | Có | `DossierChecklistItem.IsFormItem` (từ `formTemplateId` hoặc `forms[]`), `DossierParts` |
+| 3.3 `temperature` thấp cho rà soát | Có, 0.2 cho `DOSSIER_ASSIST`, `CITIZEN_ASSIST`, `DOCUMENT_VERIFY`; chat/form-line giữ mặc định | `GeminiAssistant.TemperatureFor`, cấu hình `Gemini:ReviewTemperature` |
+| 3.3 Model riêng cho rà soát, trả đúng tên model | Có khóa `Gemini:ReviewModel` (đang rỗng, vẫn dùng `Gemini:Model`; đổi model cần chủ dự án duyệt) | `GeminiAssistant.ModelFor` |
+| 3.4 Kiểm tra cứng DOCX trùng tờ khai ở mục giấy tờ | Có: cùng "Mẫu số NN/XX" hoặc trùng ≥ 80% nhãn dòng (cần ≥ 5 nhãn) | `DossierGuard.FormCopies` |
+| 3.4 Cán bộ: thêm issue, bỏ crossChecks/extractedFields từ tệp trùng, luôn `NEEDS_ATTENTION` | Có | `DossierGuard.Apply`, gọi trong `AssistantController.DossierAssist` |
+| 3.4 Đổi "thiếu" thành "sai loại" khi mục đã có tệp | Có (cả cán bộ và người dân) | `DossierGuard.ItemWithFile` |
+| 3.4 Người dân: điểm `SHOULD_REVIEW` đúng mục, trước khi lưu cache | Có | `CitizenAssist.Guard`, gọi đầu `CitizenAssist.Build` |
+| 3.4b Unit test | Có, 9 ca `DossierGuardTests`; test 393/393 | `tests/WardMate.UnitTests/Aiocr/DossierGuardTests.cs` |
+| 3.5 Không đổi hợp đồng JSON | Đúng | FE không cần sửa code |
+
+**Giới hạn BE đã ghi:**
+- Kiểm tra cứng chỉ bắt được tệp **Word** trùng tờ khai. Ảnh/PDF sai loại giấy tờ vẫn phụ thuộc AI.
+- Không bắt được khi hồ sơ không có tờ khai Word.
+- `temperature` thấp không bảo đảm mọi lần cho cùng kết quả.
+- Kết quả `citizen-assist` lưu cache trước deploy còn tối đa 24 giờ (deploy là khởi động lại nên đã mất).
+
+**Phía FE:** không cần sửa code. Thẻ AI cán bộ đã đưa `issues` (gồm issue sai loại do BE thêm) lên danh sách "điểm cần xem"; thẻ người dân đưa điểm `SHOULD_REVIEW` của mục lên "việc cần làm".
+
+**Còn lại:** chạy nghiệm thu mục 4 trên hồ sơ `HS-20261210-00000114` (5 lần liên tiếp) và một hồ sơ đúng (tờ khai đủ + ảnh Giấy chứng nhận thật) để chắc BE không báo nhầm.
+
