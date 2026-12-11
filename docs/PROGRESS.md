@@ -1,5 +1,19 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-CITIZEN-AI-SUPPORT-1211 — AI hỗ trợ người dân: kiểm tra giấy tờ, rà soát cả hồ sơ, hỗ trợ điền từng dòng | 2026-12-11 (Asia/Saigon)
+
+- Theo bàn giao BE `fe-handoff-2026-12-11-ai-support.md` (AIOCR đã deploy, `DEPLOY-1211`). Quy tắc bắt buộc: AI chỉ **hỗ trợ**; không hiện "Hợp lệ/Đạt", không khóa nút gửi, không sửa tờ khai/tệp, luôn hiện `disclaimer`.
+- `src/lib/api/aiOcr.ts`: verify thêm `howToFix`/`disclaimer`/`cached`, timeout 180 giây, mã lỗi mới (`ai.application_not_editable`, `ai.docx_empty`, `ai.feature_quota_exceeded`, 504); thêm `citizenAssist`, `formLineAssist`, `citizenAiError`, `AI_SUPPORT_DISCLAIMER`.
+- `DocumentAiVerificationCard.tsx`: nút "AI hỗ trợ kiểm tra"; `isValid` → "AI chưa thấy điểm cần xem lại"/"AI gợi ý bạn xem lại", bỏ màu xanh "đạt", hiện `howToFix`, `cached`, `disclaimer`. `DossierChecklistView.tsx`: cho kiểm DOCX/HEIC/WebP, ẩn với tệp mất khỏi kho.
+- Mới `CitizenAiReviewCard.tsx` ("AI hỗ trợ rà soát cả hồ sơ") đặt dưới phần giấy tờ ở `CitizenDossierDetailView.tsx` khi hồ sơ Bản nháp/Cần chỉnh sửa, kèm lối tắt phía trên nút gửi. Đổi bộ tệp thì thẻ tự làm mới.
+- `DocxOnlineEditor.tsx`: prop `lineAssist`; nút "AI hỗ trợ dòng này" lấy `paraId` + chữ của đoạn chứa con trỏ (đoạn không có `paraId` thì dùng chữ đang bôi đen); bảng bên phải hiện câu trả lời, cách ghi, ví dụ (sao chép được), lỗi hay gặp, xem thông tin ở, nên hỏi cán bộ khi, nguồn, gợi ý câu hỏi, ô hỏi tiếp; hội thoại giữ theo dòng, tối đa 6 lượt gửi lại; đổi tờ khai/đóng thì hủy request và xóa hội thoại. Không ghi vào tài liệu. `DossierChecklistView` chỉ truyền khi người dân đang điền và hồ sơ còn sửa được.
+- Kiểm tra: `tsc --noEmit` đạt; ESLint các file đã sửa 0 lỗi. Chưa chạy Playwright, chưa thử với API AI thật.
+- Nút "?" ở lề trái dòng đang đặt con trỏ (mục "nên có"): đánh dấu đoạn bằng `highlightAnchor` trong suốt của `@docx-editor.dev` (class `wm-ai-line-anchor`, chỉ là lớp hiển thị, không đổi nội dung/không lưu vào tệp/không thành "chưa lưu"), đọc tọa độ để đặt nút, đo lại khi cuộn/đổi cỡ/đổi thu phóng. Bấm "?" mở cùng bảng "AI hỗ trợ dòng này". Đoạn không có `paraId` thì không có "?" (vẫn dùng nút trên thanh công cụ).
+- Bỏ nút "AI hỗ trợ kiểm tra" từng tệp ở màn người dân (theo chủ dự án 11/12): người dân chỉ dùng nút "AI hỗ trợ rà soát" cả hồ sơ. Màn cán bộ giữ nguyên kiểm tra từng tệp.
+- Rà soát cả hồ sơ chỉ còn MỘT nút (khung bên phải cạnh nút gửi; nút cũ là liên kết neo không bấm được). Trạng thái chuyển vào hook `useCitizenAiReview`; thẻ kết quả chỉ hiện sau khi bấm. Kết quả xếp lại: câu tóm tắt "AI gợi ý bạn xem lại N điểm" + danh sách việc cần làm đánh số (chữ chính là cách xử lý, chữ phụ là lý do); điểm INFO, tệp AI chưa xem được, đối chiếu giống nhau/chưa có giấy tờ để so thu vào "Thông tin thêm".
+- Sau góp ý UI: dấu "?" đổi thành nút "✦ Hỏi AI" bám sát đầu dòng (lề hẹp dưới 84px thì chỉ còn biểu tượng). Nút "AI hỗ trợ" trên thanh công cụ thành nút bật/tắt khung AI, mở lại đúng hội thoại cũ không gọi AI, có số dòng đã hỏi. Đóng khung chỉ ẩn, không hủy câu trả lời đang chờ. Rút gọn chữ trên nút/trạng thái, bỏ "(có thể mất đến 2 phút)".
+- Còn chờ: kiểm tra trên môi trường thật theo mục 3 và mục "Kiểm sau khi BE deploy" của bàn giao BE; xem vị trí nút "Hỏi AI" ở lề trên trình duyệt thật (máy tính và điện thoại), chưa xem lần nào.
+
 ## FE-ADMIN-HIDE-PROCEDURE-MENU-1208 — Ẩn lối vào Quản lý thủ tục trong menu Quản trị | 2026-12-08 17:44 +07:00 (Asia/Saigon)
 
 - Ẩn mục “Quản lý thủ tục” trong menu tài khoản khi đang ở màn Quản trị. Menu tài khoản ở trang công khai tiếp tục hiển thị lối vào theo vai trò hiện có. Menu Quản trị vẫn có Đăng xuất.

@@ -6,9 +6,10 @@ import { Badge, Button, Modal, Skeleton } from '@/components/ui';
 import { useApplicationContents } from '@/hooks/useDocumentForms';
 import { hasChecklistEvidence } from '@/lib/documentEvidence';
 import { workflowError } from '@/lib/api/workflow';
-import { ArrowLeft, ArrowRight, ArrowsLeftRight, CheckCircle, ChatText, FileText, Buildings, CalendarBlank, Clock, PaperPlaneTilt, QrCode, Receipt, ShieldCheck, Trash } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowRight, ArrowsLeftRight, CheckCircle, ChatText, FileText, Buildings, CalendarBlank, Clock, PaperPlaneTilt, QrCode, Receipt, ShieldCheck, Sparkle, Trash } from '@phosphor-icons/react';
 import { ApprovedQr } from './CitizenQrCodeView';
 import { DossierChecklistView } from '../components/DossierChecklistView';
+import { CitizenAiReviewCard, useCitizenAiReview } from '@/components/documents/CitizenAiReviewCard';
 import { CasePicker } from '../components/CasePicker';
 import { usePublicProcedureDetail } from '@/hooks/useProcedureCategories';
 import { caseDisplayName, requiresCaseChoice } from '@/lib/procedureCases';
@@ -52,6 +53,19 @@ export function CitizenDossierDetailView({ dossier, wardName, onBack, onSubmitPr
   const contents = useApplicationContents(dossier.id);
   const mutating = useIsMutating() > 0 || documentBusy;
   const preparing = ['Bản nháp', 'Cần chỉnh sửa'].includes(dossier.status);
+  // AI-CITIZEN-PRECHECK-01: một nút duy nhất (khung bên phải) gọi AI; đổi bộ tệp/phiên bản thì bỏ kết quả cũ.
+  const aiReview = useCitizenAiReview(
+    preparing ? dossier.id : undefined,
+    [dossier.currentVersion, ...(contents.data?.submissions.map(file => file.id) ?? []), ...(contents.data?.supportingDocuments.map(file => file.id) ?? [])].join('|'),
+  );
+  function startAiReview() {
+    aiReview.run();
+    window.setTimeout(() => {
+      const card = document.getElementById('dossier-ai-review');
+      card?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      card?.focus({ preventScroll: true });
+    }, 50);
+  }
   const revising = dossier.status === 'Cần chỉnh sửa';
   const approved = dossier.status === 'Giấy tờ sẵn sàng' || dossier.status === 'Đã duyệt' || dossier.status === 'Đã hoàn thành';
   // M-17: tiếp nhận tại quầy là bước cuối của luồng trên WardMate.
@@ -251,6 +265,13 @@ export function CitizenDossierDetailView({ dossier, wardName, onBack, onSubmitPr
           </div>
         </section>
 
+        {/* AI-CITIZEN-PRECHECK-01 (11/12/2026): AI chỉ HỖ TRỢ, không khóa nút gửi. Đổi bộ tệp thì thẻ làm mới (key). */}
+        {preparing && dossier.id && (
+          <div id="dossier-ai-review" tabIndex={-1} className="scroll-mt-24 focus:outline-none">
+            <CitizenAiReviewCard review={aiReview} applicationId={dossier.id} />
+          </div>
+        )}
+
         {showQr && dossier.id && (
           <section id="dossier-qr" aria-labelledby="dossier-qr-title" tabIndex={-1} className="scroll-mt-24 space-y-3 focus:outline-red-700">
             <h3 id="dossier-qr-title" className="flex items-center gap-2 text-base font-bold text-slate-900"><QrCode size={20} className="text-red-800" aria-hidden />Mã QR đối chiếu tại quầy</h3>
@@ -360,6 +381,13 @@ export function CitizenDossierDetailView({ dossier, wardName, onBack, onSubmitPr
 
             {preparing && (
               <div className="space-y-2 border-t border-slate-100 pt-4">
+                {dossier.id && (
+                  <button type="button" onClick={startAiReview} disabled={aiReview.loading}
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 text-sm font-semibold text-amber-900 transition hover:bg-amber-100 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500">
+                    <Sparkle size={16} weight="fill" className={aiReview.loading ? 'animate-pulse' : undefined} aria-hidden />
+                    {aiReview.loading ? 'AI đang xem…' : aiReview.result ? 'AI rà soát lại' : aiReview.error ? 'Thử lại AI rà soát' : 'AI hỗ trợ rà soát'}
+                  </button>
+                )}
                 <Button className="w-full gap-2" loading={submitting} disabled={!canSend} onClick={openConfirm}>
                   <PaperPlaneTilt size={16} aria-hidden />
                   <span>{revising ? 'Gửi lại hồ sơ đã sửa' : 'Gửi hồ sơ tiền kiểm'}</span>

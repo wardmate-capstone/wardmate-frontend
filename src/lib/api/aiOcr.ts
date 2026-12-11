@@ -43,6 +43,10 @@ export const documentVerificationSchema = z.object({
   confidence: z.number(),
   checklistId: z.string().nullish(),
   expectedType: z.string().nullish(),
+  // AI-VERIFY-02 (11/12/2026): gợi ý khắc phục, câu miễn trừ và cờ dùng lại kết quả cũ (không tốn lượt).
+  howToFix: z.array(z.string()).nullish().transform((value) => value ?? []),
+  disclaimer: z.string().nullish(),
+  cached: z.boolean().nullish().transform((value) => value ?? false),
 });
 
 export type DocumentVerificationDto = z.infer<typeof documentVerificationSchema>;
@@ -96,6 +100,102 @@ export const dossierAssistResultSchema = z.object({
 
 export type DossierAssistResultDto = z.infer<typeof dossierAssistResultSchema>;
 export type DossierAssistCrossCheckDto = z.infer<typeof dossierAssistCrossCheckSchema>;
+
+/**
+ * AI-CITIZEN-PRECHECK-01 (11/12/2026): AI HỖ TRỢ người dân rà soát cả hồ sơ (DRAFT/NEED_REVISION).
+ * Không phải kết quả tiền kiểm; FE không hiển thị "Hợp lệ/Đạt" và không khóa nút gửi theo kết quả này.
+ */
+const citizenAssistPointSchema = z.object({
+  severity: z.string(), // "SHOULD_REVIEW" | "INFO"
+  message: z.string(),
+  howToFix: z.string().nullish(),
+});
+export const citizenAssistResultSchema = z.object({
+  applicationId: z.string(),
+  analyzedAt: z.string(),
+  applicationStatus: z.string(),
+  model: z.string().nullish(),
+  overall: z.string(), // "NO_POINTS_FOUND" | "HAS_POINTS_TO_REVIEW" | "NOT_ENOUGH_DATA"
+  summary: z.string(),
+  items: z.array(z.object({
+    checklistId: z.string().nullish(),
+    title: z.string(),
+    required: z.boolean(),
+    files: z.array(z.object({ kind: z.string(), id: z.string(), fileName: z.string(), analyzed: z.boolean(), skipReason: z.string().nullish() })),
+    points: z.array(citizenAssistPointSchema),
+  })),
+  generalPoints: z.array(citizenAssistPointSchema).nullish().transform((value) => value ?? []),
+  crossChecks: z.array(dossierAssistCrossCheckSchema),
+  missingRequired: z.array(z.string()),
+  disclaimer: z.string().nullish(),
+  cached: z.boolean().nullish().transform((value) => value ?? false),
+});
+export type CitizenAssistResultDto = z.infer<typeof citizenAssistResultSchema>;
+
+/** AI-FORM-LINE-01 (11/12/2026): AI HỖ TRỢ hướng dẫn điền MỘT dòng tờ khai, như cán bộ đứng cạnh. */
+export interface FormLineTurn { role: "user" | "assistant"; content: string }
+export interface FormLineAssistInput {
+  applicationId: string;
+  checklistId: string;
+  templateId: string;
+  /** paraId của đoạn trong editor (hex); bỏ trống khi không có. */
+  lineKey?: string | null;
+  lineText: string;
+  conversation: FormLineTurn[];
+  /** null ở lần bấm đầu; hỏi tiếp thì 1–1000 ký tự. */
+  question: string | null;
+}
+export const formLineAssistResultSchema = z.object({
+  lineText: z.string(),
+  matchedTemplateLine: z.boolean(),
+  answer: z.string(),
+  howToWrite: z.array(z.string()).nullish().transform((value) => value ?? []),
+  example: z.string().nullish(),
+  commonMistakes: z.array(z.string()).nullish().transform((value) => value ?? []),
+  lookAt: z.array(z.string()).nullish().transform((value) => value ?? []),
+  askOfficerWhen: z.string().nullish(),
+  suggestedQuestions: z.array(z.string()).nullish().transform((value) => value ?? []),
+  citations: z.array(z.object({
+    index: z.number(),
+    title: z.string().nullish(),
+    heading: z.string().nullish(),
+    procedureId: z.string().nullish(),
+  }).passthrough()).nullish().transform((value) => value ?? []),
+  grounded: z.boolean().nullish(),
+  disclaimer: z.string().nullish(),
+  cached: z.boolean().nullish().transform((value) => value ?? false),
+});
+export type FormLineAssistResultDto = z.infer<typeof formLineAssistResultSchema>;
+
+/** Câu miễn trừ mặc định khi BE không trả `disclaimer`. */
+export const AI_SUPPORT_DISCLAIMER =
+  "Kết quả do AI tạo ra chỉ mang tính hỗ trợ, không phải kết quả tiền kiểm hay quyết định của cán bộ. Bạn tự kiểm tra lại trước khi gửi.";
+
+/** Lỗi của các chức năng AI hỗ trợ người dân (citizen-assist, verify, form-lines/assist). */
+export function citizenAiError(error: unknown, notEditableMessage = "Hồ sơ đã gửi, AI hỗ trợ chỉ dùng khi bạn còn sửa được hồ sơ."): string {
+  if (error instanceof z.ZodError) return "AI trả kết quả chưa đọc được. Vui lòng thử lại.";
+  if (axios.isAxiosError(error)) {
+    const code = aiErrorCode(error);
+    const status = error.response?.status;
+    const title = (error.response?.data as { title?: string } | undefined)?.title;
+    if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT" || status === 504 || code === "ai.timeout")
+      return "AI phản hồi quá lâu, vui lòng thử lại.";
+    if (code === "ai.application_not_editable") return notEditableMessage;
+    if (code === "ai.dossier_empty") return "Bạn chưa có tờ khai hoặc giấy tờ nào để AI xem.";
+    if (code === "ai.docx_empty") return "Tệp Word này không có nội dung chữ để AI hỗ trợ kiểm tra.";
+    if (code === "ai.template_not_in_checklist" || code === "ai.template_not_found" || code === "ai.checklist_not_found")
+      return "Không tìm thấy mẫu tờ khai này, hãy tải lại trang.";
+    if (code === "ai.template_unreadable") return "AI chưa đọc được mẫu tờ khai này. Bạn có thể hỏi trợ lý hỏi đáp hoặc cán bộ một cửa.";
+    if (code === "ai.feature_quota_exceeded" || code === "ai.daily_limit_reached" || code === "ai.provider_busy" || status === 429) {
+      const base = title?.trim() || (code === "ai.feature_quota_exceeded" ? "Bạn đã dùng hết lượt AI hỗ trợ hôm nay." : "AI đang bận hoặc đã hết lượt trong ngày. Vui lòng thử lại sau.");
+      const retry = getAiRetryAfterSeconds(error);
+      return retry ? `${base} Bạn có thể thử lại sau ${retry} giây.` : base;
+    }
+    if (code === "ai.not_application_owner" || status === 403) return "Bạn chỉ dùng được AI hỗ trợ cho hồ sơ của chính mình.";
+    if (status === 404) return "Không tìm thấy hồ sơ hoặc giấy tờ. Vui lòng tải lại trang.";
+  }
+  return aiError(error);
+}
 
 export interface DossierAssistInput {
   includeSubmissions?: boolean;
@@ -551,14 +651,19 @@ export const aiOcrApi = {
           documentId: input.documentId,
           expectedType: input.expectedType || undefined,
         },
-        { signal, suppressSessionExpiry: true, timeout: 90000 },
+        { signal, suppressSessionExpiry: true, timeout: 180000 },
       );
       return documentVerificationSchema.parse(response.data);
     } catch (err: unknown) {
       if (axios.isAxiosError(err)) {
         const status = err.response?.status;
         const code = (err.response?.data)?.code;
-        if (code === "chat.database_unavailable" || status === 502 || status === 503 || status === 504) {
+        // AI-VERIFY-02: mã lỗi mới (hồ sơ đã gửi, DOCX rỗng, hết lượt, quá thời gian).
+        if (err.code === "ECONNABORTED" || err.code === "ETIMEDOUT" || status === 504 || code === "ai.application_not_editable"
+          || code === "ai.docx_empty" || code === "ai.feature_quota_exceeded" || code === "ai.daily_limit_reached" || code === "ai.provider_busy") {
+          throw new Error(citizenAiError(err));
+        }
+        if (code === "chat.database_unavailable" || status === 502 || status === 503) {
           throw new Error("Tính năng kiểm tra bằng AI đang tạm bảo trì. Bạn vẫn có thể tự đối chiếu giấy tờ và tiếp tục chuẩn bị hồ sơ.");
         }
         if (code === "ai.checklist_required") {
@@ -588,6 +693,24 @@ export const aiOcrApi = {
       }
       throw err;
     }
+  },
+  /** AI-CITIZEN-PRECHECK-01: chỉ gọi khi người dân bấm; không sửa hồ sơ. Lỗi giữ nguyên AxiosError để dùng citizenAiError. */
+  citizenAssist: async (applicationId: string, signal?: AbortSignal): Promise<CitizenAssistResultDto> => {
+    const response = await api.post(
+      aiPath(`/api/v1/ai-ocr/applications/${applicationId}/citizen-assist`),
+      {},
+      { signal, timeout: 180000 },
+    );
+    return citizenAssistResultSchema.parse(response.data);
+  },
+  /** AI-FORM-LINE-01: AI hỗ trợ một dòng tờ khai; BE không lưu câu hỏi/câu trả lời, FE gửi lại hội thoại của dòng. */
+  formLineAssist: async (input: FormLineAssistInput, signal?: AbortSignal): Promise<FormLineAssistResultDto> => {
+    const response = await api.post(
+      aiPath("/api/v1/ai-ocr/form-lines/assist"),
+      { ...input, lineKey: input.lineKey || null },
+      { signal, timeout: 180000 },
+    );
+    return formLineAssistResultSchema.parse(response.data);
   },
   dossierAssist: async (
     applicationId: string,

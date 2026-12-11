@@ -13,7 +13,6 @@ import { hasChecklistEvidence, hasFileEvidence, isPresentOnly } from '@/lib/docu
 import { caseKey } from '@/lib/procedureCases';
 import { FormTemplateActions } from '@/components/forms/FormTemplateActions';
 import { DocumentFilePreview } from '@/components/documents/DocumentFilePreview';
-import { DocumentAiVerificationCard } from '@/components/documents/DocumentAiVerificationCard';
 import { downloadFormTemplateDocx } from '@/lib/api/formTemplates';
 import { checklistQuantityLabel } from '@/lib/procedureDisplay';
 import { PROCEDURE_NAME_MAX, shortProcedureName } from '@/lib/procedureName';
@@ -29,11 +28,6 @@ interface Props {
   onBusyChange?: (busy: boolean) => void;
 }
 const quantitySchema = z.object({ quantity: documentQuantitySchema });
-
-function isSupportedAiDocument(fileName: string): boolean {
-  const lower = fileName.toLowerCase();
-  return lower.endsWith('.pdf') || lower.endsWith('.png') || lower.endsWith('.jpg') || lower.endsWith('.jpeg');
-}
 
 export function DossierChecklistView({ procedureName, checklist, applicationId, caseCode, caseName, dossierStatus, onUpdateChecklistItem, onBusyChange }: Props) {
   const user = useAuthStore(s => s.user);
@@ -345,17 +339,7 @@ export function DossierChecklistView({ procedureName, checklist, applicationId, 
                     )}
                   </div>
                 </div>
-                {applicationId && x.id && editable && isSupportedAiDocument(x.fileName) && (
-                  <div className="pt-2 border-t border-slate-200/60">
-                    <DocumentAiVerificationCard
-                      applicationId={applicationId}
-                      documentId={x.id}
-                      fileName={x.fileName}
-                      expectedType={item.itemName}
-                      disabled={busy}
-                    />
-                  </div>
-                )}
+                {/* 11/12/2026: người dân dùng AI qua MỘT nút "AI hỗ trợ rà soát" cả hồ sơ; không còn nút kiểm tra từng tệp. */}
               </div>
             ))}
 
@@ -443,6 +427,10 @@ export function DossierChecklistView({ procedureName, checklist, applicationId, 
           }}
           onSave={file => saveForm(editing.item, file, true)}
           onClose={() => setEditing(undefined)}
+          // AI-FORM-LINE-01: chỉ khi người dân đang điền (không chỉ xem) và hồ sơ còn sửa được.
+          lineAssist={!editing.readOnly && editable && applicationId && editing.item.formTemplateId
+            ? { applicationId, checklistId: editing.item.checklistId, templateId: editing.item.formTemplateId }
+            : undefined}
         />
       </Suspense>
     )}
