@@ -8,6 +8,7 @@ import { diffFieldLabel, diffValueText, humanizeFieldName } from '@/lib/api/work
 import { displayDocumentFileName } from '@/lib/documentFileName';
 import { formatDateTime } from '@/lib/dateFormat';
 import type { CommentDto } from '@/lib/api/workflow';
+import { DocxCompareModal } from './DocxCompareModal';
 
 // ---------------------------------------------------------------------------
 // Ghép tệp giữa hai lần gửi (DOC-FILEVER-01)
@@ -75,6 +76,10 @@ type Card = {
   verdict: Verdict;
 };
 
+/** Tờ khai Word bị thay ở một mục: so được nội dung nên mở 2 bản cạnh nhau có tô chỗ sửa */
+type DocxCompareTarget = { checklistId: string; label: string; before: FileVersionDto; after: FileVersionDto };
+const isDocxSubmission = (file?: FileVersionDto) => file?.sourceType === 'SUBMISSION' && /\.docx$/i.test(file.fileName);
+
 export function SubmissionReviewCompare({
   applicationId,
   fromVersion,
@@ -110,6 +115,7 @@ export function SubmissionReviewCompare({
   const [picking, setPicking] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [comparing, setComparing] = useState<FileChange>();
+  const [docxCompare, setDocxCompare] = useState<DocxCompareTarget>();
   const [composing, setComposing] = useState<string>();
   // Thẻ mở/đóng do người dùng chọn; chưa chọn thì theo mặc định (xem isOpen)
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -252,6 +258,7 @@ export function SubmissionReviewCompare({
               onCompose={() => setComposing(card.targetId)}
               onCloseComposer={() => setComposing(undefined)}
               onCompare={setComparing}
+              onCompareDocx={setDocxCompare}
               renderTargetComments={renderTargetComments}
             />
           ))}
@@ -276,6 +283,7 @@ export function SubmissionReviewCompare({
                   onCompose={() => setComposing(card.targetId)}
                   onCloseComposer={() => setComposing(undefined)}
                   onCompare={setComparing}
+                  onCompareDocx={setDocxCompare}
                   renderTargetComments={renderTargetComments}
                 />
               ))}
@@ -296,6 +304,18 @@ export function SubmissionReviewCompare({
         </>
       )}
 
+      {docxCompare && (
+        <DocxCompareModal
+          applicationId={applicationId}
+          before={docxCompare.before}
+          after={docxCompare.after}
+          checklistId={docxCompare.checklistId}
+          label={docxCompare.label}
+          fromVersion={fromVersion}
+          toVersion={toVersion}
+          onClose={() => setDocxCompare(undefined)}
+        />
+      )}
       {comparing && (
         <CompareFilesModal applicationId={applicationId} change={comparing} fromVersion={fromVersion} toVersion={toVersion} onClose={() => setComparing(undefined)} />
       )}
@@ -325,10 +345,10 @@ const verdictView: Record<Verdict, { label: string; className: string; icon: Rea
 const verdictBadge: Record<Verdict, 'warning' | 'neutral' | 'success' | 'info'> = { missing: 'warning', unknown: 'neutral', changed: 'success', other: 'info', none: 'neutral' };
 
 function ReviewCard({
-  card, applicationId, fromVersion, toVersion, open, onToggle, canComment, composing, onCompose, onCloseComposer, onCompare, renderTargetComments,
+  card, applicationId, fromVersion, toVersion, open, onToggle, canComment, composing, onCompose, onCloseComposer, onCompare, onCompareDocx, renderTargetComments,
 }: {
   card: Card; applicationId: string; fromVersion: number; toVersion: number; open: boolean; onToggle: () => void; canComment: boolean; composing: boolean;
-  onCompose: () => void; onCloseComposer: () => void; onCompare: (change: FileChange) => void;
+  onCompose: () => void; onCloseComposer: () => void; onCompare: (change: FileChange) => void; onCompareDocx: (target: DocxCompareTarget) => void;
   renderTargetComments: (targetId: string, label: string, composerOpen: boolean, close: () => void) => ReactNode;
 }) {
   const view = verdictView[card.verdict];
@@ -421,11 +441,18 @@ function ReviewCard({
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{file.sourceType === 'SUBMISSION' ? 'Tờ khai' : 'Giấy tờ tải lên'}</p>
                   <p className="text-sm font-medium text-slate-800 break-all" title={file.fileName}>{displayDocumentFileName(file.fileName)}</p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Badge variant={fileKindView[change.kind].variant} className="px-2 py-0.5 text-xs">{fileKindView[change.kind].label}</Badge>
-                  <Button size="small" variant="outline" onClick={() => onCompare(change)}>
-                    {change.before && change.after ? 'Mở 2 bản' : 'Mở tệp'}
-                  </Button>
+                  {/* Một nút: tờ khai Word bị thay thì mở 2 bản cạnh nhau có tô chỗ sửa; tệp khác mở xem như cũ */}
+                  {card.kind === 'checklist' && change.kind === 'replaced' && change.before && change.after && isDocxSubmission(change.after) ? (
+                    <Button size="small" onClick={() => onCompareDocx({ checklistId: card.id, label: card.label, before: change.before!, after: change.after! })}>
+                      So sánh 2 bản
+                    </Button>
+                  ) : (
+                    <Button size="small" variant="outline" onClick={() => onCompare(change)}>
+                      {change.before && change.after ? 'Mở 2 bản' : 'Mở tệp'}
+                    </Button>
+                  )}
                 </div>
               </div>
             </div>

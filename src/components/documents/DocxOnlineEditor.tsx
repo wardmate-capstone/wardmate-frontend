@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { HighlightRange } from '@docx-editor.dev/react';
 import {
   DocxEditor,
   runToolbarCommand,
@@ -38,6 +39,7 @@ import {
   Sparkle,
   PaperPlaneRight,
   Copy,
+  GitDiff,
 } from '@phosphor-icons/react';
 import { Button } from '@/components/ui';
 import { BrandMark } from '@/components/brand/BrandMark';
@@ -52,6 +54,9 @@ import {
   type DocxComment,
   type DocxCommentDraft,
 } from '@/lib/docxComments';
+import { DocumentFilePreview } from '@/components/documents/DocumentFilePreview';
+import { DocxChangeList, usePreviewHighlights, type DocxChange } from '@/components/documents/DocxChangeHighlights';
+import { clearEditorChanges, paintEditorChanges, revealEditorChange } from '@/components/documents/editorDiffHighlights';
 import {
   aiOcrApi,
   citizenAiError,
@@ -157,6 +162,21 @@ const vi = {
   },
 };
 
+/**
+ * So sánh với lần gửi trước (cán bộ thụ lý): bản cũ chỉ xem bên trái, bản đang mở (mới) vẫn sửa/bình luận;
+ * đoạn thay đổi tô ở cả hai bên, danh sách bên phải bấm để cùng cuộn tới.
+ */
+export interface DocxEditorCompare {
+  previousTitle: string;
+  previousKey: string;
+  previousFileName: string;
+  loadPrevious: (signal: AbortSignal) => Promise<{ blob: Blob; fileName: string }>;
+  /** Dòng của API so sánh tờ khai; `undefined` khi đang tải */
+  changes?: DocxChange[];
+  error?: string;
+  onRetry?: () => void;
+}
+
 export interface DocxOnlineEditorProps {
   sourceKey: string;
   title: string;
@@ -175,6 +195,7 @@ export interface DocxOnlineEditorProps {
   commentable?: boolean;
   /** AI-FORM-LINE-01: chỉ truyền cho người dân đang điền tờ khai của hồ sơ còn sửa được (không truyền ở màn cán bộ). */
   lineAssist?: { applicationId: string; checklistId: string; templateId: string };
+  compare?: DocxEditorCompare;
 }
 
 export default function DocxOnlineEditor({
@@ -193,6 +214,7 @@ export default function DocxOnlineEditor({
   saveAndCloseLabel,
   commentable = false,
   lineAssist,
+  compare,
 }: DocxOnlineEditorProps) {
   const editorRef = useRef<DocxEditorRef>(null);
   const loader = useRef(load);
@@ -211,8 +233,14 @@ export default function DocxOnlineEditor({
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
   const [zoom, setZoom] = useState<number | 'fit'>('fit');
-  const [compatibilityWarning, setCompatibilityWarning] = useState(false);
-  const [panel, setPanel] = useState<'reference' | 'comments' | 'ai' | null>(referenceData && referenceData.length > 0 ? 'reference' : null);
+  const [panel, setPanel] = useState<'reference' | 'comments' | 'ai' | 'changes' | null>(referenceData && referenceData.length > 0 ? 'reference' : null);
+  // So sánh lần gửi trước: khung bản cũ, chỗ đang chọn, vị trí tô trong trình soạn thảo
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [oldDoc, setOldDoc] = useState<Document>();
+  const [activeChange, setActiveChange] = useState<string>();
+  const [newRanges, setNewRanges] = useState<Map<string, HighlightRange[]>>();
+  const [paintTick, setPaintTick] = useState(0);
+  const oldSide = usePreviewHighlights(compareOpen ? oldDoc : undefined, compare?.changes, 'old', activeChange);
   const [comments, setComments] = useState<DocxComment[]>([]);
   const [drafts, setDrafts] = useState<DocxCommentDraft[]>([]);
   const [composer, setComposer] = useState<Omit<DocxCommentDraft, 'key' | 'text' | 'createdAt'>>();
@@ -246,10 +274,11 @@ export default function DocxOnlineEditor({
     setSnapshot(undefined);
     setDirty(false);
     setSaved(false);
-    setCompatibilityWarning(false);
     setComments([]);
     setDrafts([]);
     setComposer(undefined);
+    setNewRanges(undefined);
+    setActiveChange(undefined);
     source.current = undefined;
     // Đổi tờ khai/mẫu/hồ sơ: hủy câu hỏi AI đang chờ và xóa hội thoại của tờ khai cũ.
     aiAbort.current?.abort();
@@ -299,14 +328,14 @@ export default function DocxOnlineEditor({
     unsubscribe.current.forEach((dispose) => dispose());
     const update = () => setSnapshot(editor.snapshot());
     update();
+    setPaintTick((tick) => tick + 1);
     unsubscribe.current = [
       editor.on('selectionChange', update),
       editor.on('change', update),
       editor.on('error', () => {
+        // Lỗi hiển thị nhỏ (đồ họa khác Word) không báo nữa theo yêu cầu 11/12; chỉ báo khi không mở được tài liệu
         if (editor.snapshot().parseError) {
           setError('Không mở được tài liệu. Hãy tải về và mở bằng Word để kiểm tra.');
-        } else {
-          setCompatibilityWarning(true);
         }
       }),
     ];
@@ -600,6 +629,38 @@ export default function DocxOnlineEditor({
     try { editorRef.current?.getEditor()?.clearAnchorHighlight({ animation: false }); } catch { /* đã đóng */ }
   }, []);
 
+  // Có chỗ thay đổi so với lần gửi trước (dữ liệu có thể về sau khi đã mở): tự mở bản cũ + danh sách một lần
+  const compareChanges = compare?.changes;
+  const hasChanges = Boolean(compareChanges?.length);
+  useEffect(() => {
+    if (!hasChanges) return;
+    setCompareOpen(true);
+    setPanel('changes');
+  }, [hasChanges]);
+
+  // Tô chỗ thay đổi so với lần gửi trước trong bản đang mở (chỉ lớp hiển thị, không lưu vào tệp)
+  useEffect(() => {
+    const editor = editorRef.current?.getEditor();
+    if (!editor || !bytes || !compareChanges || !paintTick) return;
+    let cancelled = false;
+    paintEditorChanges(editor, bytes, compareChanges)
+      .then((ranges) => { if (!cancelled) setNewRanges(ranges); })
+      .catch(() => { if (!cancelled) setNewRanges(new Map()); });
+    return () => {
+      cancelled = true;
+      try { clearEditorChanges(editor); } catch { /* trình soạn thảo đã đóng */ }
+    };
+  }, [bytes, compareChanges, paintTick]);
+
+  function selectChange(key: string) {
+    setActiveChange(key);
+    const editor = editorRef.current?.getEditor();
+    if (editor) {
+      try { revealEditorChange(editor, newRanges?.get(key), true); } catch { /* vị trí không còn hợp lệ sau khi sửa */ }
+    }
+    oldSide.reveal(key);
+  }
+
   return (
     <div
       className="fixed inset-0 z-[10000] flex flex-col bg-slate-900/40 backdrop-blur-none text-slate-900 select-none overflow-hidden animate-in fade-in duration-150"
@@ -729,6 +790,28 @@ export default function DocxOnlineEditor({
             >
               <SidebarSimple size={16} weight="bold" />
               <span className="hidden lg:inline">Đối chiếu thông tin</span>
+            </Button>
+          )}
+
+          {/* So sánh với lần gửi trước: hiện bản cũ bên trái + danh sách thay đổi */}
+          {compare && (
+            <Button
+              size="small"
+              variant={compareOpen ? 'primary' : 'outline'}
+              aria-pressed={compareOpen}
+              onClick={() => {
+                const next = !compareOpen;
+                setCompareOpen(next);
+                setPanel((current) => (next ? 'changes' : current === 'changes' ? null : current));
+              }}
+              className="gap-1.5 text-xs"
+              title="Hiện hoặc ẩn bản lần gửi trước và các chỗ thay đổi"
+            >
+              <GitDiff size={16} weight="bold" />
+              <span className="hidden lg:inline">So sánh lần gửi trước</span>
+              {compare.changes && compare.changes.length > 0 && (
+                <span className="rounded-full bg-white/80 px-1.5 text-[11px] font-bold text-red-800 ring-1 ring-red-200">{compare.changes.length}</span>
+              )}
             </Button>
           )}
 
@@ -927,24 +1010,34 @@ export default function DocxOnlineEditor({
         </div>
       )}
 
-      {snapshot?.hasReviewContent && (
-        <div className="flex shrink-0 items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-900">
-          <Info size={16} weight="bold" className="shrink-0 text-amber-700" />
-          <p>Tài liệu có bình luận hoặc theo dõi thay đổi. Nội dung bình luận xem ở bảng “Bình luận”; vị trí đánh dấu và theo dõi thay đổi xem đầy đủ khi tải về mở bằng Word.</p>
-        </div>
-      )}
-
-      {compatibilityWarning && (
-        <div className="flex shrink-0 items-center gap-2 border-b border-amber-200 bg-amber-50/80 px-4 py-1.5 text-xs text-amber-900">
-          <Info size={16} className="shrink-0 text-amber-700" />
-          <p>Một số chi tiết đồ họa có thể hiển thị khác biệt so với Microsoft Word. Hãy đối chiếu bản in hoặc bản tải về trước khi chốt hồ sơ.</p>
-        </div>
-      )}
-
       {/* ======================================================== */}
       {/* 3. MAIN WORKSPACE CANVAS + OPTIONAL REFERENCE DRAWER     */}
       {/* ======================================================== */}
       <div className="relative flex flex-1 min-h-0 bg-slate-200/90 overflow-hidden">
+        {/* Bản lần gửi trước (chỉ xem): đoạn sửa tô vàng, đoạn đã xóa tô đỏ */}
+        {compare && compareOpen && (
+          <section
+            aria-label={compare.previousTitle}
+            className="hidden min-h-0 w-[38%] shrink-0 flex-col border-r-2 border-slate-400 bg-slate-100 md:flex"
+          >
+            <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3">
+              <p className="truncate text-xs font-bold text-slate-800">{compare.previousTitle}</p>
+              <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">Chỉ xem</span>
+            </div>
+            {/* Khung gọn: chỉ tài liệu, giãn hết chiều cao (không nút tải xuống / thu phóng) */}
+            <div className="min-h-0 flex-1 overflow-hidden p-2">
+              <DocumentFilePreview
+                fileId={`compare-previous-${compare.previousKey}`}
+                fileName={compare.previousFileName}
+                load={compare.loadPrevious}
+                onDocxReady={setOldDoc}
+                frameClassName="h-full min-h-64"
+                bare
+              />
+            </div>
+          </section>
+        )}
+
         {/* Editor Main Canvas */}
         <main
           ref={mainRef}
@@ -958,6 +1051,11 @@ export default function DocxOnlineEditor({
             }
           }}
         >
+          {compare && compareOpen && (
+            <p className="pointer-events-none absolute left-3 top-2 z-10 hidden rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-slate-800 shadow-sm ring-1 ring-slate-200 md:block">
+              Bản mới (đang mở){canComment ? ' · bôi đen để bình luận' : ''}
+            </p>
+          )}
           {loading && (
             <div className="flex h-full flex-col items-center justify-center gap-3 bg-slate-100 text-slate-600">
               <div className="size-8 animate-spin rounded-full border-3 border-red-800 border-t-transparent" />
@@ -984,6 +1082,8 @@ export default function DocxOnlineEditor({
               zoomMode={zoom === 'fit' ? 'auto' : { type: 'fixed' }}
               onReady={ready}
               onChange={(change) => {
+                // Nạp lại / làm mới tài liệu xóa mọi vùng tô: tô lại chỗ thay đổi so với lần gửi trước
+                if (change.source) setPaintTick((tick) => tick + 1);
                 if (!change.source) {
                   revision.current++;
                   setDirty(true);
@@ -1065,6 +1165,42 @@ export default function DocxOnlineEditor({
                 ))}
               </div>
             </div>
+          </aside>
+        )}
+
+        {/* Danh sách chỗ thay đổi so với lần gửi trước */}
+        {compare && panel === 'changes' && (
+          <aside aria-label="Chỗ thay đổi so với lần gửi trước" className={sidePanelClass}>
+            <div className="flex h-12 shrink-0 items-center justify-between border-b border-slate-200 bg-slate-50 px-4">
+              <div className="flex items-center gap-2">
+                <GitDiff size={18} weight="bold" className="text-red-800" />
+                <h3 className="text-xs font-bold text-slate-900 sm:text-sm">So sánh lần gửi trước</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPanel(null)}
+                className="rounded-md p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                aria-label="Đóng danh sách thay đổi"
+              >
+                <X size={16} weight="bold" />
+              </button>
+            </div>
+            <DocxChangeList
+              className="flex-1"
+              changes={compare.changes}
+              isPending={!compare.changes && !compare.error}
+              error={compare.error}
+              onRetry={compare.onRetry}
+              active={activeChange}
+              onSelect={selectChange}
+              canJump={newRanges || oldSide.targets ? (key) => Boolean(newRanges?.get(key)?.length || oldSide.targets?.get(key)?.length) : undefined}
+              emptyText="Chữ trong tờ khai không đổi so với lần gửi trước."
+            />
+            {canComment && (
+              <p className="border-t border-slate-200 bg-amber-50/70 px-3 py-2 text-[11px] leading-relaxed text-amber-900">
+                Thấy chỗ sai: bôi đen đoạn đó ở bản mới rồi bấm “Thêm bình luận”.
+              </p>
+            )}
           </aside>
         )}
 

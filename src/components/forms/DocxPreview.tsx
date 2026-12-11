@@ -5,8 +5,17 @@ import { appendDocxEmbeddedHtml, readDocxEmbeddedHtml } from '@/lib/docxEmbedded
 const frameHtml = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:;"><style>html,body{margin:0;background:#e2e8f0}body{overflow:auto}.docx-wrapper{width:max-content;min-width:100%;box-sizing:border-box;padding:20px!important}section.docx{margin-bottom:20px!important}a{pointer-events:none}</style></head><body><div id="styles"></div><div id="document"></div></body></html>`;
 
 /** Isolate document CSS/links from the application; no scripts or network in the frame. */
-export function DocxPreview({ blob }: { blob: Blob }) {
+export function DocxPreview({ blob, onReady, frameClassName = 'h-[55dvh] min-h-72', bare = false }: {
+  blob: Blob;
+  /** Gọi mỗi lần dựng xong (kể cả dựng lại), trả về tài liệu trong khung để tô/cuộn tới đoạn. */
+  onReady?: (doc: Document) => void;
+  frameClassName?: string;
+  /** Chỉ hiện tài liệu (bỏ dòng ghi chú và nút thu phóng; luôn vừa khung), dùng cho khung so sánh gọn. */
+  bare?: boolean;
+}) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const onReadyRef = useRef(onReady);
+  useEffect(() => { onReadyRef.current = onReady; });
   const generation = useRef(0);
   const effectiveZoom = useRef(1);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -53,20 +62,21 @@ export function DocxPreview({ blob }: { blob: Blob }) {
         return;
       }
       setStatus('ready');
+      onReadyRef.current?.(document);
     } catch {
       if (element.isConnected && generation.current === current) setStatus('error');
     }
   };
 
-  return <div className="space-y-3">
-    <div className="flex flex-wrap items-center justify-between gap-2">
+  return <div className={bare ? 'h-full' : 'space-y-3'}>
+    {!bare && <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-sm text-slate-600">Bản xem trước có thể khác đôi chút so với Word.</p>
       <div className="flex gap-1" aria-label="Thu phóng bản xem trước">
         <Button size="small" variant="ghost" disabled={status !== 'ready'} aria-label="Thu nhỏ" onClick={() => setZoom(Math.max(Math.min(5, effectiveZoom.current * 100), Math.round(effectiveZoom.current * 100 - 10)))}>−</Button>
         <Button size="small" variant="outline" disabled={status !== 'ready'} onClick={() => setZoom('fit')}>{zoom === 'fit' ? 'Vừa khung' : `${zoom}% · Vừa khung`}</Button>
         <Button size="small" variant="ghost" disabled={status !== 'ready'} aria-label="Phóng to" onClick={() => setZoom(Math.min(200, Math.round(effectiveZoom.current * 100 + 10)))}>+</Button>
       </div>
-    </div>
+    </div>}
     {status === 'loading' && (
       <div role="status" aria-label="Đang dựng bản xem trước" className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <Skeleton className="h-6 w-1/3" />
@@ -80,6 +90,6 @@ export function DocxPreview({ blob }: { blob: Blob }) {
       </div>
     )}
     {status === 'error' && <ErrorAlert retryLabel="Thử dựng lại" onRetry={() => void render()}>Không thể xem trước tệp Word này trên web. Hãy tải tệp xuống và mở bằng Word.</ErrorAlert>}
-    <iframe ref={frame} title="Nội dung biểu mẫu Word" sandbox="allow-same-origin" referrerPolicy="no-referrer" srcDoc={frameHtml} onLoad={() => void render()} className={`h-[55dvh] min-h-72 w-full rounded-xl border border-slate-200 bg-slate-200 ${status === 'error' ? 'hidden' : status === 'loading' ? 'invisible' : ''}`} />
+    <iframe ref={frame} title="Nội dung biểu mẫu Word" sandbox="allow-same-origin" referrerPolicy="no-referrer" srcDoc={frameHtml} onLoad={() => void render()} className={`${frameClassName} w-full rounded-xl border border-slate-200 bg-slate-200 ${status === 'error' ? 'hidden' : status === 'loading' ? 'invisible' : ''}`} />
   </div>;
 }

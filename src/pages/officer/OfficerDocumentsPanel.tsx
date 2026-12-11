@@ -3,7 +3,7 @@ import { lazy, Suspense, useRef, useState, type ReactNode } from 'react';
 import { displayDocumentFileName } from '@/lib/documentFileName';
 import { formatDateTime } from '@/lib/dateFormat';
 import { Badge, Button, ListSkeleton } from '@/components/ui';
-import { useApplicationContents, useDocumentMutations, useOfficerSubmissions } from '@/hooks/useDocumentForms';
+import { useApplicationContents, useDocumentMutations, useFileVersionDiff, useFileVersions, useOfficerSubmissions } from '@/hooks/useDocumentForms';
 import { documentFormApi, documentFormError, submissionStatusLabel, validateDocumentFile } from '@/lib/api/documentForms';
 import { DocumentFilePreview } from '@/components/documents/DocumentFilePreview';
 import { DocumentAiVerificationCard } from '@/components/documents/DocumentAiVerificationCard';
@@ -43,7 +43,6 @@ export function OfficerDocumentsPanel({
   readOnly,
   canVerify = false,
   onComment,
-  referenceData,
   checklists = [],
   renderTargetComments,
   openCommentCount,
@@ -56,7 +55,6 @@ export function OfficerDocumentsPanel({
   readOnly: boolean;
   canVerify?: boolean;
   onComment: (checklistId: string) => void;
-  referenceData?: { label: string; value: string }[];
   checklists?: DocumentChecklistGroup[];
   /** Hiển thị nhận xét + ô nhập nhận xét ngay dưới tiêu đề mục giấy tờ */
   renderTargetComments?: (checklistId: string, title: string, composerOpen: boolean, closeComposer: () => void) => ReactNode;
@@ -76,7 +74,12 @@ export function OfficerDocumentsPanel({
   const [revision, setRevision] = useState(0);
   const lock = useRef(false);
   const user = useAuthStore(s => s.user);
-  const [editing, setEditing] = useState<{ id: string; name: string }>();
+  const [editing, setEditing] = useState<{ id: string; name: string; checklistId?: string | null }>();
+  // So sánh với lần gửi trước trong trình soạn thảo: tờ khai Word cùng mục ở lần gửi trước + thay đổi theo đoạn
+  const compareFrom = editing?.checklistId && previousVersion ? previousVersion : 0;
+  const previousFiles = useFileVersions(applicationId, compareFrom);
+  const editingDiff = useFileVersionDiff(applicationId, compareFrom, compareFrom + 1, compareFrom ? editing?.checklistId ?? undefined : undefined);
+  const previousFile = previousFiles.data?.find(x => x.sourceType === 'SUBMISSION' && x.checklistId === editing?.checklistId && /\.docx$/i.test(x.fileName));
   const [retryFiles, setRetryFiles] = useState<Record<string, File | undefined>>({});
   const documents = contents.data?.supportingDocuments ?? [];
   // Chỉ tờ khai có thời điểm gửi; giấy tờ tải lên chưa có ngày nên chưa đánh dấu được (đã ghi yêu cầu BE)
@@ -137,7 +140,7 @@ export function OfficerDocumentsPanel({
                 size="small"
                 variant="outline"
                 className="gap-1.5 border-red-200 text-red-700 hover:bg-red-50"
-                onClick={() => setEditing({ id: item.id, name: item.fileName })}
+                onClick={() => setEditing({ id: item.id, name: item.fileName, checklistId: item.checklistId })}
               >
                 <ChatCircleDots size={16} aria-hidden="true" />
                 <span>Chú thích & nhận xét Word</span>
@@ -373,9 +376,17 @@ export function OfficerDocumentsPanel({
           title={editing.name}
           subtitle={applicationNumber ? `Hồ sơ ${applicationNumber}` : undefined}
           author={user?.profile?.fullName || user?.username || 'Cán bộ thụ lý'}
-          referenceData={referenceData}
           readOnly={readOnly}
           commentable
+          compare={previousFile && {
+            previousTitle: `Lần gửi ${compareFrom} (bản cũ)`,
+            previousKey: previousFile.id,
+            previousFileName: previousFile.fileName,
+            loadPrevious: signal => documentFormApi.downloadFileVersion(applicationId, previousFile.id, signal),
+            changes: editingDiff.data,
+            error: editingDiff.isError ? documentFormError(editingDiff.error) : undefined,
+            onRetry: () => void editingDiff.refetch(),
+          }}
           load={signal => documentFormApi.officerDownloadSubmission(editing.id, signal)}
           onSave={async file => {
             if (!editable) throw new Error('Hồ sơ không còn cho phép chỉnh sửa. Vui lòng tải lại trạng thái.');

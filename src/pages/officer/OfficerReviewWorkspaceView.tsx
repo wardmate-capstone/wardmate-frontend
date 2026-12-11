@@ -735,7 +735,6 @@ export function OfficerReviewWorkspaceView({
               openCommentCount={openCountFor}
               updatedSince={previousSubmittedAt}
               previousVersion={version > 1 ? version - 1 : undefined}
-              referenceData={fields.map(f => ({ label: f.label, value: String(f.value || 'Chưa có thông tin') }))}
               checklists={checklists.map(x => ({
                 id: x.id,
                 title: x.title || x.code || 'Giấy tờ',
