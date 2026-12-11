@@ -1,15 +1,7 @@
 import { useState } from 'react';
-import { Sparkle } from '@phosphor-icons/react';
 import { Button, textareaClass } from '@/components/ui';
 import { formatDateTime } from '@/lib/dateFormat';
 import type { CommentDto } from '@/lib/api/workflow';
-
-export const QUICK_COMMENT_TEMPLATES = [
-  'Ảnh chụp/bản scan chưa rõ nét, vui lòng chụp lại góc thẳng đủ 4 góc.',
-  'Cần ký và ghi rõ họ tên người làm đơn ở trang cuối.',
-  'Thông tin họ tên hoặc ngày sinh chưa khớp chính xác với CCCD.',
-  'Vui lòng tải lại bản chính hoặc bản sao có chứng thực theo đúng quy định.',
-];
 
 /**
  * Nhận xét gắn trực tiếp với một mục (giấy tờ trong danh mục hoặc trường tờ khai).
@@ -78,20 +70,6 @@ export function TargetComments({
           <label htmlFor={textId} className="block text-xs font-bold text-slate-700">
             Nhận xét mới cho: <span className="font-semibold text-slate-900">{label}</span>
           </label>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Sparkle className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-            {QUICK_COMMENT_TEMPLATES.map((tpl, idx) => (
-              <button
-                key={idx}
-                type="button"
-                title={tpl}
-                onClick={() => setText(current => (current ? `${current}\n${tpl}` : tpl))}
-                className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-700 transition hover:border-slate-300 hover:bg-slate-100"
-              >
-                + {tpl.slice(0, 36)}…
-              </button>
-            ))}
-          </div>
           <textarea
             id={textId}
             rows={3}

@@ -26,7 +26,7 @@ import { documentFormError } from '@/lib/api/documentForms';
 import { aiOcrApi, getAiRetryAfterSeconds, type DossierAssistResultDto } from '@/lib/api/aiOcr';
 import type { OfficerApplication, OfficerReviewComment } from '@/types/officer';
 import type { CommentDto } from '@/lib/api/workflow';
-import { QUICK_COMMENT_TEMPLATES, TargetComments } from './TargetComments';
+import { TargetComments } from './TargetComments';
 import { SubmissionReviewCompare } from './SubmissionReviewCompare';
 import {
   ArrowLeft,
@@ -38,7 +38,6 @@ import {
   GitDiff,
   ListChecks,
   ShieldCheck,
-  Sparkle,
   Warning,
 } from '@phosphor-icons/react';
 
@@ -63,12 +62,6 @@ const reasonSchema = z.object({
 });
 
 type Tab = 'consultations' | 'info' | 'documents' | 'comments' | 'versions' | 'timeline' | 'pdf';
-
-const QUICK_REVISION_TEMPLATES = [
-  'Ảnh chụp/bản scan giấy tờ bị mờ, lóa hoặc mất góc, không đối chiếu được thông tin.',
-  'Tờ khai còn thiếu chữ ký hoặc thông tin chưa trùng khớp với giấy tờ tùy thân.',
-  'Thiếu thành phần hồ sơ bắt buộc theo quy định, vui lòng bổ sung đầy đủ.',
-];
 
 export function OfficerReviewWorkspaceView({
   application,
@@ -701,11 +694,6 @@ export function OfficerReviewWorkspaceView({
               error={dossierAiError}
               retryCountdown={retryCountdown}
               onRunReview={() => void handleRunDossierAi()}
-              onApplyComment={suggested => {
-                commentForm.setValue('commentText', suggested);
-                setTab('comments');
-                toast.success('Đã chèn nội dung gợi ý vào ô nhận xét.');
-              }}
               canReview={canVerifyAi}
               disabled={busy || writing}
             />
@@ -943,31 +931,6 @@ export function OfficerReviewWorkspaceView({
                 {commentForm.formState.errors.targetId?.message}
               </p>
 
-              {/* Quick Suggestion Chips */}
-              {editable && (
-                <div className="space-y-1.5">
-                  <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-                    <Sparkle className="h-3.5 w-3.5 text-amber-500" />
-                    Gợi ý nhận xét nhanh:
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {QUICK_COMMENT_TEMPLATES.map((tpl, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => {
-                          const current = commentForm.getValues('commentText');
-                          commentForm.setValue('commentText', current ? `${current}\n${tpl}` : tpl, { shouldDirty: true });
-                        }}
-                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs leading-snug text-slate-700 transition hover:border-slate-300 hover:bg-slate-100"
-                      >
-                        + {tpl}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label htmlFor="comment-text-input" className="block text-xs font-bold text-slate-700">
@@ -1194,22 +1157,6 @@ export function OfficerReviewWorkspaceView({
               <label className="block text-sm font-semibold text-slate-800" htmlFor="decision-revision-reason">
                 Lý do yêu cầu bổ sung <span className="text-red-500">*</span>
               </label>
-
-              {/* Mẫu nhanh hành chính */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-slate-400">Mẫu nhanh:</span>
-                {QUICK_REVISION_TEMPLATES.map((tpl, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => reasonForm.setValue('reason', tpl, { shouldValidate: true, shouldDirty: true })}
-                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs leading-snug text-slate-700 transition hover:border-slate-300 hover:bg-slate-100"
-                    title={tpl}
-                  >
-                    {tpl}
-                  </button>
-                ))}
-              </div>
 
               <textarea
                 id="decision-revision-reason"
