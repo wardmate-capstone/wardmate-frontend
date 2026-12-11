@@ -48,8 +48,9 @@ interface OfficerApplicationListViewProps {
 export type QueueTab = 'my-categories' | 'mine' | 'ward';
 
 const QUEUE_TABS: { id: QueueTab; label: string }[] = [
-  { id: 'my-categories', label: 'Lĩnh vực của tôi' },
+  // Thứ tự cố định: hồ sơ mình đang xử lý trước, rồi lĩnh vực của tôi, rồi toàn phường.
   { id: 'mine', label: 'Đang xử lý của tôi' },
+  { id: 'my-categories', label: 'Lĩnh vực của tôi' },
   { id: 'ward', label: 'Toàn phường' },
 ];
 

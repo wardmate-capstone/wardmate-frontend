@@ -120,7 +120,7 @@ export const OfficerPage: React.FC = () => {
   const [queuePage, setQueuePage] = useState(1);
   const [submittedRange, setSubmittedRange] = useState({ from: '', to: '' });
   // Tab mặc định ưu tiên lĩnh vực của cán bộ (ưu tiên mềm: vẫn xem/nhận được lĩnh vực khác ở tab Toàn phường).
-  const [queueTab, setQueueTab] = useState<QueueTab>('my-categories');
+  const [queueTab, setQueueTab] = useState<QueueTab>('mine');
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [overdueOnly, setOverdueOnly] = useState(false);
   const myCategoryIds = useMemo(() => user?.assignedCategories ?? [], [user?.assignedCategories]);
