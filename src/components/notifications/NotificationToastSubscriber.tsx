@@ -4,7 +4,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/components/ui/Toast';
 import { useAuthStore } from '@/stores/authStore';
 import { useNotificationStore } from '@/stores/notificationStore';
-import { type NotificationDto, resolveNotificationUrl } from '@/lib/api/notifications';
+import { HOLIDAY_NOTIFICATION_TITLE, type NotificationDto, resolveNotificationUrl } from '@/lib/api/notifications';
+import { holidayNoticeShown } from '@/components/staffing/HolidayLoginNotice';
 import { Bell, ArrowRight, X } from '@phosphor-icons/react';
 
 export const NotificationToastSubscriber: React.FC = () => {
@@ -28,11 +29,14 @@ export const NotificationToastSubscriber: React.FC = () => {
 
   useEffect(() => {
     setOnNotificationReceived((notification: NotificationDto) => {
-      const staffing = notification.type === 'SYSTEM_ALERT' && notification.title === 'Cập nhật lịch và nghỉ phép';
-      if (staffing) {
+      const holiday = notification.type === 'SYSTEM_ALERT' && notification.title === HOLIDAY_NOTIFICATION_TITLE;
+      const staffing = holiday || (notification.type === 'SYSTEM_ALERT' && notification.title === 'Cập nhật lịch và nghỉ phép');
+      if (staffing && !holiday) {
         void queryClient.invalidateQueries({ queryKey: ['staffing'] });
         void queryClient.invalidateQueries({ queryKey: ['workflow'] });
       }
+      // Banner ngày lễ đã hiện trong phiên: thông báo vẫn vào chuông, không bật thêm toast trùng nội dung.
+      if (holiday && holidayNoticeShown(user?.id)) return;
       // Hiển thị Toast nổi ở góc trên bên phải
       toast.custom(
         (t) => (
@@ -92,7 +96,7 @@ export const NotificationToastSubscriber: React.FC = () => {
     return () => {
       setOnNotificationReceived(undefined);
     };
-  }, [setOnNotificationReceived, markRead, navigate, user?.roles, queryClient]);
+  }, [setOnNotificationReceived, markRead, navigate, user?.roles, user?.id, queryClient]);
 
   return null;
 };

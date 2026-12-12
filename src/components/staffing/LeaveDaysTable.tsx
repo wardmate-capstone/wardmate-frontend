@@ -80,10 +80,12 @@ type LeaveDaysQuery = {
   refetch: () => unknown;
 };
 
-export function LeaveDaysTable({ query, period, officerName }: {
+export function LeaveDaysTable({ query, period, officerName, approvedDays }: {
   query: LeaveDaysQuery;
   period: string;
   officerName?: (id: string) => string;
+  /** Số ngày nghỉ đã duyệt do BE tính theo ca thực tế (0,5 / 1 ngày); không quy đổi từ số giờ. */
+  approvedDays?: number;
 }) {
   const [page, setPage] = useState(1);
   const rows = query.data ?? [];
@@ -131,7 +133,7 @@ export function LeaveDaysTable({ query, period, officerName }: {
         </table>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg bg-slate-50 px-3 py-3 text-sm font-semibold text-slate-950">
           <span>Tổng thời gian nghỉ</span>
-          <span className="tabular-nums">{amount(totalMinutes / 60)} giờ ({amount(totalMinutes / DEFAULT_DAILY_MINUTES)} ngày công)</span>
+          <span className="tabular-nums">{amount(totalMinutes / 60)} giờ{approvedDays !== undefined ? ` · ${amount(approvedDays)} ngày nghỉ` : ''}</span>
         </div>
         {rows.length > pageSize && <Pagination page={currentPage} total={rows.length} pageSize={pageSize} onPageChange={setPage}
           unit={count} label="Phân trang danh sách ngày nghỉ" />}

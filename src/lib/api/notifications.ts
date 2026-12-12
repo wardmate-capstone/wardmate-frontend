@@ -49,6 +49,9 @@ export function isConnected(connection: HubConnection | null) {
  * Chuyển đổi actionUrl từ thông báo sang route hợp lệ trong SPA frontend.
  * Tránh trường hợp Backend gửi URL REST như "/applications/{id}" hoặc "/api/v1/..." làm người dùng bị 404.
  */
+/** Tiêu đề BE (AnalyticsSystem NotificationInboxWorker) cho thông báo ngày nghỉ lễ khi đăng nhập. */
+export const HOLIDAY_NOTIFICATION_TITLE = 'Thông báo ngày nghỉ lễ hôm nay';
+
 export function resolveNotificationUrl(
   notification: { actionUrl?: string | null; applicationId?: string | null; title?: string; content?: string; type?: string },
   roles?: string[]
@@ -63,6 +66,10 @@ export function resolveNotificationUrl(
     if (isManager) return `/manager?section=dispatch&applicationId=${encodeURIComponent(appId)}`;
     if (isOfficer) return `/officer?tab=workspace&applicationId=${encodeURIComponent(appId)}`;
     return `/citizen?section=dossiers_all&dossierId=${encodeURIComponent(appId)}`;
+  }
+  // HOLIDAY-QUOTA-1211: thông báo ngày nghỉ lễ khi đăng nhập (HOLIDAY_TODAY) → lịch ngày nghỉ của workspace.
+  if (notification.type === 'SYSTEM_ALERT' && notification.title === HOLIDAY_NOTIFICATION_TITLE) {
+    return isManager ? '/manager?section=closures' : isOfficer ? '/officer?section=closures' : '/';
   }
   // Staffing v3 notifications currently carry no resource ID or actionUrl.
   // Route to the matching list; never interpret a staffing event as a citizen application.

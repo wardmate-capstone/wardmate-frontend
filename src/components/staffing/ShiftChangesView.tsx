@@ -8,7 +8,8 @@ import { addCalendarDays, vietnamToday } from '@/lib/calendarRules';
 import { DEFAULT_SHIFTS } from '@/lib/defaultStaffSchedule';
 import { vietnamIso } from '@/lib/staffingValidation';
 import { shiftChangeStatuses, workScheduleApi, type ScheduleSlot, type ShiftChange, type ShiftChangeStatus } from '@/lib/api/workSchedules';
-import { staffingError, staffingErrorCode } from '@/lib/api/staffingError';
+import { isQuotaExceeded, staffingError, staffingErrorCode } from '@/lib/api/staffingError';
+import { LeaveQuotaPreview, OfficerQuotaInline } from './LeaveQuotaPanels';
 import { calendarDate, scheduleDay, scheduleTime } from '@/lib/scheduleCalendar';
 import { formatMinutes, periodMinutes } from '@/lib/scheduleHours';
 import { ActionForm, dateText, fieldClass, Pager, QueryState, StaffStatus, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
@@ -34,6 +35,8 @@ function ShiftLeaveSummary({ start, end, officer }: { start: string; end: string
 
 /** Lỗi gửi/xử lý yêu cầu nghỉ theo ca. BE chỉ trả mã chung nên không khẳng định một nguyên nhân cụ thể. */
 function shiftLeaveError(error: unknown, action: 'request' | 'decide'): string | undefined {
+  // HOLIDAY-QUOTA-1211: 400 (gửi) / 409 (duyệt) schedule.quota_exceeded — dùng câu chi tiết của BE (số ngày dự kiến, mức trần).
+  if (isQuotaExceeded(error)) return staffingError(error);
   const status = axios.isAxiosError(error) ? error.response?.status : undefined;
   if (staffingErrorCode(error) === 'schedule.changed') return action === 'request'
     ? 'Ca làm việc hoặc yêu cầu nghỉ đã thay đổi. Ca có thể đã bị hủy, đã bắt đầu, vừa được cập nhật, đã có yêu cầu đang chờ duyệt hoặc trùng thời gian nghỉ phép. Lịch và danh sách yêu cầu đã được làm mới; vui lòng đóng hộp thoại và kiểm tra lại.'
@@ -54,6 +57,7 @@ export function RequestShiftChange({ slot, onClose }: { slot: ScheduleSlot; onCl
     submit={v => workScheduleApi.requestChange({ shiftId: slot.shiftId, expectedVersion: slot.shiftVersion, reason: v.reason })}
     describeError={e => shiftLeaveError(e, 'request')} onClose={onClose}>
     <ShiftLeaveSummary start={slot.startsAt} end={slot.endsAt} />
+    <LeaveQuotaPreview startsAt={slot.startsAt} endsAt={slot.endsAt} />
     <p role="note" className="flex gap-2 rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm leading-6 text-blue-900"><Info size={18} className="mt-0.5 shrink-0" aria-hidden="true" />Ca làm việc chỉ được hủy sau khi yêu cầu được quản lý phê duyệt. Bạn có thể hủy yêu cầu khi đang chờ duyệt.</p>
   </ActionForm>;
 }
@@ -147,6 +151,7 @@ export function useShiftLeaveRequest({ enabled, onSent, onClose }: { enabled: bo
         })}</div>}
     </fieldset>
     {chosen && <p role="status" className="rounded-xl bg-slate-50 p-3 text-sm text-slate-900">Thời lượng xin nghỉ: <strong className="tabular-nums">{formatMinutes(chosen.minutes)}</strong> ({chosen.label}, {calendarDate(day)})</p>}
+    {chosen && <LeaveQuotaPreview startsAt={chosen.shift.startsAtUtc} endsAt={chosen.shift.endsAtUtc} />}
     <label className="staff-field">Lý do xin nghỉ<textarea rows={3} maxLength={2000} value={reason} disabled={busy} placeholder="Ví dụ: Có việc gia đình buổi sáng" className={fieldClass} onChange={e => { setReason(e.target.value); setError(''); }} /><span className="justify-self-end text-xs font-normal tabular-nums text-slate-500">{reason.length}/2000 ký tự</span></label>
     {error && <p role="alert" className="whitespace-pre-line text-sm text-red-800">{error}</p>}
   </div>;
@@ -209,6 +214,7 @@ export function ShiftChangesView() {
       submit={v => workScheduleApi.decideChange(decision.item.id, decision.value, v.reason)}
       describeError={e => shiftLeaveError(e, 'decide')} onClose={() => setDecision(undefined)}>
       <ShiftLeaveSummary start={decision.item.originalStart} end={decision.item.originalEnd} officer={manager ? name(decision.item.officerId) : undefined} />
+      {decision.value === 'APPROVED' && <OfficerQuotaInline officerId={decision.item.officerId} at={decision.item.originalStart} period={{ startsAt: decision.item.originalStart, endsAt: decision.item.originalEnd }} />}
     </ActionForm>}
   </div>;
 }

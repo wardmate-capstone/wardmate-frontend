@@ -15,8 +15,11 @@ export type ModalProps = {
   bodyClassName?: string;
   /** Nội dung phụ cạnh tiêu đề (badge trạng thái, nút tải lại…), nằm trước nút đóng. */
   headerAside?: ReactNode;
+  /** Ghi đè khoảng đệm phần đầu/chân (mặc định p-6), cho hộp thoại cần gọn hơn. */
+  headerClassName?: string;
+  footerClassName?: string;
 };
-export function Modal({ open, onOpenChange, title, description, trigger, children, footer, className, bodyClassName, headerAside }: ModalProps) {
+export function Modal({ open, onOpenChange, title, description, trigger, children, footer, className, bodyClassName, headerAside, headerClassName, footerClassName }: ModalProps) {
   const descriptionId = useId();
   const previousFocus = useRef<HTMLElement | null>(null);
   return (
@@ -33,14 +36,14 @@ export function Modal({ open, onOpenChange, title, description, trigger, childre
             }
           }}
           className={cn('fixed inset-0 z-[91] flex max-h-dvh flex-col bg-white shadow-xl sm:inset-auto sm:left-1/2 sm:top-1/2 sm:max-h-[85dvh] sm:w-[calc(100%-3rem)] sm:max-w-xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl', className)}>
-          <div className="border-b border-slate-200 p-6 pr-20">
+          <div className={cn('border-b border-slate-200 p-6 pr-20', headerClassName)}>
             {headerAside ? <div className="flex flex-wrap items-center gap-x-3 gap-y-2"><Dialog.Title className="text-xl font-bold text-slate-900">{title}</Dialog.Title>{headerAside}</div>
               : <Dialog.Title className="text-xl font-bold text-slate-900">{title}</Dialog.Title>}
             {description && <Dialog.Description id={descriptionId} className="mt-2 text-sm text-slate-600">{description}</Dialog.Description>}
           </div>
           <Dialog.Close aria-label="Đóng hộp thoại" className="absolute right-4 top-4 grid size-12 place-items-center rounded-xl text-slate-600 hover:bg-slate-100"><X size={22} aria-hidden="true" /></Dialog.Close>
           <div className={cn('min-h-0 flex-1 overflow-y-auto p-6', bodyClassName)}>{children}</div>
-          {footer && <div className="flex flex-wrap justify-end gap-3 border-t border-slate-200 p-6">{footer}</div>}
+          {footer && <div className={cn('flex flex-wrap justify-end gap-3 border-t border-slate-200 p-6', footerClassName)}>{footer}</div>}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

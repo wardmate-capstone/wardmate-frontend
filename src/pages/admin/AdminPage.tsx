@@ -24,6 +24,7 @@ import {
   Plus,
   ClockCounterClockwise,
   CalendarX,
+  CalendarCheck,
   GearSix,
   Heartbeat,
   ShieldCheck,
@@ -65,11 +66,13 @@ import { KnowledgeBaseView } from '@/components/ai/KnowledgeBaseView';
 import { AnalyticsJobsView } from './AnalyticsJobsView';
 import { NotificationDeliveriesView } from './NotificationDeliveriesView';
 import { CalendarClosuresView } from '@/components/staffing/CalendarClosuresView';
+import { GlobalLeaveQuotaView } from '@/components/staffing/LeaveQuotaSettings';
 import { CreateStaffAccountModal } from './CreateStaffAccountModal';
 
 type SectionId =
   | "system-settings"
   | "closures"
+  | "leave-quotas"
   | "analytics-jobs"
   | "overview"
   | "procedures"
@@ -122,6 +125,7 @@ const navigation: WorkspaceNavGroup<SectionId>[] = [
       { id: "analytics-jobs", label: "Cập nhật thống kê", icon: ArrowsClockwise, fallbackRoles: ['IT_ADMIN'] },
       { id: "notification-deliveries", label: "Phát thông báo", icon: Broadcast, permissions: ['notifications.deliveries.read'], fallbackRoles: ['IT_ADMIN'] },
       { id: "closures", label: "Lịch ngày lễ toàn quốc", icon: CalendarX, permissions: ['workflow.calendar.manage'] },
+      { id: "leave-quotas", label: "Hạn mức nghỉ phép", icon: CalendarCheck, permissions: ['workflow.calendar.manage'] },
       { id: "integrations", label: "Giám sát dịch vụ", icon: Heartbeat, fallbackRoles: ['IT_ADMIN'] },
       { id: "system-settings", label: "Cấu hình hệ thống", icon: GearSix, fallbackRoles: ['IT_ADMIN'] },
       { id: "audit", label: "Nhật ký hoạt động", icon: ClockCounterClockwise, fallbackRoles: ['IT_ADMIN'] },
@@ -141,6 +145,7 @@ const navigation: WorkspaceNavGroup<SectionId>[] = [
 const sectionMeta: Record<SectionId, { title: string; subtitle?: string }> = {
   'system-settings': { title: 'Cấu hình hệ thống' },
   closures: { title: 'Lịch ngày lễ toàn quốc' },
+  'leave-quotas': { title: 'Hạn mức nghỉ phép', subtitle: 'Đặt mức trần số ngày nghỉ theo tháng và năm cho toàn hệ thống' },
   'analytics-jobs': { title: 'Cập nhật số liệu thống kê' },
   'notification-deliveries': { title: 'Lịch sử phát thông báo' },
   overview: { title: "Tổng quan" },
@@ -546,6 +551,7 @@ export function AdminPage({ embedded = false, initialSection = "overview" }: { e
           {activeSection === "analytics-jobs" && <AnalyticsJobsView />}
           {activeSection === "notification-deliveries" && <NotificationDeliveriesView key={user?.id} />}
           {activeSection === "closures" && <CalendarClosuresView />}
+          {activeSection === "leave-quotas" && <GlobalLeaveQuotaView key={user?.id} />}
           {activeSection === "knowledge" && (
             <KnowledgeBaseView />
           )}

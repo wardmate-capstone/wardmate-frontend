@@ -76,7 +76,7 @@ export function LeaveStatisticsView() {
           </dl>
           <SecondaryCounts totals={data.totals} personal={officer} />
         </section>
-        <LeaveDaysTable key={scope.join('/')} query={daysQuery} period={period}
+        <LeaveDaysTable key={scope.join('/')} query={daysQuery} period={period} approvedDays={data.totals.approvedDays}
           officerName={manager && !target ? id => name(id, data.byOfficer.find(person => person.officerId.toLowerCase() === id)?.fullName) : undefined} />
         {!data.totals.totalRequests && (!officer || !query.isFetching) && <EmptyState title={`Chưa có đơn nghỉ trong ${period}.`}
           description={officer ? 'Chọn kỳ khác để xem thống kê.' : 'Chọn kỳ hoặc cán bộ khác để xem thống kê.'} />}
@@ -91,14 +91,14 @@ export function LeaveStatisticsView() {
               <BarChart data={months.map(m => ({ name: `T${m.month}`, month: m.month, value: m[metric] }))} margin={{ top: 8, right: 8, left: 0, bottom: 4 }} barCategoryGap="28%">
                 <CartesianGrid vertical={false} stroke={chartColors.grid} />
                 <XAxis dataKey="name" tick={axisTick} tickLine={false} axisLine={{ stroke: chartColors.axis }} />
-                <YAxis allowDecimals={metric === 'approvedHours'} width={40} tick={axisTick} tickLine={false} axisLine={false} />
+                <YAxis allowDecimals width={40} tick={axisTick} tickLine={false} axisLine={false} />
                 <Tooltip cursor={{ fill: '#f1f5f9' }} content={<ChartTooltip labelFormatter={label => `Tháng ${label.slice(1)}/${year}`} valueSuffix={metric === 'approvedHours' ? ' giờ' : ' ngày'} />} />
                 <Bar dataKey="value" name={metricLabel} fill={chartColors.series1} maxBarSize={32} radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>
           <ChartDataTable caption={`Thống kê nghỉ phép theo tháng năm ${year}`} columns={['Tháng', 'Tổng đơn', 'Đã duyệt', 'Chờ duyệt', 'Từ chối', 'Đã hủy', 'Ngày nghỉ', 'Giờ nghỉ']}
-            rows={months.map(m => [`Tháng ${m.month}`, m.totalRequests, m.approvedRequests, m.pendingRequests, m.rejectedRequests, m.cancelledRequests, m.approvedDays, m.approvedHours])} />
+            rows={months.map(m => [`Tháng ${m.month}`, m.totalRequests, m.approvedRequests, m.pendingRequests, m.rejectedRequests, m.cancelledRequests, amount(m.approvedDays), amount(m.approvedHours)])} />
         </section>}
 
         {manager && !target && <section className="admin-card overflow-hidden" aria-labelledby="leave-stats-officers">

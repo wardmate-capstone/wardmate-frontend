@@ -9,7 +9,6 @@ import axios from 'axios';
 import { Button, Modal } from '@/components/ui';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { workScheduleApi, type ScheduleRevision, type ScheduleSlot } from '@/lib/api/workSchedules';
-import { staffingApi } from '@/lib/api/staffing';
 import { isHoursOnlyConflict, scheduleConflictText } from '@/lib/api/staffingError';
 import { addCalendarDays } from '@/lib/calendarRules';
 import { calendarDate, calendarDays, replaceScheduleDays, sameSchedule, scheduleDay, scheduleTime } from '@/lib/scheduleCalendar';
@@ -19,17 +18,21 @@ import { OperationError, QueryState, StaffPeriod, fieldClass, useStaffAccess, us
 import { ScheduleWeekPattern } from './ScheduleWeekPattern';
 import { DEFAULT_SHIFTS, defaultWorkingHours } from '@/lib/defaultStaffSchedule';
 
-type MonthData = Awaited<ReturnType<typeof workScheduleApi.month>> & { carry?: ScheduleSlot[] };
+import { loadMonthData, type MonthData } from './scheduleMonthData';
+import { BulkScheduleDialog } from './BulkScheduleDialog';
 const weekdays = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ nhật'];
 const currentMonth = () => vietnamLocal(new Date().toISOString()).slice(0, 7);
 // Lịch ca chỉ cần năm trước, năm nay và năm sau (không sổ 100 năm). Tháng đầu/cuối cho nút ‹ ›.
 const scheduleYears = () => { const y = Number(currentMonth().slice(0, 4)); return [y - 1, y, y + 1]; };
 const firstMonth = () => `${scheduleYears()[0]}-01`, lastMonth = () => `${scheduleYears()[2]}-12`;
+// Xếp lịch hàng loạt: từ tháng hiện tại đến hết năm sau (tháng đã qua không thêm được ca).
+const scheduleMonths = () => { const months: string[] = []; for (let m = currentMonth(); m <= lastMonth(); m = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 1)).toISOString().slice(0, 7)) months.push(m); return months; };
 const nextDate = (day: string) => new Date(Date.parse(day + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10);
 
 export function MonthlyScheduleView({ onRequestChange }: { onRequestChange: (slot: ScheduleSlot) => void }) {
-  const { manager, user } = useStaffAccess();
+  const { manager, user, can } = useStaffAccess();
   const directory = useStaffDirectory(manager);
+  const [bulk, setBulk] = useState(false), [bulkNotice, setBulkNotice] = useState('');
   const [officerId, setOfficer] = useState(manager ? '' : user!.id);
   const [month, setMonth] = useState(currentMonth);
   const [generation, setGeneration] = useState(0);
@@ -48,33 +51,22 @@ export function MonthlyScheduleView({ onRequestChange }: { onRequestChange: (slo
       {manager && <label className="staff-field">1. Chọn cán bộ<select className={fieldClass} value={officerId} disabled={busy || directory.isPending || directory.isError} onChange={e => change(() => setOfficer(e.target.value))}><option value="">Chọn cán bộ cần xếp lịch</option>{officers.map(o => <option key={o.id} value={o.id}>{o.fullName || o.username}</option>)}</select></label>}
       <div className="staff-field"><span>{manager ? '2. Chọn tháng' : 'Tháng làm việc'}</span><div className="flex gap-2"><select aria-label="Tháng làm việc" className={fieldClass} value={month.slice(5, 7)} disabled={busy || !officerId} onChange={e => { const value = e.target.value; change(() => setMonth(month.slice(0, 5) + value)); }}>{Array.from({ length: 12 }, (_, i) => <option key={i} value={String(i + 1).padStart(2, '0')}>Tháng {i + 1}</option>)}</select><select aria-label="Năm làm việc" className={fieldClass} value={month.slice(0, 4)} disabled={busy || !officerId} onChange={e => { const value = e.target.value; change(() => setMonth(value + month.slice(4))); }}>{[...new Set([...scheduleYears(), Number(month.slice(0, 4))])].sort((a, b) => a - b).map(y => <option key={y} value={y}>{y}</option>)}</select></div></div>
       <Button variant="outline" disabled={!officerId || busy} onClick={() => change(() => setGeneration(g => g + 1))}>Lấy lịch mới</Button>
+      {manager && can('workflow.staffing.manage') && <Button disabled={busy || directory.isPending || directory.isError || !officers.length} onClick={() => change(() => { setBulkNotice(''); setGeneration(g => g + 1); setBulk(true); })}>Xếp lịch hàng loạt</Button>}
       {!manager && <div ref={setConfirmationTarget} className="ml-auto" />}
     </div>
     {manager && <QueryState query={directory} />}
+    {bulkNotice && <p aria-live="polite" className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">{bulkNotice}</p>}
     {!officerId ? <div className="staff-state"><p className="font-semibold">Chọn cán bộ để xem và xếp lịch tháng.</p><p>Bấm ngày để đặt giờ. Ngày có ca cần tổng tối thiểu 8 giờ; mỗi tuần (Thứ Hai–Chủ nhật) tối đa 48 giờ.</p></div> : <CalendarLoader key={`${officerId}:${month}:${generation}`} officerId={officerId} confirmationTarget={confirmationTarget} month={month + '-01'} name={name} onDirty={setDirty} onBusy={setBusy} onRequestChange={onRequestChange} onPublished={() => { setDirty(false); setBusy(false); setGeneration(g => g + 1); }} move={move} />}
+    {bulk && <BulkScheduleDialog initialMonth={month} months={scheduleMonths()} officers={officers.map(o => ({ id: o.id, label: o.fullName || o.username }))} name={name} onClose={() => setBulk(false)}
+      onSaved={result => { setBulk(false); setMonth(result.month.slice(0, 7)); if (!officerId && result.firstOfficerId) setOfficer(result.firstOfficerId); setGeneration(g => g + 1);
+        setBulkNotice(`Đã lưu bản nháp: thêm ${result.shifts} ca cho ${result.officers} cán bộ tháng ${Number(result.month.slice(5, 7))}/${result.month.slice(0, 4)}. Chọn từng cán bộ để kiểm tra, sau đó bấm "Xác nhận công bố lịch" để áp dụng.`); }} />}
     {guard.confirmation}
   </div>;
 }
 
 function CalendarLoader(props: BoardProps & { month: string }) {
   const { manager } = useStaffAccess();
-  const query = useStaffQuery(['month', props.month], async signal => {
-    const start = vietnamIso(props.month + 'T00:00');
-    const lastDay = calendarDays(props.month).at(-1)!;
-    const nextMonth = nextDate(lastDay);
-    const end = vietnamIso(nextMonth + 'T00:00');
-    // WF-WS-04: đọc đủ các tuần Thứ Hai–Chủ nhật giao với tháng (cả tháng trước/sau) để tính 48 giờ/tuần như BE.
-    const fetchFrom = vietnamIso(weekStartOf(props.month) + 'T00:00');
-    const weekEnd = addCalendarDays(weekStartOf(lastDay), 7);
-    const fetchTo = vietnamIso((weekEnd > nextDate(nextMonth) ? weekEnd : nextDate(nextMonth)) + 'T00:00');
-    const [data, shifts] = await Promise.all([workScheduleApi.month(props.month, signal), staffingApi.shifts(fetchFrom, fetchTo, signal)]);
-    // Boundary shifts are context only (overlap checks, weekly totals), never sent back in the month draft.
-    const carry = shifts.filter(s => !s.cancelledAtUtc && (Date.parse(s.startsAtUtc) < Date.parse(start) || Date.parse(s.startsAtUtc) >= Date.parse(end))).map(s => {
-      if (s.version === undefined) throw new Error('Lịch tháng bên cạnh chưa tải đủ. Vui lòng bấm Lấy lịch mới.');
-      return { shiftId: s.id, officerId: s.officerId, startsAt: s.startsAtUtc, endsAt: s.endsAtUtc, shiftVersion: s.version };
-    });
-    return { ...data, carry };
-  });
+  const query = useStaffQuery(['month', props.month], signal => loadMonthData(props.month, signal));
   const [ready, setReady] = useState(false);
   useEffect(() => { if (query.isFetchedAfterMount && !query.isError) setReady(true); }, [query.isFetchedAfterMount, query.isError]);
   // Start from a fresh response, but keep the editor mounted if a later background read fails.
@@ -189,7 +181,7 @@ function CalendarBoard({ initial, confirmationTarget, officerId, month, name, on
       <div className="schedule-grid" aria-label="Bảng lịch tháng">
         {Array.from({ length: padding }, (_, i) => <div key={`blank${i}`} className="schedule-blank" aria-hidden="true" />)}
         {days.map(day => { const rows = daySlots(day), prior = incoming(day), leave = dayLeave(day), closure = base.closures.some(c => c.closureDate === day), past = locked(day), rest = isRestDay(day), weekend = [0, 6].includes(new Date(day + 'T12:00:00Z').getUTCDay()) && !rows.length && !prior.length; return <div key={day} className={`schedule-cell ${rest ? 'is-rest-day' : weekend ? 'is-weekend' : rows.length || prior.length ? 'is-work-day' : ''} ${selected === day ? 'is-selected' : ''} ${day === today ? 'is-today' : ''} ${past ? 'is-past' : ''}`}>
-          <button type="button" className="schedule-date" aria-label={`Ngày ${calendarDate(day)}${(rows.length + prior.length) ? `, ${rows.length + prior.length} ca` : rest ? ', ngày nghỉ' : ', chưa có ca'}`} aria-pressed={selected === day} onClick={() => { setSelected(day); if (editable && !past) setEditor(day); else setViewDay(day); }}><span className="schedule-number">{Number(day.slice(-2))}</span><span className="schedule-hours">{rows.map(s => <span key={s.shiftId} className="schedule-range"><span>{scheduleTime(s.startsAt)}</span><span className="schedule-range-separator">–</span><span>{scheduleTime(s.endsAt)}{scheduleDay(s.endsAt) !== day ? ' (+1)' : ''}</span></span>)}</span><span className={`schedule-label ${leave || closure ? 'has-event' : ''}`}>{leave ? 'Có nghỉ phép' : closure ? 'Nghỉ / lễ chung' : rest ? 'Ngày nghỉ' : rows.length ? `${rows.length} ca` : weekend ? 'Cuối tuần' : 'Chưa có ca'}</span>{past && manager && <span className="schedule-past">Chỉ xem</span>}</button>
+          <button type="button" className="schedule-date" aria-label={`Ngày ${calendarDate(day)}${(rows.length + prior.length) ? `, ${rows.length + prior.length} ca` : rest ? ', ngày nghỉ' : ', chưa có ca'}`} aria-pressed={selected === day} onClick={() => { setSelected(day); if (editable && !past) setEditor(day); else setViewDay(day); }}><span className="schedule-number">{Number(day.slice(-2))}</span><span className="schedule-hours">{rows.map(s => <span key={s.shiftId} className="schedule-range"><span>{scheduleTime(s.startsAt)}</span><span className="schedule-range-separator">–</span><span>{scheduleTime(s.endsAt)}{scheduleDay(s.endsAt) !== day ? ' (+1)' : ''}</span></span>)}</span><span className={`schedule-label ${leave || closure || rows.length > 2 ? 'has-event' : ''}`}>{rows.length > 2 ? `${rows.length} ca · vượt 2 ca/ngày` : leave ? 'Có nghỉ phép' : closure ? 'Nghỉ / lễ chung' : rest ? 'Ngày nghỉ' : rows.length ? `${rows.length} ca` : weekend ? 'Cuối tuần' : 'Chưa có ca'}</span>{past && manager && <span className="schedule-past">Chỉ xem</span>}</button>
           {!!prior.length && <span className="schedule-label has-event px-1">Có ca từ hôm trước</span>}
         </div>; })}
         {Array.from({ length: (7 - ((padding + days.length) % 7)) % 7 }, (_, i) => <div key={`tail${i}`} className="schedule-blank" aria-hidden="true" />)}
@@ -268,6 +260,9 @@ function CalendarBoard({ initial, confirmationTarget, officerId, month, name, on
 }
 
 const hourSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Chọn giờ hợp lệ.');
+// HOLIDAY-QUOTA-1211: BE giới hạn tối đa 2 ca/ngày/cán bộ (MaxDailyShifts). Ngày cũ đã có hơn 2 ca vẫn mở được để Manager tự bỏ bớt;
+// chỉ chặn khi lưu một ngày đã sửa mà vẫn quá 2 ca (BE bỏ qua ngày giữ nguyên lịch chính thức). Không tự xóa ca.
+const MAX_DAILY_SHIFTS = 2;
 const daySchema = z.object({ rows: z.array(z.object({ shiftId: z.string(), shiftVersion: z.number(), start: hourSchema, end: hourSchema, next: z.boolean() })).max(20, 'Tối đa 20 ca mỗi ngày.') });
 type DayRow = z.infer<typeof daySchema>['rows'][number];
 /**
@@ -320,11 +315,13 @@ function DayEditor({ day, rows, official, all, data, officerId, name, onSave, on
     if (personal.some((s, i) => i > 0 && Date.parse(s.startsAt) < Date.parse(personal[i - 1].endsAt))) { form.setError('root', { message: 'Các ca làm bị trùng giờ. Kiểm tra cả ca qua ngày hôm sau.' }); return; }
     if (result.some(s => data.leaves.some(l => l.officerId === officerId && Date.parse(l.startsAtUtc) < Date.parse(s.endsAt) && Date.parse(l.endsAtUtc) > Date.parse(s.startsAt)))) { form.setError('root', { message: 'Giờ làm trùng với thời gian nghỉ phép đã duyệt.' }); return; }
     if (merged.filter(s => scheduleDay(s.startsAt).slice(0, 7) === day.slice(0, 7)).length > 500) { form.setError('root', { message: 'Lịch phường vượt quá 500 ca trong tháng.' }); return; }
+    if (result.length > MAX_DAILY_SHIFTS && !sameSchedule(official, result)) { form.setError('root', { message: `Ngày ${calendarDate(day)} có ${result.length} ca. Mỗi cán bộ chỉ được xếp tối đa ${MAX_DAILY_SHIFTS} ca làm việc mỗi ngày; hãy bỏ bớt ca.` }); return; }
     const hours = hoursIssue(result);
     if (hours) { form.setError('root', { message: hours }); return; }
     onSave(result);
   });
-  return <Modal open title={`Giờ làm ngày ${calendarDate(day)}`} description={`${name} `} onOpenChange={v => !v && guard.requestClose(onClose)}><form onSubmit={e => void submit(e)} className="space-y-4" noValidate>{array.fields.map((r, i) => <div key={r.id} className="schedule-time-row"><p className="col-span-2 flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold text-slate-800">Ca {i + 1}</span><span className="text-slate-600">Thời lượng: <strong className="tabular-nums text-slate-900">{watched[i] && clockMinutes(watched[i].start, watched[i].end, watched[i].next) ? formatMinutes(clockMinutes(watched[i].start, watched[i].end, watched[i].next)) : '—'}</strong></span></p><label className="staff-field">Từ giờ<input type="time" className={fieldClass} {...form.register(`rows.${i}.start`)} /></label><label className="staff-field">Đến giờ<input type="time" className={fieldClass} {...form.register(`rows.${i}.end`)} /></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" {...form.register(`rows.${i}.next`)} />Kết thúc ngày hôm sau</label><Button variant="outline" type="button" aria-label={`Bỏ ca ${i + 1}`} onClick={() => array.remove(i)}>Bỏ ca</Button></div>)}<Button type="button" variant="outline" disabled={array.fields.length >= 20} onClick={() => array.append({ shiftId: crypto.randomUUID(), shiftVersion: 0, start: DEFAULT_SHIFTS[1].start, end: DEFAULT_SHIFTS[1].end, next: false })}><Plus size={16} weight="bold" aria-hidden="true" />Thêm ca trong ngày</Button>
+  return <Modal open title={`Giờ làm ngày ${calendarDate(day)}`} description={`${name} `} onOpenChange={v => !v && guard.requestClose(onClose)}><form onSubmit={e => void submit(e)} className="space-y-4" noValidate>{array.fields.map((r, i) => <div key={r.id} className="schedule-time-row"><p className="col-span-2 flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold text-slate-800">Ca {i + 1}</span><span className="text-slate-600">Thời lượng: <strong className="tabular-nums text-slate-900">{watched[i] && clockMinutes(watched[i].start, watched[i].end, watched[i].next) ? formatMinutes(clockMinutes(watched[i].start, watched[i].end, watched[i].next)) : '—'}</strong></span></p><label className="staff-field">Từ giờ<input type="time" className={fieldClass} {...form.register(`rows.${i}.start`)} /></label><label className="staff-field">Đến giờ<input type="time" className={fieldClass} {...form.register(`rows.${i}.end`)} /></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" {...form.register(`rows.${i}.next`)} />Kết thúc ngày hôm sau</label><Button variant="outline" type="button" aria-label={`Bỏ ca ${i + 1}`} onClick={() => array.remove(i)}>Bỏ ca</Button></div>)}<Button type="button" variant="outline" disabled={array.fields.length >= MAX_DAILY_SHIFTS} aria-describedby="day-shift-limit" onClick={() => array.append({ shiftId: crypto.randomUUID(), shiftVersion: 0, start: DEFAULT_SHIFTS[1].start, end: DEFAULT_SHIFTS[1].end, next: false })}><Plus size={16} weight="bold" aria-hidden="true" />Thêm ca trong ngày</Button>
+    <p id="day-shift-limit" className={`text-sm ${array.fields.length > MAX_DAILY_SHIFTS ? 'font-medium text-red-800' : 'text-slate-600'}`}>{array.fields.length > MAX_DAILY_SHIFTS ? `Ngày này đang có ${array.fields.length} ca, vượt giới hạn ${MAX_DAILY_SHIFTS} ca/ngày. Bỏ bớt ca trước khi áp dụng thay đổi.` : array.fields.length >= MAX_DAILY_SHIFTS ? `Đã đủ ${MAX_DAILY_SHIFTS} ca – tối đa ${MAX_DAILY_SHIFTS} ca làm việc mỗi ngày.` : `Tối đa ${MAX_DAILY_SHIFTS} ca làm việc mỗi ngày.`}</p>
     <section aria-label="Tổng giờ làm" aria-live="polite" className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
       <p className="flex flex-wrap justify-between gap-2"><span>Tổng giờ trong ngày</span><span><strong className={`tabular-nums ${dayState.tone}`}>{watched.length ? formatMinutes(dayTotal) : '0 giờ'}</strong><span className="text-slate-500"> / tối thiểu 8 giờ</span></span></p>
       <p className={dayState.tone}>{dayState.note}</p>

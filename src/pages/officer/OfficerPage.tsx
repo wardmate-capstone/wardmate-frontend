@@ -1,6 +1,7 @@
 import { StaffingView } from '@/components/staffing/StaffingView';
 import { formatDateTime } from '@/lib/dateFormat';
 import { CalendarClosuresView } from '@/components/staffing/CalendarClosuresView';
+import { HolidayLoginNotice } from '@/components/staffing/HolidayLoginNotice';
 import { ConsultationsView } from '@/components/staffing/ConsultationsView';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
@@ -429,6 +430,7 @@ export const OfficerPage: React.FC = () => {
 
         {/* Semantic Main Content */}
         <main ref={mainRef} id="officer-main" className="admin-main flex-1" tabIndex={-1}>
+          <HolidayLoginNotice workspace="officer" />
           {/* Các màn có tiêu đề riêng tự quản lý phần đầu trang trong vùng nội dung. */}
           {!reviewingApp && activeSection !== 'profile' && !hasPersonalStaffingHeading && (
             <div className="admin-page-heading mb-6">

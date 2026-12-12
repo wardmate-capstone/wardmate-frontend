@@ -10,6 +10,8 @@ import { WardScheduleView } from './WardScheduleView';
 import { LeaveRequestsView } from './LeaveRequestsView';
 import { LeaveStatisticsView } from './LeaveStatisticsView';
 import { RequestShiftChange, ShiftChangesView } from './ShiftChangesView';
+import { MyLeaveQuotaCard } from './LeaveQuotaPanels';
+import { WardLeaveQuotaView } from './LeaveQuotaSettings';
 
 function ScheduleWorkspace({ initialTab }: { initialTab: 'ward' | 'list' | 'month' | 'changes' }) {
   const { manager } = useStaffAccess();
@@ -36,15 +38,20 @@ function PersonalLeaveWorkspace() {
       <div ref={setCreateActionTarget} className="justify-self-start empty:hidden sm:justify-self-end" />
     </header>
     <LeaveRequestsView createActionTarget={createActionTarget} />
+    <MyLeaveQuotaCard />
   </div>;
 }
 
-function LeaveWorkspace({ initialTab }: { initialTab: 'requests' | 'statistics' }) {
-  const [tab, setTab] = useState(initialTab);
+type LeaveTab = 'requests' | 'statistics' | 'quotas';
+function LeaveWorkspace({ initialTab }: { initialTab: LeaveTab }) {
+  const { manager, can } = useStaffAccess();
+  // HOLIDAY-QUOTA-1211: hạn mức phường + theo dõi cán bộ chỉ cho Manager có workflow.staffing.manage (khớp policy BE).
+  const canQuota = manager && can('workflow.staffing.manage');
+  const [tab, setTab] = useState<LeaveTab>(initialTab === 'quotas' && !canQuota ? 'requests' : initialTab);
   // LeaveRequestsView tự là .staff-workspace; bọc thống kê cùng lớp để giữ style, tránh lồng hai vùng.
   return <div className="min-w-0 space-y-5">
-    <div className="staff-tabs" role="group" aria-label="Chế độ nghỉ phép">{([['requests', 'Đơn nghỉ phép'], ['statistics', 'Thống kê nghỉ phép']] as const).map(([value, label]) => <Button key={value} variant={tab === value ? 'primary' : 'outline'} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</Button>)}</div>
-    {tab === 'requests' ? <LeaveRequestsView /> : <section className="staff-workspace"><LeaveStatisticsView /></section>}
+    <div className="staff-tabs" role="group" aria-label="Chế độ nghỉ phép">{([['requests', 'Đơn nghỉ phép'], ['statistics', 'Thống kê nghỉ phép'], ['quotas', 'Hạn mức nghỉ phép']] as const).filter(([value]) => value !== 'quotas' || canQuota).map(([value, label]) => <Button key={value} variant={tab === value ? 'primary' : 'outline'} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</Button>)}</div>
+    {tab === 'requests' ? <LeaveRequestsView /> : tab === 'quotas' ? <WardLeaveQuotaView /> : <section className="staff-workspace"><LeaveStatisticsView /></section>}
   </div>;
 }
 
@@ -57,5 +64,5 @@ export function StaffingView({ mode }: { mode: 'shifts' | 'leaves' | 'leave-stat
   const view = params.get('view');
   if (mode === 'shifts') return <ScheduleWorkspace key={key} initialTab={view === 'list' || view === 'changes' || view === 'month' || view === 'ward' ? view : manager ? 'ward' : 'month'} />;
   if (mode === 'leave-statistics') return <LeaveStatisticsView key={key} />;
-  return officer ? <PersonalLeaveWorkspace key={key} /> : <LeaveWorkspace key={key} initialTab={view === 'statistics' ? 'statistics' : 'requests'} />;
+  return officer ? <PersonalLeaveWorkspace key={key} /> : <LeaveWorkspace key={key} initialTab={view === 'statistics' || view === 'quotas' ? view : 'requests'} />;
 }

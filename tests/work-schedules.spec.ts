@@ -689,10 +689,10 @@ test('Danh sách ngày nghỉ tách ngày qua ranh giới quý, gộp ca, phân 
   await expect(rows.first()).toContainText('Đã duyệt');
   await expect(rows.nth(1)).toContainText('Cả ngày');
   await expect(rows.nth(1)).toContainText('13:00 – 17:00');
-  await expect(section.getByText('12 giờ (1,5 ngày công)')).toBeVisible();
+  await expect(section.getByText('12 giờ · 3 ngày nghỉ')).toBeVisible();
   await page.getByRole('combobox', { name: 'Kỳ thống kê' }).selectOption('');
   await expect(rows).toHaveCount(10);
-  await expect(section.getByText('100 giờ (12,5 ngày công)')).toBeVisible();
+  await expect(section.getByText('100 giờ · 3 ngày nghỉ')).toBeVisible();
   expect(ranges.slice(-4).sort((a, b) => a[0].localeCompare(b[0]))).toEqual([
     ['2025-12-31T17:00:00.000Z', '2026-03-31T17:00:00.000Z'],
     ['2026-03-31T17:00:00.000Z', '2026-06-30T17:00:00.000Z'],
@@ -702,11 +702,11 @@ test('Danh sách ngày nghỉ tách ngày qua ranh giới quý, gộp ca, phân 
   await section.getByRole('button', { name: 'Trang sau' }).click();
   await expect(rows).toHaveCount(3);
   await expect(rows.last()).toContainText('30/09/2026');
-  await expect(section.getByText('100 giờ (12,5 ngày công)')).toBeVisible();
+  await expect(section.getByText('100 giờ · 3 ngày nghỉ')).toBeVisible();
   await page.getByRole('combobox', { name: 'Cán bộ' }).selectOption(ids.officer2);
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('10/11/2026');
-  await expect(section.getByText('4 giờ (0,5 ngày công)')).toBeVisible();
+  await expect(section.getByText('4 giờ · 3 ngày nghỉ')).toBeVisible();
   await page.setViewportSize({ width: 320, height: 900 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(rows.first()).toContainText('Đã duyệt');

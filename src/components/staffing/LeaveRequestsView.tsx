@@ -12,6 +12,7 @@ import { LeaveDraftsView, WordViewer } from './LeaveDraftsView';
 import { LeaveTemplatesDialog } from './LeaveTemplatesDialog';
 import { LeavePeriodSummary, PersonalLeaveListToolbar, PersonalLeaveTable } from './PersonalLeaveList';
 import { ShiftChangesView } from './ShiftChangesView';
+import { OfficerQuotaInline } from './LeaveQuotaPanels';
 import { ActionForm, dateText, fieldClass, QueryState, StaffHeading, StaffStatus, statusText, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
 
 const decisionCopy: Record<string, { title: string; description: string; submit: string }> = {
@@ -111,6 +112,7 @@ function LeaveDetail({ id, name, onClose }: { id: string; name: (id: string) => 
       </section>
         : noDocx && !shiftSource && !sources.isPending && <p className="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-600">Đơn này không kèm tệp Word.</p>}
 
+      {manage && item.status === 'PENDING' && <OfficerQuotaInline officerId={item.officerId} at={item.startsAtUtc} period={{ startsAt: item.startsAtUtc, endsAt: item.endsAtUtc }} />}
       {manage && <><section className="space-y-3"><h3 className="text-sm font-semibold text-slate-950">Ca bị ảnh hưởng</h3><p className="text-sm text-slate-600">Giữ nguyên ca gốc; thời gian nghỉ chỉ ảnh hưởng phần giao nhau.</p><QueryState query={shifts} empty={!shifts.data?.length} />{!shifts.isError && shifts.data?.map(row => <div key={row.shiftId} className="rounded-lg border border-slate-200 p-3 text-sm"><p>Ca gốc: {dateText(row.shiftStartsAtUtc)} — {dateText(row.shiftEndsAtUtc)}</p><p className="mt-2 font-semibold">Phần nghỉ: {dateText(row.overlapStartsAtUtc)} — {dateText(row.overlapEndsAtUtc)}</p></div>)}</section>
         <section className="space-y-3"><h3 className="text-sm font-semibold text-slate-950">Hồ sơ cần xem xét bàn giao</h3><p className="text-sm text-slate-600">Hồ sơ cán bộ đang giữ, không phải dự báo theo ngày nghỉ. Duyệt nghỉ không tự chuyển hồ sơ.</p><QueryState query={impact} empty={!impact.data?.length} />{!impact.isError && impact.data?.map(app => <div key={app.id} className="rounded-lg border border-slate-200 p-3"><p className="break-words text-sm">{app.applicationCode || app.id} · {app.procedureTitle}</p>{can('workflow.dispatch.write') && <Button variant="outline" className="mt-3" onClick={() => setAssign(app)}>Bàn giao hồ sơ</Button>}</div>)}</section></>}
 

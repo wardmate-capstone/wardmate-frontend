@@ -19,12 +19,22 @@ export const closureInputSchema = z.object({
   date: date.refine(value => validClosureDate(value), 'Chọn ngày từ hôm nay đến 366 ngày tiếp theo (giờ Việt Nam).'),
   reason: closureReasonSchema,
 });
+// GET /closures/today (HOLIDAY-QUOTA-1211): MANAGER/FRONT_DESK_OFFICER, BE trả Cache-Control: no-store.
+// BE tự chống gửi trùng In-App (1 lần/ngày/tài khoản); notificationQueued=false KHÔNG có nghĩa là không phải ngày lễ.
+export const todayHolidayNoticeSchema = z.object({
+  date, isHoliday: z.boolean(), notificationQueued: z.boolean(), message: z.string().nullish(),
+  closures: z.array(closureSchema.partial({ createdBy: true, createdAtUtc: true, cancelledBy: true, cancelledAtUtc: true, cancellationReason: true })),
+});
+export type TodayHolidayNotice = z.infer<typeof todayHolidayNoticeSchema>;
 export type CalendarClosure = z.infer<typeof closureSchema>;
 export type ClosureChange = z.infer<typeof changeSchema>;
 const root = '/api/v1/staffing/closures';
 const path = (suffix = '') => servicePath(serviceUrls.workflow, root + suffix);
 
 export const calendarClosuresApi = {
+  async today(signal?: AbortSignal): Promise<TodayHolidayNotice> {
+    return todayHolidayNoticeSchema.parse((await api.get(path('/today'), { params: { notifyInApp: true }, signal })).data);
+  },
   async list(from: string, to: string, signal?: AbortSignal): Promise<CalendarClosure[]> {
     if (!validClosureRange(from, to)) throw new Error('Chọn khoảng ngày tăng dần, tối đa 400 ngày gồm cả hai đầu.');
     const rows = z.array(closureSchema).parse((await api.get(path(), { params: { from, to }, signal })).data);

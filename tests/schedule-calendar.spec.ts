@@ -30,14 +30,69 @@ async function publishCalendar(page: Page) {
   return dialog;
 }
 
-test('Lịch tháng không hiển thị khối điền mặc định cho tất cả cán bộ', async ({ page }) => {
+test('Xếp lịch hàng loạt: điền ca mặc định cho tất cả cán bộ vào ngày trống, lưu nháp, không tự công bố', async ({ page }) => {
   const state = await mockWorkSchedules(page, true);
-  await openCalendar(page);
-  await expect(page.getByRole('region', { name: 'Lịch mặc định cho tất cả cán bộ', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Điền lịch mặc định cho tất cả cán bộ', exact: true })).toHaveCount(0);
-  await page.getByText('Tiện ích xếp lịch', { exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Điền theo giờ tuần', exact: true })).toBeVisible();
+  // Cán bộ 1 đã có ca ngày 10/11 → giữ nguyên, không điền thêm ngày đó.
+  state.slots.push({ shiftId: '12121212-1212-4121-8121-121212121212', officerId: ids.officer, startsAt: '2026-11-10T00:00:00+00:00', endsAt: '2026-11-10T10:00:00+00:00', shiftVersion: 1 });
+  await page.goto('/manager?section=shifts&view=month');
+  await page.getByRole('button', { name: 'Xếp lịch hàng loạt', exact: true }).click({ timeout: 30000 });
+  const dialog = page.getByRole('dialog', { name: 'Xếp lịch hàng loạt', exact: true });
+  await expect(dialog).toContainText('Tự động xếp ca làm việc cho các cán bộ được chọn.');
+  await expect(dialog).toContainText('Ca sáng: 07:30–11:30');
+  await expect(dialog).toContainText('Ca chiều: 13:00–17:00');
+  // Quy tắc chi tiết mặc định thu gọn, mở được.
+  await expect(dialog.getByText('Chỉ điền ngày còn trống; giữ nguyên ca đã có, không ghi đè.')).toBeHidden();
+  await dialog.getByText('Quy tắc xếp lịch', { exact: true }).click();
+  await expect(dialog.getByText('Chỉ điền ngày còn trống; giữ nguyên ca đã có, không ghi đè.')).toBeVisible();
+  const officers = dialog.getByRole('group', { name: /Cán bộ áp dụng/ });
+  await expect(officers).toContainText('Cán bộ áp dụng (2/2)');
+  const save = dialog.getByRole('button', { name: 'Lưu bản nháp', exact: true });
+  const previewButton = dialog.getByRole('button', { name: 'Xem trước', exact: true });
+  await expect(save).toBeDisabled();
+  // Chọn cán bộ: bỏ chọn tất cả → không xem trước được; chọn 1 người → chỉ tính người đó.
+  await officers.getByLabel('Chọn tất cả').uncheck();
+  await expect(officers).toContainText('Cán bộ áp dụng (0/2)');
+  await expect(previewButton).toBeDisabled();
+  await officers.getByLabel('Cán bộ thứ hai').check();
+  await previewButton.click();
+  await expect(dialog).toContainText('1 cán bộ · 32 ca làm việc');
+  // Đổi tháng xóa kết quả cũ; đổi lại rồi chọn tất cả.
+  const monthSelect = dialog.getByLabel('Tháng xếp lịch');
+  await monthSelect.selectOption('2026-12');
+  await expect(dialog.getByRole('table')).toHaveCount(0);
+  await expect(save).toBeDisabled();
+  await monthSelect.selectOption('2026-11');
+  await officers.getByLabel('Chọn tất cả').check();
+  await expect(officers).toContainText('Cán bộ áp dụng (2/2)');
+  await previewButton.click();
+  // 06/11 09:00: ngày 06/11 đã bắt đầu → bỏ; còn 16 ngày Thứ Hai–Thứ Sáu (9–30/11), cán bộ 1 bỏ ngày 10/11.
+  await expect(dialog).toContainText('2 cán bộ · 62 ca làm việc');
+  const table = dialog.getByRole('table', { name: 'Số ca dự kiến thêm theo cán bộ' });
+  await expect(table.getByRole('columnheader')).toHaveText(['Cán bộ', 'Số ngày', 'Số ca']);
+  await expect(table.getByRole('row', { name: /Cán bộ kiểm thử/ })).toContainText('15');
+  await expect(table.getByRole('row', { name: /Cán bộ thứ hai/ })).toContainText('32');
+  await expect(save).toBeEnabled();
+  await expect(save).toBeInViewport();
+  const box = await dialog.boundingBox();
+  expect(box!.width).toBeGreaterThanOrEqual(640);
+  expect(box!.width).toBeLessThanOrEqual(720);
   expect(state.requests.some(r => r.method !== 'GET')).toBe(false);
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  const draft = state.requests.find(r => r.method === 'PUT' && r.path.endsWith('/schedules/2026-11-01/draft'))!.body as { slots: { officerId: string; startsAt: string; endsAt: string }[]; reason: string; expectedVersion: number };
+  expect(draft.slots).toHaveLength(64);
+  expect(draft.expectedVersion).toBe(0);
+  expect(draft.reason).toBe('Xếp lịch hàng loạt tháng 11/2026 cho 2 cán bộ');
+  expect(draft.slots.filter(s => s.startsAt.startsWith('2026-11-10') && s.officerId === ids.officer)).toHaveLength(1);
+  const perDay = new Map<string, number>();
+  draft.slots.forEach(s => { const key = `${s.officerId}:${new Date(Date.parse(s.startsAt) + 7 * 3600000).toISOString().slice(0, 10)}`; perDay.set(key, (perDay.get(key) ?? 0) + 1); });
+  expect(Math.max(...perDay.values())).toBeLessThanOrEqual(2);
+  expect(draft.slots.every(s => ![0, 6].includes(new Date(Date.parse(s.startsAt) + 7 * 3600000).getUTCDay()) || s.startsAt.startsWith('2026-11-07'))).toBe(true);
+  expect(state.requests.some(r => r.path.endsWith('/publish'))).toBe(false);
+  await expect(page.getByText('Đã lưu bản nháp: thêm 62 ca cho 2 cán bộ tháng 11/2026.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: '1. Chọn cán bộ', exact: true })).toHaveValue(ids.officer);
+  await expect(page.getByRole('button', { name: 'Ngày 09/11/2026, 2 ca', exact: true })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('button', { name: 'Xác nhận công bố lịch', exact: true })).toBeEnabled();
 });
 
 test('Chọn cán bộ trước tháng; sửa giờ và công bố giữ đủ lịch người khác', async ({ page }) => {

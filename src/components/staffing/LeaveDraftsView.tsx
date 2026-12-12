@@ -17,6 +17,7 @@ import { leaveMetadataSchema, vietnamIso, vietnamLocal } from '@/lib/staffingVal
 import { OperationError, Pager, QueryState, dateText, fieldClass, useStaffAccess, useStaffOperation, useStaffQuery, validatePeriod } from './shared';
 import { PersonalLeaveListToolbar, PersonalLeaveTable } from './PersonalLeaveList';
 import { useShiftLeaveRequest } from './ShiftChangesView';
+import { LeaveQuotaPreview } from './LeaveQuotaPanels';
 
 const DocxEditor = lazy(() => import('@/components/documents/DocxOnlineEditor'));
 const wordDialogClass = 'sm:inset-0 sm:left-0 sm:top-0 sm:max-w-none sm:w-full sm:max-h-dvh sm:translate-x-0 sm:translate-y-0';
@@ -29,6 +30,10 @@ const fullDayPeriod = (from: string, to: string) => ({
   startsAt: `${from}T00:00`,
   endsAt: new Date(Date.parse(`${to}T00:00:00Z`) + 86400000).toISOString().slice(0, 10) + 'T00:00',
 });
+/** Khoảng giờ Việt Nam (yyyy-MM-ddTHH:mm) → ISO UTC cho khung hạn mức; không hợp lệ thì bỏ trống. */
+const isoPeriod = (period: { startsAt: string; endsAt: string }) => {
+  try { return { startsAt: vietnamIso(period.startsAt), endsAt: vietnamIso(period.endsAt) }; } catch { return {}; }
+};
 const createLeaveSchema = z.object({
   range: z.enum(['single', 'multiple']), from: z.iso.date('Chọn ngày bắt đầu nghỉ.'), to: z.string(),
   reason: leaveMetadataSchema.shape.reason,
@@ -68,22 +73,28 @@ function CreateLeave({ capabilities, onClose, onCreated, onSubmitted, onShiftLea
     const sent = request.current;
     setTemplateChanged(false);
     await operation.run(async () => {
-      if (sent.word) {
-        try {
-          const draft = await workScheduleApi.createDraft(sent.body as Metadata & { templateVersionId: string }, sent.key);
-          return { id: draft.id, draft: true };
-        } catch (error) {
-          if (axios.isAxiosError(error) && error.response?.status === 409 && (error.response.data?.code ?? error.response.data?.extensions?.code) === 'leave.version_conflict') {
-            request.current = null;
-            setTemplateChanged(true);
+      try {
+        if (sent.word) {
+          try {
+            const draft = await workScheduleApi.createDraft(sent.body as Metadata & { templateVersionId: string }, sent.key);
+            return { id: draft.id, draft: true };
+          } catch (error) {
+            if (axios.isAxiosError(error) && error.response?.status === 409 && (error.response.data?.code ?? error.response.data?.extensions?.code) === 'leave.version_conflict') {
+              request.current = null;
+              setTemplateChanged(true);
+            }
+            throw error;
           }
-          throw error;
         }
+        // Legacy policy explicitly permits a text-only request; never use it when Word is required.
+        const policy = await workScheduleApi.capabilities();
+        if (policy.wordRequired) throw new Error('Đơn nghỉ cần kèm tệp Word. Vui lòng đóng biểu mẫu và tạo đơn Word.');
+        return { id: (await staffingApi.requestLeave(sent.body)).id, draft: false };
+      } catch (error) {
+        // 400 (vượt hạn mức, ngày chưa có lịch, dữ liệu không hợp lệ): BE chưa lưu gì. Mở khóa form, giữ nội dung đã nhập để sửa và gửi lại.
+        if (axios.isAxiosError(error) && error.response?.status === 400) request.current = null;
+        throw error;
       }
-      // Legacy policy explicitly permits a text-only request; never use it when Word is required.
-      const policy = await workScheduleApi.capabilities();
-      if (policy.wordRequired) throw new Error('Đơn nghỉ cần kèm tệp Word. Vui lòng đóng biểu mẫu và tạo đơn Word.');
-      return { id: (await staffingApi.requestLeave(sent.body)).id, draft: false };
     }, result => result.draft ? onCreated(result.id) : onSubmitted(result.id), sent.word);
   });
   const kindPicker = <fieldset className="mb-5 space-y-2" disabled={kindLocked}>
@@ -108,7 +119,8 @@ function CreateLeave({ capabilities, onClose, onCreated, onSubmitted, onShiftLea
         {range === 'multiple' && <label className="staff-field">Đến ngày<DateField className={fieldClass} {...form.register('to')} aria-invalid={Boolean(form.formState.errors.to)} aria-describedby={form.formState.errors.to ? 'create-leave-to-error' : undefined} /></label>}
       </div>
       <p className="text-xs text-slate-500">Nghỉ trọn các ngày đã chọn, theo giờ Việt Nam.</p>
-      {!!days && <div role="status" className="space-y-1 rounded-xl bg-slate-50 p-3"><p className="text-sm font-semibold text-slate-900">Tổng thời gian: {days} ngày lịch</p><p className="text-xs text-slate-500">Tính cả ngày bắt đầu và kết thúc, chưa loại trừ cuối tuần hoặc ngày lễ. Không phải số ngày phép được trừ.</p></div>}
+      {!!days && <div role="status" className="space-y-1 rounded-xl bg-slate-50 p-3"><p className="text-sm font-semibold text-slate-900">Tổng thời gian: {days} ngày lịch</p><p className="text-xs text-slate-500">Tính cả ngày bắt đầu và kết thúc, chưa loại trừ cuối tuần hoặc ngày lễ. Số ngày tính vào hạn mức xem bên dưới.</p></div>}
+      {!!days && days <= 93 && <LeaveQuotaPreview {...isoPeriod(fullDayPeriod(from, to))} />}
       <label className="staff-field">Lý do nghỉ<textarea rows={3} maxLength={2000} placeholder="Ví dụ: Giải quyết công việc cá nhân…" className={fieldClass} {...form.register('reason')} aria-invalid={Boolean(form.formState.errors.reason)} aria-describedby={form.formState.errors.reason ? 'create-leave-reason-error' : undefined} /></label>
       <label className="flex min-h-11 items-start gap-3 text-sm"><input type="checkbox" checked={word} disabled={capabilities.wordRequired || locked} onChange={e => setWord(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-red-700" /><span>Soạn đơn Word trực tiếp{capabilities.wordRequired && <span className="block text-xs text-slate-500">Phường yêu cầu đơn nghỉ bằng Word theo mẫu chung; sau khi tạo nháp, bạn mở và điền đơn ngay trên trình duyệt.</span>}</span></label>
     </fieldset>{Object.entries(form.formState.errors).map(([name, error]) => <p id={`create-leave-${name}-error`} key={name} role="alert" className="text-sm text-red-800">{error.message}</p>)}</form>
@@ -189,6 +201,7 @@ function DraftInfoStep({ formId, draft, disabled, onDirtyChange, onSave }: { for
     <div role="status" className="space-y-1 rounded-xl bg-slate-50 p-3 text-sm">{values.mode === 'days'
       ? days ? <><p className="font-semibold text-slate-900">Tổng thời gian: {days} ngày lịch ({calendarDate(values.from)} – {calendarDate(values.to)})</p><p className="text-xs text-slate-500">Nghỉ trọn các ngày đã chọn, theo giờ Việt Nam. Tính cả ngày bắt đầu và kết thúc, chưa loại trừ cuối tuần hoặc ngày lễ.</p></> : <p className="text-slate-600">Chọn ngày bắt đầu và ngày kết thúc nghỉ.</p>
       : <p className="text-slate-600">Thời gian theo giờ Việt Nam, định dạng 24 giờ.</p>}</div>
+    {(values.mode === 'hours' || days > 0) && <LeaveQuotaPreview {...isoPeriod(infoPeriod(values))} />}
     <label className="staff-field">Lý do nghỉ<textarea rows={3} maxLength={2000} className={fieldClass} {...form.register('reason')} aria-invalid={Boolean(issues.reason)} /><span className="justify-self-end text-xs font-normal tabular-nums text-slate-500">{values.reason.length}/2000 ký tự</span></label>
     {issues.reason && <p role="alert" className="text-sm text-red-800">{issues.reason}</p>}
   </fieldset></form>;
@@ -228,7 +241,14 @@ function DraftWorkspace({ id, capabilities, onClose, onSubmitted }: { id: string
     if (!item || !wordReady && !replay) return;
     submitRequest.current ??= { draft: item, key: crypto.randomUUID() };
     const sent = submitRequest.current;
-    void operation.run(() => workScheduleApi.submit(sent.draft, sent.key), receipt => onSubmitted(receipt.leaveId), true);
+    void operation.run(async () => {
+      try { return await workScheduleApi.submit(sent.draft, sent.key); }
+      catch (error) {
+        // 400 (vượt hạn mức, ngày chưa có lịch…): BE chưa nộp. Bỏ lần gửi cũ để cán bộ sửa thông tin rồi nộp lại bằng khóa mới.
+        if (axios.isAxiosError(error) && error.response?.status === 400) submitRequest.current = null;
+        throw error;
+      }
+    }, receipt => onSubmitted(receipt.leaveId), true);
   };
   const reopen = async () => {
     const latest = await query.refetch();
@@ -307,6 +327,7 @@ function DraftWorkspace({ id, capabilities, onClose, onSubmitted }: { id: string
             </dl>
           </section>
           {documentCard(true)}
+          <LeaveQuotaPreview startsAt={item.startsAtUtc} endsAt={item.endsAtUtc} />
           <p role="note" className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"><Warning size={18} className="mt-0.5 shrink-0" aria-hidden="true" />Sau khi nộp đơn cho quản lý, bạn không thể chỉnh sửa nội dung đơn.</p>
           <OperationError operation={operation} />
         </section>}

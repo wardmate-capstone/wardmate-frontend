@@ -2,6 +2,7 @@ import { StaffingView } from '@/components/staffing/StaffingView';
 import '@/styles/workspace-ui.css';
 import { formatDate } from '@/lib/dateFormat';
 import { CalendarClosuresView } from '@/components/staffing/CalendarClosuresView';
+import { HolidayLoginNotice } from '@/components/staffing/HolidayLoginNotice';
 import { ConsultationsView } from '@/components/staffing/ConsultationsView';
 import { DispatchView } from '@/components/staffing/DispatchView';
 import React, { useState, useEffect, useCallback } from 'react';
@@ -320,6 +321,7 @@ export const ManagerPage: React.FC = () => {
         />
 
         <main id="manager-main" className="admin-main" tabIndex={-1}>
+          <HolidayLoginNotice workspace="manager" />
           {/* Page Heading (Ẩn khi đang xem chi tiết công dân hoặc xem hồ sơ cá nhân vì view chi tiết có header riêng) */}
           {!selectedProfile && currentSection !== 'profile' && (
             <div className="admin-page-heading mb-6">
