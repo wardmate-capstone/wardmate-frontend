@@ -225,10 +225,8 @@ function CalendarBoard({ initial, confirmationTarget, officerId, month, name, on
       </div>
     </details>}
     {editor && <DayEditor day={editor} rows={daySlots(editor)} official={base.slots.filter(s => s.officerId === officerId && scheduleDay(s.startsAt) === editor)} all={[...slots, ...(base.carry || [])]} data={base} officerId={officerId} name={name(officerId)} onSave={rows => putDay(editor, rows)} onClose={() => setEditor(undefined)} />}
-    {confirm && <Modal open title="Công bố lịch tháng?" description="Lịch sau khi công bố sẽ hiển thị cho cán bộ. Kiểm tra các thay đổi trước khi xác nhận." onOpenChange={v => { if (!v && !operation.busy) setConfirm(false); }}>
+    {confirm && <Modal open title="Công bố lịch tháng?"  onOpenChange={v => { if (!v && !operation.busy) setConfirm(false); }}>
       <div className="space-y-4">
-        <p>Các cán bộ có lịch thay đổi:</p>
-        <p className="staff-note">Sau khi công bố, hệ thống tạo thông báo lịch mới cho từng cán bộ bị ảnh hưởng.</p>
         <div className="space-y-3">
           {affected.map(id => <details key={id} className="group rounded-lg border border-slate-200">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-lg p-3 font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-red-800 [&::-webkit-details-marker]:hidden">
@@ -241,7 +239,7 @@ function CalendarBoard({ initial, confirmationTarget, officerId, month, name, on
             </ul>
           </details>)}
         </div>
-        {base.draft && !useOfficial && <p className="staff-note">Đã ghép cả bản đang soạn trên hệ thống. Công bố áp dụng cho toàn bộ các cán bộ liệt kê ở trên.</p>}
+        {base.draft && !useOfficial }
         <label className="staff-field">Ghi chú công bố<textarea maxLength={2000} className={fieldClass} disabled={operation.busy || operation.review} value={reason} onChange={e => setReason(e.target.value)} /></label>
         {closureWork && <label className="flex gap-2"><input type="checkbox" checked={allowClosure} disabled={operation.busy || operation.review} onChange={e => setAllowClosure(e.target.checked)} />Tôi xác nhận bố trí ca trong ngày nghỉ / lễ chung.</label>}
         <label className="flex gap-2"><input type="checkbox" checked={ack} disabled={operation.busy || operation.review} onChange={e => setAck(e.target.checked)} />Tôi đã kiểm tra giờ làm và các cán bộ có lịch thay đổi.</label>

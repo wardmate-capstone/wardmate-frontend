@@ -97,8 +97,7 @@ export function ManagerOverviewView({ onSelectSection }: { onSelectSection: (sec
     <AnalyticsStatus pending={overview.isPending} error={overview.error} retry={() => void overview.refetch()} />
 
     <div className="manager-overview-primary">
-      <ChartCard id="overview-trends" title="Xu hướng tiền kiểm theo ngày" subtitle="Lượt gửi và giấy tờ sẵn sàng trong kỳ đã chọn"
-        action={<LinkButton onClick={() => onSelectSection('stats-dossiers')}>Chi tiết hồ sơ</LinkButton>}>
+      <ChartCard id="overview-trends" title="Xu hướng tiền kiểm theo ngày" subtitle="Lượt gửi và giấy tờ sẵn sàng trong kỳ đã chọn">
         <AnalyticsStatus pending={trends.isPending} error={trends.error} retry={() => void trends.refetch()} />
         {!trends.isError && trends.data && <><AnalyticsTrendChart data={trends.data} /><CoverageNotice data={trends.data.coverage} /></>}
       </ChartCard>

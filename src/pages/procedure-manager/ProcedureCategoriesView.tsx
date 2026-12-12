@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
 import { FolderSimple, PencilSimple, Plus, Trash } from '@phosphor-icons/react';
-import { Button, Input, Modal, ConfirmDeleteModal, SearchInput, EmptyState } from '@/components/ui';
+import { Button, Input, Modal, ConfirmDeleteModal, SearchInput, EmptyState, Pagination } from '@/components/ui';
 import { ProcedureFeedback } from '@/components/ui/ProcedureFeedback';
 import { toast } from '@/components/ui/Toast';
 import { procedureApi, procedureError, type Category } from '@/lib/api/procedures';
 import { useAuthStore } from '@/stores/authStore';
+import { useClientPagination } from '@/hooks/useClientPagination';
 
 interface ProcedureCategoriesViewProps {
   categories: Category[];
@@ -36,6 +37,7 @@ export function ProcedureCategoriesView({ categories, onChange }: ProcedureCateg
         .includes(keyword)
     );
   }, [categories, search]);
+  const pager = useClientPagination(visibleCategories, 10, search.trim());
 
   const open = (category: Category | null) => {
     setEditing(category);
@@ -112,7 +114,7 @@ export function ProcedureCategoriesView({ categories, onChange }: ProcedureCateg
               </tr>
             </thead>
             <tbody>
-              {visibleCategories.map((cat) => (
+              {pager.pageItems.map((cat) => (
                 <tr key={cat.id} className="border-b border-slate-100 transition-colors last:border-0 hover:bg-slate-50/70">
                   <td>
                     <span className="font-mono text-xs text-slate-500">{cat.id}</span>
@@ -156,6 +158,11 @@ export function ProcedureCategoriesView({ categories, onChange }: ProcedureCateg
           </table>
         </div>
 
+        {pager.paged && (
+          <div className="border-t border-slate-100 px-4 py-3">
+            <Pagination page={pager.page} total={pager.total} pageSize={pager.pageSize} onPageChange={pager.setPage} unit="danh mục" label="Phân trang danh mục" />
+          </div>
+        )}
         {!categories.length && (
           <EmptyState icon={FolderSimple} title="Chưa có danh mục thủ tục." />
         )}

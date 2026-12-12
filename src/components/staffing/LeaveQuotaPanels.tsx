@@ -65,7 +65,7 @@ export function MyLeaveQuotaCard() {
   return <section className="admin-card min-w-0 space-y-4 p-4 sm:p-5" aria-labelledby="my-leave-quota-heading" aria-busy={query.isFetching}>
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0"><h2 id="my-leave-quota-heading" className="text-base font-semibold text-slate-950">Hạn mức nghỉ phép của tôi</h2>
-        <p className="mt-1 text-sm text-slate-600">Số ngày tính theo ca thực tế: ngày có 2 ca nghỉ 1 ca là 0,5 ngày; nghỉ cả 2 ca hoặc ngày chỉ có 1 ca là 1 ngày. Đơn đang chờ duyệt đã được trừ vào số còn lại.</p></div>
+    </div>
       <div className="flex flex-wrap items-end gap-2">
         <label className="staff-field w-32">Tháng<select className={fieldClass} value={month} onChange={e => setMonth(Number(e.target.value))}>{Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>Tháng {i + 1}</option>)}</select></label>
         <label className="staff-field w-28">Năm<select className={fieldClass} value={year} onChange={e => setYear(Number(e.target.value))}>{quotaYears(year).map(y => <option key={y} value={y}>{y}</option>)}</select></label>

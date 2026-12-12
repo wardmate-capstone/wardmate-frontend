@@ -1,4 +1,4 @@
-import { ArrowCounterClockwise, Bell, Brain, ChartBar, CheckCircle, ClipboardText, ClockCounterClockwise, FilePdf, FileText, Files, FolderSimple, House, Hourglass, IdentificationCard, ListChecks, Receipt, ThumbsUp, UserCircle, UsersThree, WarningCircle } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, Bell, Brain, ChartBar, CheckCircle, ClipboardText, ClockCounterClockwise, FilePdf, FileText, Files, FolderSimple, House, Hourglass, IdentificationCard, ListChecks, Receipt, UserCircle, UsersThree, WarningCircle } from '@phosphor-icons/react';
 import type { OfficerSection } from '@/types/officer';
 import type { ManagerSectionId } from '@/pages/manager/types';
 import { WorkspaceSidebar, type WorkspaceNavGroup } from './WorkspaceSidebar';
@@ -20,12 +20,12 @@ export function UnifiedManagerSidebar({ currentSection, onSelectSection, isOpenM
       { id: 'applications', label: 'Giám sát hồ sơ', icon: ListChecks, permissions: ['workflow.queue.read'], fallbackRoles: role },
     ] },
     { title: 'Thống kê hệ thống', items: [
-      { id: 'stats-dossiers', label: 'Thống kê hồ sơ', icon: Files, fallbackRoles: role },
       { id: 'stats-procedures', label: 'Thống kê thủ tục', icon: ClipboardText, fallbackRoles: role },
     ] },
     { title: 'Nhân sự Một cửa', items: [{ id: 'profiles', label: 'Cán bộ Một cửa', icon: IdentificationCard, fallbackRoles: role }] },
     // FE-MANAGER-HIDE-PERF-OFFICERS-1212: ẩn mục "Hiệu suất cán bộ" theo yêu cầu chủ dự án (giữ ManagerPerformanceView để bật lại khi cần).
-    { title: 'Phản hồi người dân', items: [{ id: 'feedback-reports', label: 'Báo cáo phản hồi', icon: Bell, fallbackRoles: role }, { id: 'satisfaction-level', label: 'Mức độ hài lòng', icon: ThumbsUp, fallbackRoles: role }] },
+    // FE-MANAGER-HIDE-STATS-1212: ẩn "Thống kê hồ sơ" và "Mức độ hài lòng" theo yêu cầu chủ dự án (giữ view để bật lại khi cần).
+    { title: 'Phản hồi người dân', items: [{ id: 'feedback-reports', label: 'Báo cáo phản hồi', icon: Bell, fallbackRoles: role }] },
     { title: 'Tài khoản', items: [{ id: 'profile', label: 'Hồ sơ cá nhân', icon: UserCircle, permissions: ['iam.profile.read', 'iam.profile.write'] }] },
   ];
   return <WorkspaceSidebar workspace="manager" subtitle="Quản lý điều hành" activeSection={currentSection} groups={groups} onSelectSection={onSelectSection} isOpen={isOpenMobile} onClose={onCloseMobile} isCompact={isCollapsedDesktop} />;

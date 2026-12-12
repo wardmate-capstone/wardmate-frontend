@@ -53,11 +53,12 @@ test.describe('Phân hệ Quản lý Điều hành (Manager Workspace)', () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto('/manager');
 
-    // 1. Thống kê hồ sơ
-    await page.locator('aside').getByRole('button', { name: 'Thống kê hồ sơ' }).click();
-    await expect(page.getByRole('heading', { name: 'Thống kê hồ sơ hành chính', exact: true })).toBeVisible();
+    // Thống kê hồ sơ đã ẩn (FE-MANAGER-HIDE-STATS-1212): không có trong menu, URL cũ về Tổng quan.
+    await expect(page.locator('aside').getByRole('button', { name: 'Thống kê hồ sơ', exact: true })).toHaveCount(0);
+    await page.goto('/manager?section=stats-dossiers');
+    await expect(page.getByRole('heading', { name: 'Tổng quan điều hành', exact: true })).toBeVisible({ timeout: 15000 });
 
-    // 2. Thống kê thủ tục
+    // Thống kê thủ tục
     await page.locator('aside').getByRole('button', { name: 'Thống kê thủ tục' }).click();
     await expect(page.getByRole('heading', { name: 'Thống kê thủ tục hành chính', exact: true })).toBeVisible();
     await expect(page.getByText('Thống kê theo thủ tục', { exact: false })).toBeVisible();
@@ -79,13 +80,10 @@ test.describe('Phân hệ Quản lý Điều hành (Manager Workspace)', () => {
     await expect(page.getByRole('heading', { name: 'Báo cáo phản hồi người dân', exact: true })).toBeVisible();
     await expect(page.getByText('Hỗ trợ tận tình', { exact: false })).toBeVisible();
 
-    // Mức độ hài lòng
-    await page.locator('aside').getByRole('button', { name: 'Mức độ hài lòng' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Mức độ hài lòng', exact: true })).toBeVisible();
-    // Dòng "Hài lòng (4–5 sao): …" trùng ô Tỷ lệ hài lòng nên đã bỏ (L27).
-    const rate = page.locator('.stat-tile').filter({ hasText: 'Tỷ lệ hài lòng' });
-    await expect(rate).toContainText('100%');
-    await expect(rate).toContainText('Đánh giá 4–5 sao');
+    // Mức độ hài lòng đã ẩn (FE-MANAGER-HIDE-STATS-1212); khối hài lòng ở Tổng quan vẫn giữ.
+    await expect(page.locator('aside').getByRole('button', { name: 'Mức độ hài lòng', exact: true })).toHaveCount(0);
+    await page.goto('/manager?section=satisfaction-level');
+    await expect(page.getByRole('heading', { name: 'Tổng quan điều hành', exact: true })).toBeVisible({ timeout: 15000 });
 
     await expect(page.locator('aside').getByRole('button', { name: 'Báo cáo tổng hợp' })).toHaveCount(0);
     await expect(page.locator('aside').getByRole('button', { name: 'Cài đặt quyền' })).toHaveCount(0);
@@ -101,9 +99,8 @@ test.describe('Phân hệ Quản lý Điều hành (Manager Workspace)', () => {
   await expect(page.getByRole('img', { name: 'Biểu đồ tình trạng hạn tiền kiểm', exact: true })).toBeVisible();
   await expect(page.getByLabel('Phân bố đánh giá', { exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('manager-overview-desktop.png'), fullPage: true });
-  await page.getByRole('button', { name: 'Chi tiết hồ sơ', exact: false }).click();
-  await expect(page.getByRole('heading', { name: 'Thống kê hồ sơ hành chính', exact: true })).toBeVisible();
-  await page.locator('aside').getByRole('button', { name: 'Tổng quan', exact: true }).click();
+  // Trang Thống kê hồ sơ đã ẩn → không còn lối tắt "Chi tiết hồ sơ".
+  await expect(page.getByRole('button', { name: 'Chi tiết hồ sơ', exact: false })).toHaveCount(0);
   await page.getByRole('button', { name: 'Xem phản hồi', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Báo cáo phản hồi người dân', exact: true })).toBeVisible();
  });

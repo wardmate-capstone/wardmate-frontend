@@ -36,7 +36,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { getGreeting } from '@/lib/utils';
 
 // M-09: mục đang mở nằm trên URL (?section=) để chia sẻ, đánh dấu và dùng nút Back.
-const MANAGER_SECTIONS: ManagerSectionId[] = ['overview', 'dispatch', 'applications', 'shifts', 'closures', 'leaves', 'consultations', 'stats-dossiers', 'stats-procedures', 'profiles', 'feedback-reports', 'satisfaction-level', 'profile'];
+const MANAGER_SECTIONS: ManagerSectionId[] = ['overview', 'dispatch', 'applications', 'shifts', 'closures', 'leaves', 'consultations', 'stats-procedures', 'profiles', 'feedback-reports', 'profile'];
 const isManagerSection = (value: string | null): value is ManagerSectionId => Boolean(value && (MANAGER_SECTIONS as string[]).includes(value));
 
 export const ManagerPage: React.FC = () => {
@@ -384,15 +384,9 @@ export const ManagerPage: React.FC = () => {
             )
           )}
 
-          {(currentSection === 'stats-dossiers' ||
-            currentSection === 'stats-procedures') && (
-            <ManagerSystemStatsView section={currentSection} />
-          )}
+          {currentSection === 'stats-procedures' && <ManagerSystemStatsView section={currentSection} />}
 
-          {(currentSection === 'feedback-reports' ||
-            currentSection === 'satisfaction-level') && (
-            <ManagerFeedbackView section={currentSection} />
-          )}
+          {currentSection === 'feedback-reports' && <ManagerFeedbackView section={currentSection} />}
 
           {currentSection === 'profile' && <UnifiedSelfProfileView />}
         </main>

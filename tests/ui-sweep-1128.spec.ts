@@ -10,7 +10,7 @@ import { mockCatalog } from './fixtures/procedures';
 const workspaces: { role: string; path: string; sections: string[] }[] = [
   { role: 'REGISTERED_CITIZEN', path: '/citizen', sections: ['dashboard', 'procedures', 'submissions', 'dossiers_all', 'dossiers_received', 'qr_code', 'notifications', 'feedback', 'profile'] },
   { role: 'FRONT_DESK_OFFICER', path: '/officer', sections: ['dashboard', 'apps-all', 'apps-received', 'shifts', 'closures', 'leaves', 'consultations', 'audit-log', 'notifications', 'profile'] },
-  { role: 'MANAGER', path: '/manager', sections: ['overview', 'dispatch', 'applications', 'shifts', 'closures', 'leaves', 'consultations', 'stats-dossiers', 'stats-procedures', 'profiles', 'feedback-reports', 'satisfaction-level', 'profile'] },
+  { role: 'MANAGER', path: '/manager', sections: ['overview', 'dispatch', 'applications', 'shifts', 'closures', 'leaves', 'consultations', 'stats-procedures', 'profiles', 'feedback-reports', 'profile'] },
   { role: 'PROCEDURE_MANAGER', path: '/procedure-manager', sections: ['dashboard', 'procedures', 'drafts', 'categories', 'forms', 'ai-knowledge', 'profile'] },
   { role: 'IT_ADMIN', path: '/admin', sections: ['overview', 'procedures', 'knowledge', 'accounts', 'users', 'wards', 'roles', 'integrations', 'audit', 'backup', 'notification-deliveries', 'system-settings', 'closures', 'analytics-jobs', 'profile'] },
 ];

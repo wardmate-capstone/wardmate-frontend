@@ -1,5 +1,6 @@
 import React from 'react';
-import { EmptyState } from '@/components/ui';
+import { EmptyState, Pagination } from '@/components/ui';
+import { useClientPagination } from '@/hooks/useClientPagination';
 import {
   Bell,
   ArrowCounterClockwise,
@@ -24,6 +25,7 @@ export const OfficerNotificationView: React.FC<OfficerNotificationViewProps> = (
   onOpenApplication,
 }) => {
   const hasUnread = notifications.some((n) => !n.isRead);
+  const pager = useClientPagination(notifications, 10);
   return (
     <section aria-label="Danh sách thông báo ca trực" className="space-y-6">
       <header className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs flex items-center justify-between">
@@ -57,7 +59,7 @@ export const OfficerNotificationView: React.FC<OfficerNotificationViewProps> = (
           <EmptyState icon={Bell} title="Chưa có thông báo." description="Khi có hồ sơ mới cần tiếp nhận hoặc được giao cho bạn, thông báo sẽ hiện tại đây." />
         ) : (
           <ul className="divide-y divide-slate-100">
-            {notifications.map((n) => (
+            {pager.pageItems.map((n) => (
             <li
               key={n.id}
               className={`p-5 flex items-start gap-4 transition-colors ${
@@ -108,6 +110,11 @@ export const OfficerNotificationView: React.FC<OfficerNotificationViewProps> = (
             </li>
           ))}
           </ul>
+        )}
+        {pager.paged && (
+          <div className="border-t border-slate-100 px-5 py-3">
+            <Pagination page={pager.page} total={pager.total} pageSize={pager.pageSize} onPageChange={pager.setPage} unit="thông báo" label="Phân trang thông báo" />
+          </div>
         )}
       </div>
     </section>

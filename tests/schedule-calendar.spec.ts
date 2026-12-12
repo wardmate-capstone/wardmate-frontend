@@ -40,31 +40,27 @@ test('Xếp lịch hàng loạt: điền ca mặc định cho tất cả cán b�
   await expect(dialog).toContainText('Tự động xếp ca làm việc cho các cán bộ được chọn.');
   await expect(dialog).toContainText('Ca sáng: 07:30–11:30');
   await expect(dialog).toContainText('Ca chiều: 13:00–17:00');
-  // Quy tắc chi tiết mặc định thu gọn, mở được.
-  await expect(dialog.getByText('Chỉ điền ngày còn trống; giữ nguyên ca đã có, không ghi đè.')).toBeHidden();
-  await dialog.getByText('Quy tắc xếp lịch', { exact: true }).click();
-  await expect(dialog.getByText('Chỉ điền ngày còn trống; giữ nguyên ca đã có, không ghi đè.')).toBeVisible();
+  // Không còn nút "Xem trước" và khối "Quy tắc xếp lịch": tick cán bộ là bảng dự kiến tự tính.
+  await expect(dialog.getByRole('button', { name: 'Xem trước', exact: true })).toHaveCount(0);
+  await expect(dialog.getByText('Quy tắc xếp lịch', { exact: true })).toHaveCount(0);
   const officers = dialog.getByRole('group', { name: /Cán bộ áp dụng/ });
   await expect(officers).toContainText('Cán bộ áp dụng (2/2)');
   const save = dialog.getByRole('button', { name: 'Lưu bản nháp', exact: true });
-  const previewButton = dialog.getByRole('button', { name: 'Xem trước', exact: true });
-  await expect(save).toBeDisabled();
-  // Chọn cán bộ: bỏ chọn tất cả → không xem trước được; chọn 1 người → chỉ tính người đó.
+  await expect(dialog).toContainText('2 cán bộ · 62 ca làm việc');
+  // Bỏ chọn tất cả → không có bảng, không lưu được; chọn 1 người → tự tính riêng người đó.
   await officers.getByLabel('Chọn tất cả').uncheck();
   await expect(officers).toContainText('Cán bộ áp dụng (0/2)');
-  await expect(previewButton).toBeDisabled();
-  await officers.getByLabel('Cán bộ thứ hai').check();
-  await previewButton.click();
-  await expect(dialog).toContainText('1 cán bộ · 32 ca làm việc');
-  // Đổi tháng xóa kết quả cũ; đổi lại rồi chọn tất cả.
-  const monthSelect = dialog.getByLabel('Tháng xếp lịch');
-  await monthSelect.selectOption('2026-12');
   await expect(dialog.getByRole('table')).toHaveCount(0);
   await expect(save).toBeDisabled();
+  await officers.getByLabel('Cán bộ thứ hai').check();
+  await expect(dialog).toContainText('1 cán bộ · 32 ca làm việc');
+  // Đổi tháng: tự tính lại theo tháng mới; đổi lại rồi chọn tất cả.
+  const monthSelect = dialog.getByLabel('Tháng xếp lịch');
+  await monthSelect.selectOption('2026-12');
+  await expect(dialog).toContainText('Tháng 12/2026');
   await monthSelect.selectOption('2026-11');
   await officers.getByLabel('Chọn tất cả').check();
   await expect(officers).toContainText('Cán bộ áp dụng (2/2)');
-  await previewButton.click();
   // 06/11 09:00: ngày 06/11 đã bắt đầu → bỏ; còn 16 ngày Thứ Hai–Thứ Sáu (9–30/11), cán bộ 1 bỏ ngày 10/11.
   await expect(dialog).toContainText('2 cán bộ · 62 ca làm việc');
   const table = dialog.getByRole('table', { name: 'Số ca dự kiến thêm theo cán bộ' });

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ClipboardText, FileDoc, Plus } from '@phosphor-icons/react';
 import { FileText, RefreshCw } from 'lucide-react';
-import { Badge, Button, Modal, RefreshButton, DateField, EmptyState, UserAvatar } from '@/components/ui';
+import { Badge, Button, Modal, RefreshButton, DateField, EmptyState, Pagination, UserAvatar } from '@/components/ui';
 import { describeLeavePeriod, durationText, leaveDateText, leaveKindLabel, shiftNameFor, weekdayText } from '@/lib/leavePeriod';
 import { staffingApi, type DispatchApplication, type Leave } from '@/lib/api/staffing';
 import { workScheduleApi } from '@/lib/api/workSchedules';
@@ -14,6 +14,7 @@ import { LeavePeriodSummary, PersonalLeaveListToolbar, PersonalLeaveTable } from
 import { ShiftChangesView } from './ShiftChangesView';
 import { OfficerQuotaInline } from './LeaveQuotaPanels';
 import { ActionForm, dateText, fieldClass, QueryState, StaffHeading, StaffStatus, statusText, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
+import { useClientPagination } from '@/hooks/useClientPagination';
 
 const decisionCopy: Record<string, { title: string; description: string; submit: string }> = {
   APPROVED: { title: 'Duyệt đơn nghỉ phép', description: 'Quyết định áp dụng cho đơn đang xem. Duyệt nghỉ không tự chuyển hồ sơ.', submit: 'Xác nhận duyệt' },
@@ -172,6 +173,8 @@ export function LeaveRequestsView({ initialLeaveId, createActionTarget }: { init
     const person = directory.data?.find(o => o.id.toLowerCase() === id.toLowerCase());
     return person?.fullName?.trim() || person?.username?.trim() || (directory.isPending ? 'Đang tải tên cán bộ…' : 'Chưa tìm thấy tên cán bộ');
   };
+  const leavePager = useClientPagination(query.data ?? [], 10, `${from}:${to}`);
+  const leavePagination = leavePager.paged && <Pagination className="staff-pager" page={leavePager.page} total={leavePager.total} pageSize={leavePager.pageSize} onPageChange={leavePager.setPage} unit="đơn" label="Phân trang đơn nghỉ phép" />;
   if (!can('workflow.staffing.read')) return <p role="alert">Bạn không có quyền xem nghỉ phép.</p>;
   if (officer) {
     const openCreate = () => { setTab('drafts'); setCreateOpen(true); };
@@ -216,7 +219,7 @@ export function LeaveRequestsView({ initialLeaveId, createActionTarget }: { init
         {!valid ? <p role="alert" className="text-sm text-red-800">Chọn khoảng ngày tăng dần, tối đa 93 ngày.</p> : <>
           <QueryState query={query} />
           {query.isSuccess && (query.data.length > 0
-            ? <PersonalLeaveTable kind="submitted" items={query.data} onSelect={setSelected} />
+            ? <><PersonalLeaveTable kind="submitted" items={leavePager.pageItems} onSelect={setSelected} />{leavePagination}</>
             : !query.isFetching && <EmptyState icon={ClipboardText} title="Chưa có đơn đã gửi"
               description="Các đơn nghỉ phép đã gửi sẽ xuất hiện tại đây để bạn theo dõi kết quả xử lý." />)}
         </>}
@@ -233,7 +236,7 @@ export function LeaveRequestsView({ initialLeaveId, createActionTarget }: { init
     </StaffHeading>
     {tab === 'submitted' && <><div className="staff-filter"><div className="staff-filter-fields"><label>Từ ngày<DateField className={fieldClass} value={from} onChange={e => setFrom(e.target.value)} /></label><label>Đến ngày<DateField className={fieldClass} value={to} onChange={e => setTo(e.target.value)} /></label><RefreshButton loading={query.isFetching} disabled={!valid} onClick={() => void query.refetch()} /></div><p className="staff-hint">Thời gian theo giờ Việt Nam. Xem tối đa 93 ngày.</p></div>
       {manager && directory.isError && <div className="space-y-2"><p className="text-sm text-slate-600">Chưa tải được tên cán bộ từ danh sách nhân sự.</p><QueryState query={directory} /></div>}
-      {!valid ? <p role="alert" className="text-sm text-red-800">Chọn khoảng ngày tăng dần, tối đa 93 ngày.</p> : <><QueryState query={query} empty={manager && !query.data?.length} />{!query.isError && <div className="staff-grid">{query.data?.map(item => <article key={item.id} className="staff-card"><div className="staff-card-heading"><div className="min-w-0"><span className="staff-meta">Cán bộ</span><h3>{name(item.officerId)}</h3></div><StaffStatus value={item.status} /></div><LeavePeriodSummary start={item.startsAtUtc} end={item.endsAtUtc} /><p className="staff-note">{item.reason}</p><div className="staff-card-footer"><Button variant="outline" onClick={() => setSelected(item.id)}>{manager ? 'Chi tiết / lịch sử / bàn giao' : 'Xem đơn và kết quả duyệt'}</Button></div></article>)}</div>}</>}
+      {!valid ? <p role="alert" className="text-sm text-red-800">Chọn khoảng ngày tăng dần, tối đa 93 ngày.</p> : <><QueryState query={query} empty={manager && !query.data?.length} />{!query.isError && <><div className="staff-grid">{leavePager.pageItems.map(item => <article key={item.id} className="staff-card"><div className="staff-card-heading"><div className="min-w-0"><span className="staff-meta">Cán bộ</span><h3>{name(item.officerId)}</h3></div><StaffStatus value={item.status} /></div><LeavePeriodSummary start={item.startsAtUtc} end={item.endsAtUtc} /><p className="staff-note">{item.reason}</p><div className="staff-card-footer"><Button variant="outline" onClick={() => setSelected(item.id)}>{manager ? 'Chi tiết / lịch sử / bàn giao' : 'Xem đơn và kết quả duyệt'}</Button></div></article>)}</div>{leavePagination}</>}</>}
     </>}
     {selected && <LeaveDetail key={selected} id={selected} name={name} onClose={() => setSelected(undefined)} />}
     {canManageTemplates && templatesOpen && <LeaveTemplatesDialog onClose={() => setTemplatesOpen(false)} />}

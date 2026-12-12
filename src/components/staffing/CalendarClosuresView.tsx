@@ -6,11 +6,12 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import axios from 'axios';
-import { Badge, Button, Input, Modal, toast, RefreshButton, ErrorAlert } from '@/components/ui';
+import { Badge, Button, Input, Modal, toast, RefreshButton, ErrorAlert, Pagination } from '@/components/ui';
 import { calendarClosuresApi, closureInputSchema, closureReasonSchema, type CalendarClosure } from '@/lib/api/calendarClosures';
 import { staffingError } from '@/lib/api/staffingError';
 import { addCalendarDays, calendarDateText, canCancelClosure, validClosureRange, vietnamToday } from '@/lib/calendarRules';
 import { StaffHeading, dateText, fieldClass, QueryState, useStaffAccess } from './shared';
+import { useClientPagination } from '@/hooks/useClientPagination';
 import { getPublicWards } from '@/lib/api';
 
 /**
@@ -141,13 +142,14 @@ export function CalendarClosuresView() {
     enabled: Boolean(user) && allowed && valid, retry: false,
     refetchOnWindowFocus: 'always', refetchOnReconnect: 'always',
   });
+  const rows = query.data?.filter(item => (scope === 'all' || (scope === 'national' ? item.wardCode === null : item.wardCode !== null)) &&
+    (status === 'all' || (status === 'cancelled' ? item.cancelled : !item.cancelled))) ?? [];
+  const pager = useClientPagination(rows, 12, [from, to, scope, status].join(':'));
   if (!allowed) return <p role="alert">Bạn không có quyền xem lịch ngày nghỉ.</p>;
   // GET already scopes ward rows to the actor's ward; /users/me exposes wardId, not wardCode.
   const canCancel = (item: CalendarClosure) => canCancelClosure(item.date, item.cancelled, today) &&
     (item.wardCode === null ? national : manageWard && !national);
   const currentItem = action?.item && query.data?.find(item => item.id === action.item?.id);
-  const rows = query.data?.filter(item => (scope === 'all' || (scope === 'national' ? item.wardCode === null : item.wardCode !== null)) &&
-    (status === 'all' || (status === 'cancelled' ? item.cancelled : !item.cancelled))) ?? [];
   return <section className="staff-workspace" aria-label="Lịch ngày nghỉ">
     <StaffHeading title={national ? 'Lịch ngày lễ toàn quốc' : 'Lịch đóng cửa phường và ngày lễ'} description={`${national ? 'Phạm vi toàn quốc theo quyền quản lý lịch của tài khoản.' : 'Lịch toàn quốc và phường bạn đang công tác.'} Ngày và giờ hiển thị theo giờ Việt Nam.`}>
       {(national || manageWard) && <Button size="toolbar" onClick={() => setAction({ context })}><Plus size={16} weight="bold" aria-hidden="true" />{national ? 'Thêm ngày lễ toàn quốc' : 'Thêm ngày nghỉ phường'}</Button>}
@@ -162,7 +164,7 @@ export function CalendarClosuresView() {
     <p className="staff-notice rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">Ngày nghỉ, ngày lễ được trừ khi tính hạn tiền kiểm. Ngày trùng cả lễ toàn quốc và nghỉ của phường chỉ tính một lần. Ca làm và phân công cán bộ được quản lý riêng.</p>
     {!valid ? <p role="alert" className="text-red-800">Chọn khoảng ngày hợp lệ, tối đa 400 ngày gồm cả hai đầu.</p> : <>
       <QueryState query={query} empty={!rows.length} />
-      {!query.isError && !query.isPending && <div className="staff-grid">{rows.map(item => <article key={item.id} className="staff-card closure-card space-y-3">
+      {!query.isError && !query.isPending && <div className="staff-grid">{pager.pageItems.map(item => <article key={item.id} className="staff-card closure-card space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold"><time dateTime={item.date}>{calendarDateText(item.date)}</time></h3><div className="flex flex-wrap gap-2"><Badge variant={item.wardCode === null ? 'info' : 'neutral'}>{scopeLabel(item)}</Badge><Badge variant={item.cancelled || item.date < today ? 'neutral' : item.date === today ? 'success' : 'warning'}>{item.cancelled ? 'Đã hủy' : item.date < today ? 'Đã qua' : item.date === today ? 'Hôm nay' : 'Sắp tới'}</Badge></div></div>
         <p className="whitespace-pre-wrap break-words text-sm">{item.reason}</p>
         <details className="text-sm text-slate-600"><summary className="cursor-pointer py-1 font-medium">Chi tiết khai báo{item.cancelled ? ' và hủy' : ''}</summary><dl className="mt-2 grid gap-2 break-words">
@@ -171,6 +173,7 @@ export function CalendarClosuresView() {
         </dl></details>
         {canCancel(item) && <Button variant="outline" disabled={query.isFetching} onClick={() => setAction({ item, context })}>Hủy ngày nghỉ</Button>}
       </article>)}</div>}
+      {!query.isError && !query.isPending && pager.paged && <Pagination className="staff-pager" page={pager.page} total={pager.total} pageSize={pager.pageSize} onPageChange={pager.setPage} unit="ngày nghỉ" label="Phân trang lịch ngày nghỉ" />}
     </>}
     {action?.context === context && (national || manageWard) && <ClosureForm item={currentItem || action.item} national={national}
       canSubmit={!action.item || Boolean(query.isSuccess && !query.isFetching && currentItem && canCancel(currentItem))}

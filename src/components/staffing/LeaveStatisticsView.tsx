@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import axios from 'axios';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, EmptyState, ErrorAlert, RefreshButton, StatGridSkeleton } from '@/components/ui';
+import { Button, EmptyState, ErrorAlert, Pagination, RefreshButton, StatGridSkeleton } from '@/components/ui';
 import { CalendarDays, ClipboardCheck, Clock3 } from 'lucide-react';
 import { ChartDataTable, ChartTooltip, StatTile, axisTick, chartColors } from '@/components/analytics/chartKit';
 import { staffingApi, type LeaveStatisticsTotals } from '@/lib/api/staffing';
@@ -9,6 +9,7 @@ import { staffingError } from '@/lib/api/staffingError';
 import { vietnamLocal } from '@/lib/staffingValidation';
 import { fieldClass, StaffHeading, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
 import { LeaveDaysTable, loadLeaveDays } from './LeaveDaysTable';
+import { useClientPagination } from '@/hooks/useClientPagination';
 
 // Các thẻ và biểu đồ dùng nguyên số tổng hợp của GET /api/v1/staffing/leaves/statistics.
 const amount = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
@@ -49,6 +50,7 @@ export function LeaveStatisticsView() {
   const data = query.data;
   const period = month ? `tháng ${month}/${year}` : `năm ${year}`;
   const months = [...(data?.monthlyBreakdown ?? [])].sort((a, b) => a.month - b.month);
+  const officerPager = useClientPagination(data?.byOfficer ?? [], 10, scope.join(':'));
   const metricLabel = metric === 'approvedHours' ? 'Giờ nghỉ đã duyệt' : 'Ngày nghỉ đã duyệt';
 
   if (!canRead) return <p role="alert">Bạn không có quyền xem thống kê nghỉ phép.</p>;
@@ -107,13 +109,14 @@ export function LeaveStatisticsView() {
             <table className="w-full min-w-[56rem] text-left text-sm">
               <caption className="sr-only">Thống kê nghỉ phép theo cán bộ {period}</caption>
               <thead className="bg-slate-50 text-xs text-slate-500"><tr>{['STT', 'Họ và tên', 'Tổng số đơn', 'Chờ duyệt', 'Đã duyệt', 'Từ chối', 'Đã hủy', 'Ngày nghỉ đã duyệt', 'Giờ nghỉ đã duyệt'].map((label, i) => <th key={label} scope="col" className={`px-4 py-2.5 font-semibold ${i > 1 ? 'text-right' : ''}`}>{label}</th>)}</tr></thead>
-              <tbody>{data.byOfficer.map((row, i) => <tr key={row.officerId} className="border-t border-slate-100">
-                <td className="px-4 py-2.5 tabular-nums text-slate-500">{i + 1}</td>
+              <tbody>{officerPager.pageItems.map((row, i) => <tr key={row.officerId} className="border-t border-slate-100">
+                <td className="px-4 py-2.5 tabular-nums text-slate-500">{officerPager.offset + i + 1}</td>
                 <th scope="row" className="px-4 py-2.5 font-semibold text-slate-900"><span className="break-all">{name(row.officerId, row.fullName)}</span></th>
                 {[row.totalRequests, row.pendingRequests, row.approvedRequests, row.rejectedRequests, row.cancelledRequests, row.approvedDays, row.approvedHours].map((value, j) => <td key={j} className="px-4 py-2.5 text-right tabular-nums">{amount(value)}</td>)}
               </tr>)}</tbody>
             </table>
           </div> : <p className="px-4 py-6 text-sm text-slate-500 sm:px-5">Chưa có cán bộ trong phường để thống kê.</p>}
+          {officerPager.paged && <div className="border-t border-slate-100 px-4 py-3"><Pagination page={officerPager.page} total={officerPager.total} pageSize={officerPager.pageSize} onPageChange={officerPager.setPage} unit="cán bộ" label="Phân trang thống kê theo cán bộ" /></div>}
         </section>}
       </div>}
   </div>;
