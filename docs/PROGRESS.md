@@ -1,5 +1,21 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-ADMIN-HIDE-OPS-1212 — Ẩn trang Cập nhật số liệu thống kê và Lịch sử phát thông báo (IT Admin) | 2026-12-12 (Asia/Saigon)
+
+- Theo yêu cầu chủ dự án. `AdminPage.tsx`: bỏ 2 mục "Cập nhật thống kê" (`analytics-jobs`) và "Phát thông báo" (`notification-deliveries`) khỏi menu; `HIDDEN_SECTIONS` làm URL cũ `?section=...` về Tổng quan. Giữ `AnalyticsJobsView`, `NotificationDeliveriesView`, kiểu và tiêu đề để bật lại.
+- `AdminOverviewSections.tsx`: `canDeliveries = false` → Tổng quan không gọi `GET /admin/notification-deliveries` (đếm Dead/Blocked) và không hiện cảnh báo dẫn tới trang đã ẩn.
+- Test: thêm ca ẩn trang (menu không có, URL cũ về Tổng quan, không gọi API phát thông báo) trong `analytics.spec.ts`; `test.skip` các ca giao diện của 2 trang (`analytics.spec` 4 ca Admin job, `admin-notification-deliveries` 6 ca — ca schema vẫn chạy, `ai-verify-and-deliveries` 1 ca); `ui-sweep-1128` bỏ 2 mục. Bật lại trang thì bỏ `test.skip`.
+- Kiểm tra: typecheck, eslint đạt. analytics + admin-notification-deliveries + ai-verify-and-deliveries + ui-sweep-1128 + holiday-quota + admin-system-settings: 36 đạt, 11 bỏ qua, 1 hỏng `holiday-quota:99` — do người dùng đã tự xóa câu "IT Admin chưa thiết lập hạn mức nghỉ phép cho năm này…" (cùng dòng mức trần và cảnh báo vượt trần) trong `LeaveQuotaSettings.tsx`; agent chỉ bỏ import `Info` không còn dùng để build qua, chưa sửa test chờ người dùng xác nhận.
+
+## FE-CALENDAR-YEARLY-1212 — IT Admin tạo lịch nghỉ lễ cả năm | 2026-12-12 (Asia/Saigon)
+
+- Lý do: BE đã có bộ sinh ngày lễ Việt Nam + API (CALENDAR-YEARLY-1210, deploy `DEPLOY-AZURE-1210`) nhưng không tự ghi vào lịch; FE chưa gọi nên ngày lễ không hiện trên lịch cho tới khi IT Admin khai báo từng ngày.
+- API (`src/lib/api/calendarClosures.ts`, Zod theo `CalendarContracts.cs`): `previewNationalYear` → `GET /api/v1/staffing/closures/national/yearly/preview?year&includeSubstituteDays&nationalDayAdjacentBefore` (`NationalYearPreview`); `syncNationalYear` → `POST /api/v1/staffing/closures/national/yearly` body `{year, includeSubstituteDays, nationalDayAdjacentBefore, useVietnamPreset: true}` (`NationalYearSyncResult`). Kiểm năm/ngày trả về khớp năm đã chọn. `tests/api-proxy-check.mjs` thêm 2 route (61 route đạt).
+- UI: nút **Tạo lịch nghỉ lễ cả năm** trên trang Lịch ngày nghỉ, chỉ IT Admin có `workflow.calendar.manage` (Manager/cán bộ không thấy). Hộp thoại `NationalYearHolidaysDialog.tsx`: chọn năm (năm nay / năm sau — BE chỉ cho đồng bộ 2 năm này), tùy chọn nghỉ bù khi trùng T7/CN (mặc định bật) và ngày liền kề Quốc khánh 03/09 hoặc 01/09; xem trước tự tải lại khi đổi tùy chọn: bảng Ngày (kèm thứ) · Ngày lễ · Trạng thái (Sẽ thêm / Đã có / Đã qua), tóm tắt "N ngày sẽ thêm · M đã có · K đã qua". Nút "Thêm N ngày lễ" (khóa khi N = 0). Thành công: toast số ngày thêm + số hồ sơ đổi hạn, làm mới cache staffing/workflow/analytics, bộ lọc trang chuyển sang 01/01–31/12 năm đó. Lỗi 400 hiện tiêu đề BE; lỗi khác tải lại xem trước để tránh thêm trùng.
+- Test `tests/calendar-closures.spec.ts`: thêm 2 ca (IT Admin: năm 2026 không có ngày thêm → nút khóa, năm 2027, bỏ/bật nghỉ bù gọi lại preview, POST đúng body, toast, bộ lọc năm; Manager không thấy nút) — đạt. Ca cũ `calendar-closures:10` hỏng lượt đầu do Vite vừa khởi động (trang còn "Đang tải phân hệ"), chạy lặp đạt. typecheck, eslint đạt. Kiểm thử bằng mock, chưa thử với BE thật/Azure; chưa kiểm tra dữ liệu ngày lễ đã có trên Azure.
+- Chưa làm: trang công dân xem lịch nghỉ cả năm (`GET /closures/yearly`).
+- Làm gọn UI theo phản hồi người dùng (cùng kiểu hộp thoại Xếp lịch hàng loạt): rộng 680px, header/footer gọn, nút nhỏ; 2 ô chọn cùng cỡ ("Năm", "Nghỉ liền kề Quốc khánh" 03/09/01/09) + 1 checkbox nghỉ bù; bảng hàng thấp, thứ viết tắt cùng dòng ngày, "Đã có/Đã qua" chữ xám, chỉ "Sẽ thêm" dùng badge; bỏ dòng chú thích dưới bảng (đưa vào mô tả). Từ tháng 10 mặc định chọn năm sau (năm hiện tại gần như đã qua). Nút: "Thêm N ngày lễ" / "Thêm ngày lễ" (khóa). Test cập nhật, 2/2 đạt; đã xem ảnh chụp.
+
 ## FE-MANAGER-UX-1212B — Xếp lịch hàng loạt tự tính, ẩn 2 trang thống kê, phân trang, gọn trang Hạn mức nghỉ phép | 2026-12-12 (Asia/Saigon)
 
 - Chỉ FE, không đổi API/payload/BE.

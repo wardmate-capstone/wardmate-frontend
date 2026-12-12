@@ -26,6 +26,18 @@ export const todayHolidayNoticeSchema = z.object({
   closures: z.array(closureSchema.partial({ createdBy: true, createdAtUtc: true, cancelledBy: true, cancelledAtUtc: true, cancellationReason: true })),
 });
 export type TodayHolidayNotice = z.infer<typeof todayHolidayNoticeSchema>;
+// CALENDAR-YEARLY-1210: IT Admin (workflow.calendar.manage) xem trước / đồng bộ ngày lễ Việt Nam cả năm.
+export const nationalYearPreviewSchema = z.object({
+  year: z.number().int(), newCount: z.number().int().nonnegative(), existingCount: z.number().int().nonnegative(), pastCount: z.number().int().nonnegative(),
+  items: z.array(z.object({ date, reason: z.string(), isSubstitute: z.boolean(), alreadyExists: z.boolean(), isPast: z.boolean(), existingReason: z.string().nullish() })),
+});
+export const nationalYearSyncResultSchema = z.object({
+  year: z.number().int(), addedCount: z.number().int().nonnegative(), skippedExistingCount: z.number().int().nonnegative(),
+  skippedPastCount: z.number().int().nonnegative(), rescheduledApplications: z.number().int().nonnegative(), addedClosures: z.array(closureSchema),
+});
+export type NationalYearPreview = z.infer<typeof nationalYearPreviewSchema>;
+export type NationalYearSyncResult = z.infer<typeof nationalYearSyncResultSchema>;
+export type NationalYearOptions = { year: number; includeSubstituteDays: boolean; nationalDayAdjacentBefore: boolean };
 export type CalendarClosure = z.infer<typeof closureSchema>;
 export type ClosureChange = z.infer<typeof changeSchema>;
 const root = '/api/v1/staffing/closures';
@@ -40,6 +52,16 @@ export const calendarClosuresApi = {
     const rows = z.array(closureSchema).parse((await api.get(path(), { params: { from, to }, signal })).data);
     return z.array(closureSchema).refine(items => items.every(item => item.date >= from && item.date <= to) &&
       new Set(items.map(item => item.id)).size === items.length, 'Lịch trả về không khớp khoảng ngày.').parse(rows);
+  },
+  async previewNationalYear(options: NationalYearOptions, signal?: AbortSignal): Promise<NationalYearPreview> {
+    const result = nationalYearPreviewSchema.parse((await api.get(path('/national/yearly/preview'), { params: options, signal })).data);
+    return nationalYearPreviewSchema.refine(value => value.year === options.year && value.items.every(item => item.date.startsWith(`${options.year}-`)),
+      'Danh sách ngày lễ trả về không khớp năm đã chọn.').parse(result);
+  },
+  async syncNationalYear(options: NationalYearOptions): Promise<NationalYearSyncResult> {
+    const result = nationalYearSyncResultSchema.parse((await api.post(path('/national/yearly'), { ...options, useVietnamPreset: true })).data);
+    return nationalYearSyncResultSchema.refine(value => value.year === options.year && value.addedClosures.every(item => item.wardCode === null),
+      'Kết quả đồng bộ không khớp năm đã chọn.').parse(result);
   },
   async create(input: z.input<typeof closureInputSchema>, national: boolean): Promise<ClosureChange> {
     const body = closureInputSchema.parse(input);

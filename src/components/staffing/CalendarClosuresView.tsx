@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Plus } from '@phosphor-icons/react';
+import { CalendarPlus, Plus } from '@phosphor-icons/react';
 import { personName } from '@/lib/personName';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
@@ -13,6 +13,7 @@ import { addCalendarDays, calendarDateText, canCancelClosure, validClosureRange,
 import { StaffHeading, dateText, fieldClass, QueryState, useStaffAccess } from './shared';
 import { useClientPagination } from '@/hooks/useClientPagination';
 import { getPublicWards } from '@/lib/api';
+import { NationalYearHolidaysDialog } from './NationalYearHolidaysDialog';
 
 /**
  * Nhãn phạm vi của ngày nghỉ. Bản ghi tạo trước 08/11/2026 không có tên phường (snapshot WardName = null),
@@ -135,6 +136,7 @@ export function CalendarClosuresView() {
   const [scope, setScope] = useState('all');
   const [status, setStatus] = useState('all');
   const [action, setAction] = useState<{ item?: CalendarClosure; context: string }>();
+  const [yearlyOpen, setYearlyOpen] = useState(false);
   const valid = validClosureRange(from, to);
   const query = useQuery({
     queryKey: ['staffing', user?.id, 'closures', national ? 'national' : user?.wardId, from, to],
@@ -152,6 +154,7 @@ export function CalendarClosuresView() {
   const currentItem = action?.item && query.data?.find(item => item.id === action.item?.id);
   return <section className="staff-workspace" aria-label="Lịch ngày nghỉ">
     <StaffHeading title={national ? 'Lịch ngày lễ toàn quốc' : 'Lịch đóng cửa phường và ngày lễ'} description={`${national ? 'Phạm vi toàn quốc theo quyền quản lý lịch của tài khoản.' : 'Lịch toàn quốc và phường bạn đang công tác.'} Ngày và giờ hiển thị theo giờ Việt Nam.`}>
+      {national && <Button size="toolbar" variant="outline" onClick={() => setYearlyOpen(true)}><CalendarPlus size={16} weight="bold" aria-hidden="true" />Tạo lịch nghỉ lễ cả năm</Button>}
       {(national || manageWard) && <Button size="toolbar" onClick={() => setAction({ context })}><Plus size={16} weight="bold" aria-hidden="true" />{national ? 'Thêm ngày lễ toàn quốc' : 'Thêm ngày nghỉ phường'}</Button>}
     </StaffHeading>
     <div className="staff-filter staff-filter-fields">
@@ -181,5 +184,7 @@ export function CalendarClosuresView() {
       setScope('all'); setStatus('all');
       if (!valid || date < from || date > to) { setFrom(date.slice(0, 7) + '-01'); setTo(addCalendarDays(date, 90)); }
     }} />}
+    {yearlyOpen && national && <NationalYearHolidaysDialog currentYear={Number(today.slice(0, 4))} onClose={() => setYearlyOpen(false)}
+      onSaved={year => { setScope('all'); setStatus('all'); setFrom(`${year}-01-01`); setTo(`${year}-12-31`); }} />}
   </section>;
 }

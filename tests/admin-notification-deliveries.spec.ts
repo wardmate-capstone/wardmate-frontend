@@ -23,11 +23,12 @@ async function setup(page: Page, manage = true, read = true) {
     if (path.endsWith('/' + id)) return authReply(route, { json: { ...delivery, id: state.wrongId ? freshRevision : id, state: state.detailState, attempts: 5, revision: freshRevision } });
     return authReply(route, { json: { items: [{ ...delivery, state: state.listState }], page: Number(url.searchParams.get('page') || 1), pageSize: 15, total: 1 } });
   });
-  await page.goto('/admin'); await page.locator('aside').getByRole('button', { name: 'Phát thông báo', exact: true }).click();
+  // FE-ADMIN-HIDE-OPS-1212: trang Phát thông báo đã ẩn; các ca giao diện bên dưới tạm bỏ qua, ca schema vẫn chạy.
+  await page.goto('/admin');
   return state;
 }
 
-test('delivery detail uses GET detail, fresh data and paginated audit', async ({ page }) => {
+test.skip('delivery detail uses GET detail, fresh data and paginated audit', async ({ page }) => {
   const state = await setup(page); state.fullAudit = true;
   await expect(page.getByRole('cell', { name: 'Ngừng thử', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Chi tiết lượt phát ' + id }).click();
@@ -40,7 +41,7 @@ test('delivery detail uses GET detail, fresh data and paginated audit', async ({
   expect(state.requests.some(item => item.path.endsWith('/audit') && item.query.page === '2')).toBe(true);
 });
 
-test('delivery replay enforces reason and acknowledgment, uses fresh revision and accepts 202', async ({ page }) => {
+test.skip('delivery replay enforces reason and acknowledgment, uses fresh revision and accepts 202', async ({ page }) => {
   const state = await setup(page);
   await page.getByRole('button', { name: 'Gửi lại', exact: true }).click();
   const dialog = page.getByRole('dialog');
@@ -58,7 +59,7 @@ test('delivery replay enforces reason and acknowledgment, uses fresh revision an
   expect(state.requests.find(item => item.method === 'POST')?.body).toEqual({ reason: 'Người nhận chưa nhận được thư', acknowledgeDuplicateRisk: true, expectedRevision: freshRevision });
 });
 
-test('delivery conflict preserves reason, locks send until explicit reload and does not retry', async ({ page }) => {
+test.skip('delivery conflict preserves reason, locks send until explicit reload and does not retry', async ({ page }) => {
   const state = await setup(page); state.conflict = true;
   await page.getByRole('button', { name: 'Gửi lại', exact: true }).click();
   const dialog = page.getByRole('dialog');
@@ -72,7 +73,7 @@ test('delivery conflict preserves reason, locks send until explicit reload and d
   expect(state.requests.filter(item => item.method === 'POST')).toHaveLength(1);
 });
 
-test('delivery filters match supported states, send notification/provider IDs and reject invalid fields', async ({ page }) => {
+test.skip('delivery filters match supported states, send notification/provider IDs and reject invalid fields', async ({ page }) => {
   const state = await setup(page);
   await expect(page.getByLabel('Trạng thái lượt phát').locator('option[value="Failed"]')).toHaveCount(0);
   await page.getByLabel('Trạng thái lượt phát').selectOption('Sandbox');
@@ -85,7 +86,7 @@ test('delivery filters match supported states, send notification/provider IDs an
   await expect.poll(() => state.requests.at(-1)?.query).toEqual({ page: '1', pageSize: '15', state: 'Sandbox', notificationId: delivery.notificationId, externalMessageId: 'test_id-123' });
 });
 
-test('delivery errors never display old detail as fresh data or fake empty audit', async ({ page }) => {
+test.skip('delivery errors never display old detail as fresh data or fake empty audit', async ({ page }) => {
   const state = await setup(page); state.wrongId = true; state.auditError = true;
   await page.getByRole('button', { name: 'Chi tiết lượt phát ' + id }).click();
   const dialog = page.getByRole('dialog');
@@ -94,7 +95,7 @@ test('delivery errors never display old detail as fresh data or fake empty audit
   await expect(dialog.getByText('Chưa có bản ghi trên trang này.')).toHaveCount(0);
 });
 
-test('read-only notification permission hides replay; missing read never calls API', async ({ page }) => {
+test.skip('read-only notification permission hides replay; missing read never calls API', async ({ page }) => {
   await setup(page, false);
   await expect(page.getByRole('cell', { name: 'Ngừng thử', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Gửi lại', exact: true })).toHaveCount(0);

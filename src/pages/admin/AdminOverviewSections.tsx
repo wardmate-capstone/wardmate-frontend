@@ -31,7 +31,8 @@ export function useAdminOverviewData() {
   const user = useAuthStore(state => state.user);
   const isAdmin = !!user?.roles.includes('IT_ADMIN');
   const canAi = useCanManageKnowledge();
-  const canDeliveries = isAdmin && !!user?.permissions.includes('notifications.deliveries.read');
+  // FE-ADMIN-HIDE-OPS-1212: trang Phát thông báo đã ẩn nên Tổng quan không kiểm tra/không dẫn tới trang đó nữa.
+  const canDeliveries = false;
   const today = vietnamToday();
 
   const services = useSystemAdministration('health-services', null, signal => api.services(signal));

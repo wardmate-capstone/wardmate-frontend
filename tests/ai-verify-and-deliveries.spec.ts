@@ -156,7 +156,7 @@ test('Trợ lý AI: mở lịch sử cuộc trò chuyện và xem các phiên c�
   await expect(page.getByText('Thủ tục đăng ký khai sinh cần mang giấy chứng sinh và CCCD.')).toBeVisible();
 });
 
-test('Quản trị thông báo: IT Admin xem danh sách delivery và mở modal Replay', async ({ page }) => {
+test.skip('Quản trị thông báo: IT Admin xem danh sách delivery và mở modal Replay', async ({ page }) => {
   await mockWorkspaceAuth(page, ['IT_ADMIN'], ['notifications.deliveries.read', 'notifications.deliveries.manage']);
 
   const deliveryId = 'aaaaaaaa-0000-0000-0000-000000000001';

@@ -12,9 +12,7 @@ import { useUserProfile } from "@/hooks/useUserProfile";
 import { getGreeting, matchesSearch } from "@/lib/utils";
 import {
   ArrowRight,
-  ArrowsClockwise,
   Books,
-  Broadcast,
   Buildings,
   ClipboardText,
   Database,
@@ -122,8 +120,7 @@ const navigation: WorkspaceNavGroup<SectionId>[] = [
   {
     title: "Vận hành hệ thống",
     items: [
-      { id: "analytics-jobs", label: "Cập nhật thống kê", icon: ArrowsClockwise, fallbackRoles: ['IT_ADMIN'] },
-      { id: "notification-deliveries", label: "Phát thông báo", icon: Broadcast, permissions: ['notifications.deliveries.read'], fallbackRoles: ['IT_ADMIN'] },
+      // FE-ADMIN-HIDE-OPS-1212: ẩn "Cập nhật thống kê" và "Phát thông báo" theo yêu cầu chủ dự án (giữ view để bật lại khi cần).
       { id: "closures", label: "Lịch ngày lễ toàn quốc", icon: CalendarX, permissions: ['workflow.calendar.manage'] },
       { id: "leave-quotas", label: "Hạn mức nghỉ phép", icon: CalendarCheck, permissions: ['workflow.calendar.manage'] },
       { id: "integrations", label: "Giám sát dịch vụ", icon: Heartbeat, fallbackRoles: ['IT_ADMIN'] },
@@ -162,11 +159,14 @@ const sectionMeta: Record<SectionId, { title: string; subtitle?: string }> = {
   profile: { title: "Hồ sơ cá nhân" },
 };
 
+// Trang đã ẩn: URL cũ (?section=) quay về trang mặc định.
+const HIDDEN_SECTIONS = new Set<string>(['analytics-jobs', 'notification-deliveries']);
+
 export function AdminPage({ embedded = false, initialSection = "overview" }: { embedded?: boolean; initialSection?: SectionId } = {}) {
   // M-09/L-15: mục đang mở nằm trên URL (?section=) để chia sẻ, mở tab mới và dùng nút Back.
   const [searchParams, setSearchParams] = useSearchParams();
   const urlSection = searchParams.get('section');
-  const validUrlSection = !embedded && urlSection && Object.hasOwn(sectionMeta, urlSection) ? urlSection as SectionId : null;
+  const validUrlSection = !embedded && urlSection && Object.hasOwn(sectionMeta, urlSection) && !HIDDEN_SECTIONS.has(urlSection) ? urlSection as SectionId : null;
   const [activeSection, setActiveSection] = useState<SectionId>(validUrlSection ?? initialSection);
   useEffect(() => {
     if (!embedded) setActiveSection(validUrlSection ?? initialSection);

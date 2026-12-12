@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Info, Warning } from '@phosphor-icons/react';
+import { Warning } from '@phosphor-icons/react';
 import { Badge, Button, EmptyState, ErrorAlert, Modal, Pagination, RefreshButton, SearchInput, Skeleton, TableSkeleton } from '@/components/ui';
 import { formatDays, leaveQuotasApi, quotaIssues, type LeaveQuotaPolicy, type OfficerQuotaBalance } from '@/lib/api/leaveQuotas';
 import { staffingError } from '@/lib/api/staffingError';
@@ -169,9 +169,7 @@ export function WardLeaveQuotaView() {
             </div>
             {global && ward && !editing && <Button variant="outline" size="small" disabled={operation.busy} onClick={() => { operation.reset(); setEditing(true); }}>Sửa hạn mức</Button>}
           </div>
-          {global ? <p className="text-xs text-slate-500">Mức trần toàn hệ thống (IT Admin): {daysText(global.maxMonthlyDays)}/tháng · {daysText(global.maxYearlyDays)}/năm.{ward ? ` Phường cập nhật ${formatDateTime(ward.updatedAtUtc)}${ward.updatedByName ? ` bởi ${ward.updatedByName}` : ''}.` : ' Phường chưa đặt hạn mức riêng.'}</p>
-            : <p role="alert" className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"><Info size={18} className="mt-0.5 shrink-0" aria-hidden="true" />IT Admin chưa thiết lập hạn mức nghỉ phép cho năm này. Vui lòng liên hệ quản trị viên hệ thống.</p>}
-          {ward && global && (ward.maxMonthlyDays > global.maxMonthlyDays || ward.maxYearlyDays > global.maxYearlyDays) && <p className="text-sm text-amber-900">Hạn mức phường đang cao hơn mức trần mới của IT Admin nên hệ thống áp dụng mức trần.</p>}
+         
           {showForm && global && <div className="border-t border-slate-100 pt-4">
             <QuotaForm key={`${year}:${ward?.updatedAtUtc ?? 'none'}:${global.updatedAtUtc}`} initial={ward ? { monthly: ward.maxMonthlyDays, yearly: ward.maxYearlyDays } : undefined}
               ceiling={{ monthly: global.maxMonthlyDays, yearly: global.maxYearlyDays }} disabled={operation.review || query.isFetching} busy={operation.busy}

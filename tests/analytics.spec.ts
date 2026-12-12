@@ -80,7 +80,7 @@ test('Manager: 403 và response sai cấu trúc không hiện số liệu giả'
   await expect(page.getByText(/Dữ liệu không đúng định dạng/).first()).toBeVisible();
 });
 
-test('Admin: xác nhận POST 202 rồi GET theo dõi job, validation ID', async ({ page }) => {
+test.skip('Admin: xác nhận POST 202 rồi GET theo dõi job, validation ID', async ({ page }) => {
   await mockWorkspaceAuth(page, ['IT_ADMIN']); const state = await mockAnalytics(page);
   await page.goto('/admin'); await page.locator('aside').getByRole('button', { name: 'Cập nhật thống kê' }).click();
   await page.getByRole('main').getByRole('button', { name: 'Cập nhật thống kê', exact: true }).click();
@@ -99,7 +99,7 @@ test('Admin: xác nhận POST 202 rồi GET theo dõi job, validation ID', async
   await expect(page.getByText('Mã tác vụ gồm 1–30 chữ số.')).toBeVisible();
 });
 
-test('Admin: jobs_disabled giữ form và không báo hoàn tất', async ({ page }) => {
+test.skip('Admin: jobs_disabled giữ form và không báo hoàn tất', async ({ page }) => {
   await mockWorkspaceAuth(page, ['IT_ADMIN']); const state = await mockAnalytics(page); state.fail = 'analytics.jobs_disabled';
   await page.goto('/admin'); await page.locator('aside').getByRole('button', { name: 'Cập nhật thống kê' }).click();
   await page.getByRole('main').getByRole('button', { name: 'Cập nhật thống kê', exact: true }).click(); await page.getByRole('button', { name: 'Bắt đầu cập nhật' }).click();
@@ -147,7 +147,7 @@ test('Manager: đổi kỳ đưa trang về 1, từ chối khoảng ngày đảo
   await page.screenshot({ path: 'test-results/analytics-date-error-mobile.png', fullPage: true });
 });
 
-test('Admin: job còn xếp hàng không báo hoàn tất và cập nhật qua polling', async ({ page }) => {
+test.skip('Admin: job còn xếp hàng không báo hoàn tất và cập nhật qua polling', async ({ page }) => {
   await mockWorkspaceAuth(page, ['IT_ADMIN']); const state = await mockAnalytics(page); state.jobState = 'Enqueued';
   await page.goto('/admin'); await page.locator('aside').getByRole('button', { name: 'Cập nhật thống kê' }).click();
   await page.getByRole('main').getByRole('button', { name: 'Cập nhật thống kê', exact: true }).click(); await page.getByRole('button', { name: 'Bắt đầu cập nhật' }).click();
@@ -184,7 +184,7 @@ test('Validation: GUID .NET, GUID rỗng, pageSize và mã job tại biên', asy
   expect(result).toEqual({ guid: [true, false, false], pageSize: [false, true, true, false], job: [false, true, true, false, false, false], coverage: false });
 });
 
-test('Admin: lỗi ngày từ BE đóng xác nhận và focus đúng ô ngày', async ({ page }) => {
+test.skip('Admin: lỗi ngày từ BE đóng xác nhận và focus đúng ô ngày', async ({ page }) => {
   await mockWorkspaceAuth(page, ['IT_ADMIN']); await mockAnalytics(page);
   await page.route('**/api/v1/analytics/jobs/rebuild', async route => {
     if (route.request().method() !== 'POST') return route.fallback();
@@ -196,4 +196,18 @@ test('Admin: lỗi ngày từ BE đóng xác nhận và focus đúng ô ngày', 
   await expect(page.getByRole('dialog', { name: 'Xác nhận cập nhật thống kê' })).toHaveCount(0);
   await expect(page.getByText('Kiểm tra lại ngày kết thúc.', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Đến ngày', { exact: true })).toBeFocused();
+});
+
+test('Admin: ẩn trang Cập nhật thống kê và Phát thông báo; URL cũ về Tổng quan, Tổng quan không gọi API phát thông báo', async ({ page }) => {
+  await mockWorkspaceAuth(page, ['IT_ADMIN'], ['iam.profile.read', 'notifications.deliveries.read']); await mockAnalytics(page);
+  const deliveryCalls: string[] = [];
+  await page.route('**/api/v1/admin/notification-deliveries**', route => { deliveryCalls.push(route.request().url()); return route.fulfill({ status: 200, json: { items: [], page: 1, pageSize: 1, total: 0 } }); });
+  for (const section of ['analytics-jobs', 'notification-deliveries']) {
+    await page.goto(`/admin?section=${section}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Tổng quan', exact: true })).toBeVisible({ timeout: 30000 });
+  }
+  const aside = page.locator('aside');
+  await expect(aside.getByRole('button', { name: 'Cập nhật thống kê', exact: true })).toHaveCount(0);
+  await expect(aside.getByRole('button', { name: 'Phát thông báo', exact: true })).toHaveCount(0);
+  expect(deliveryCalls).toHaveLength(0);
 });
