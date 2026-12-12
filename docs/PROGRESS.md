@@ -1,5 +1,12 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-MANAGER-HIDE-PERF-OFFICERS-1212 — Ẩn trang Hiệu suất cán bộ | 2026-12-12 (Asia/Saigon)
+
+- Theo yêu cầu chủ dự án: ẩn trang "Hiệu suất cán bộ" của Manager. Bỏ nhóm menu "Hiệu suất xử lý" (`RoleWorkspaceSidebars.tsx`), bỏ `perf-officers` khỏi danh sách mục hợp lệ và phần hiển thị (`ManagerPage.tsx`) → URL cũ `?section=perf-officers` về Tổng quan; bỏ nút "Hiệu suất cán bộ" trên thẻ "Hạn xử lý hồ sơ đã sẵn sàng" ở Tổng quan (`ManagerOverviewView.tsx`). Trang không còn gọi `GET /analytics/officers`.
+- Giữ `ManagerPerformanceView.tsx`, kiểu `perf-officers` và tiêu đề trong `ManagerHeader.tsx` để bật lại khi cần. Không đổi API/BE.
+- Test sửa theo hành vi mới: `manager.spec.ts` (không có trong menu/lối tắt, URL cũ về Tổng quan), `analytics.spec.ts` (bỏ bước mở trang, bỏ `officers` khỏi danh sách API phải gọi), `ui-sweep-1128.spec.ts` (bỏ mục khỏi danh sách rà soát).
+- Kiểm tra: typecheck, lint đạt. manager + analytics + workspace-sidebar: 25/26 đạt, ca hỏng `manager.spec:111` (khối mức độ hài lòng ở Tổng quan) là lỗi có sẵn đã ghi ở FE-HOLIDAY-QUOTA-1212. ui-sweep-1128 nhóm MANAGER 4/4 đạt.
+
 ## FE-SCHEDULE-BULK-DIALOG-UI-1212 — Làm gọn giao diện hộp thoại Xếp lịch hàng loạt | 2026-12-12 (Asia/Saigon)
 
 - Chỉ đổi giao diện `BulkScheduleDialog.tsx`; không đổi API, payload, quy tắc xếp lịch hay luồng nghiệp vụ (xem trước → lưu nháp, không tự công bố).

@@ -63,15 +63,14 @@ test('Manager: đủ sáu GET, phân trang và dữ liệu thiếu/null', async 
   await expect(page.getByRole('heading', { name: 'Thống kê theo thủ tục' })).toBeVisible();
   await page.getByRole('button', { name: 'Trang sau' }).click();
   await expect(page.getByRole('navigation', { name: 'Phân trang thống kê' })).toContainText(/Trang\s*2\s*\/2\s*·\s*21\s*kết quả/);
-  await page.locator('aside').getByRole('button', { name: 'Hiệu suất cán bộ', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Hiệu suất tiền kiểm theo cán bộ' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Hồ sơ chưa phân công cán bộ' })).toBeVisible();
+  // Mục "Hiệu suất cán bộ" đã ẩn (FE-MANAGER-HIDE-PERF-OFFICERS-1212).
+  await expect(page.locator('aside').getByRole('button', { name: 'Hiệu suất cán bộ', exact: true })).toHaveCount(0);
   await page.locator('aside').getByRole('button', { name: 'Báo cáo phản hồi', exact: true }).click();
   await expect(page.getByText('Hỗ trợ tận tình')).toBeVisible();
   await page.locator('aside').getByRole('button', { name: 'Mức độ hài lòng', exact: true }).click();
   // Dòng "Hài lòng (4–5 sao): …" trùng ô Tỷ lệ hài lòng nên đã bỏ (L27).
   await expect(page.locator('.stat-tile').filter({ hasText: 'Tỷ lệ hài lòng' })).toContainText('100%');
-  for (const route of ['overview', 'trends', 'procedures', 'officers', 'feedback', 'feedback/summary']) expect(state.requests.some(item => item.path.endsWith('/analytics/' + route))).toBe(true);
+  for (const route of ['overview', 'trends', 'procedures', 'feedback', 'feedback/summary']) expect(state.requests.some(item => item.path.endsWith('/analytics/' + route))).toBe(true);
 });
 
 test('Manager: 403 và response sai cấu trúc không hiện số liệu giả', async ({ page }) => {

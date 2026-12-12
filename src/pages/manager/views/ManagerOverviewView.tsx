@@ -132,8 +132,7 @@ export function ManagerOverviewView({ onSelectSection }: { onSelectSection: (sec
         </> : <EmptyState title="Chưa có số liệu để hiển thị." />}
       </ChartCard>
 
-      <ChartCard id="overview-deadlines" title="Hạn xử lý hồ sơ đã sẵn sàng" subtitle="Hồ sơ đã xác nhận giấy tờ sẵn sàng (chưa phải phê duyệt)"
-        action={<LinkButton onClick={() => onSelectSection('perf-officers')}>Hiệu suất cán bộ</LinkButton>}>
+      <ChartCard id="overview-deadlines" title="Hạn xử lý hồ sơ đã sẵn sàng" subtitle="Hồ sơ đã xác nhận giấy tờ sẵn sàng (chưa phải phê duyệt)">
         {data && (deadlines ? <>
           <OverviewCountChart title="Tình trạng hạn tiền kiểm" variant="donut" points={completed}
             center={data.onTimeRate == null ? { value: '—', caption: 'Chưa đủ dữ liệu' } : { value: formatMetric(data.onTimeRate, '%'), caption: `đúng hạn · ${numberVi(deadlines.completedSampleCount)} mẫu` }}

@@ -24,8 +24,7 @@ export function UnifiedManagerSidebar({ currentSection, onSelectSection, isOpenM
       { id: 'stats-procedures', label: 'Thống kê thủ tục', icon: ClipboardText, fallbackRoles: role },
     ] },
     { title: 'Nhân sự Một cửa', items: [{ id: 'profiles', label: 'Cán bộ Một cửa', icon: IdentificationCard, fallbackRoles: role }] },
-    // Một mục duy nhất: thời gian xử lý, đúng hạn và yêu cầu bổ sung đều nằm trong bảng theo cán bộ / Thống kê hồ sơ.
-    { title: 'Hiệu suất xử lý', items: [{ id: 'perf-officers', label: 'Hiệu suất cán bộ', icon: UsersThree, fallbackRoles: role }] },
+    // FE-MANAGER-HIDE-PERF-OFFICERS-1212: ẩn mục "Hiệu suất cán bộ" theo yêu cầu chủ dự án (giữ ManagerPerformanceView để bật lại khi cần).
     { title: 'Phản hồi người dân', items: [{ id: 'feedback-reports', label: 'Báo cáo phản hồi', icon: Bell, fallbackRoles: role }, { id: 'satisfaction-level', label: 'Mức độ hài lòng', icon: ThumbsUp, fallbackRoles: role }] },
     { title: 'Tài khoản', items: [{ id: 'profile', label: 'Hồ sơ cá nhân', icon: UserCircle, permissions: ['iam.profile.read', 'iam.profile.write'] }] },
   ];

@@ -67,10 +67,12 @@ test.describe('Phân hệ Quản lý Điều hành (Manager Workspace)', () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto('/manager');
 
-    // Hiệu suất cán bộ
-    await page.locator('aside').getByRole('button', { name: 'Hiệu suất cán bộ' }).click();
-    await expect(page.getByRole('heading', { name: 'Hiệu suất cán bộ', exact: true })).toBeVisible();
-    await expect(page.getByText('Hiệu suất tiền kiểm theo cán bộ', { exact: false })).toBeVisible();
+    // Hiệu suất cán bộ đã ẩn: không có trong menu, không còn lối tắt ở Tổng quan, URL cũ về Tổng quan.
+    await expect(page.locator('aside').getByRole('button', { name: 'Hiệu suất cán bộ' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Hiệu suất cán bộ', exact: true })).toHaveCount(0);
+    await page.goto('/manager?section=perf-officers');
+    await expect(page.getByRole('heading', { name: 'Tổng quan điều hành', exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Hiệu suất tiền kiểm theo cán bộ', { exact: false })).toHaveCount(0);
 
     // Báo cáo phản hồi người dân
     await page.locator('aside').getByRole('button', { name: /Báo cáo phản hồi/ }).click();
