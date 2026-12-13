@@ -107,7 +107,7 @@ for (const width of widths) {
       await settle(page);
       await page.getByRole('button', { name: 'Tiếp tục', exact: true }).first().click();
       await check(page, 'officer-workspace-sender', width, report);
-      for (const [tab, name] of [['Tờ khai & giấy tờ', 'documents'], ['Nhận xét', 'comments'], ['Lịch sử', 'history']] as const) {
+      for (const [tab, name] of [['Tờ khai & giấy tờ', 'documents'], ['Lịch sử', 'history']] as const) {
         await step(`officer-tab-${name}`, report, async () => {
           await page.getByRole('button', { name: tab, exact: true }).first().click();
           await check(page, `officer-workspace-${name}`, width, report);

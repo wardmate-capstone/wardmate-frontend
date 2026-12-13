@@ -99,23 +99,6 @@ test('annotate lỗi giữ file để thử lại; không đổi trạng thái v
   await page.screenshot({ path: 'test-results/officer-submissions-mobile.png', fullPage: true });
 });
 
-test('nhận xét chưa lưu chặn quyết định; có thể xóa nội dung và kiểm tra lại', async ({ page }) => {
-  const state = await mockDocumentWorkflow(page, 'officer', 'UNDER_REVIEW');
-  state.submissionStatus = 'Submitted'; state.checklistStatus = 'COMPLETED'; state.evidenceQuantity = 2;
-  await openReview(page);
-  await page.getByRole('button', { name: /^Nhận xét \(/ }).click();
-  await page.getByLabel('Mục cần nhận xét').click();
-  await page.getByRole('option').first().click();
-  await page.getByLabel('Nội dung nhận xét').fill('Nhận xét chưa lưu');
-  await page.getByRole('button', { name: 'Xác nhận giấy tờ sẵn sàng', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('alert').filter({ hasText: 'Bạn có nhận xét chưa lưu' })).toBeVisible();
-  expect(state.writes).toHaveLength(0);
-  await page.getByRole('button', { name: 'Xóa nội dung đang nhập' }).click();
-  await page.getByRole('button', { name: 'Xác nhận giấy tờ sẵn sàng', exact: true }).click();
-  await expect(page.getByRole('dialog')).toContainText('Lần nộp đang kiểm tra: 1');
-});
-
 test('phiên bản quyết định cố định đến khi đóng modal; không quyết định phiên bản mới bằng lý do cũ', async ({ page }) => {
   const state = await mockDocumentWorkflow(page, 'officer', 'UNDER_REVIEW');
   state.submissionStatus = 'Submitted'; state.checklistStatus = 'COMPLETED'; state.evidenceQuantity = 2;

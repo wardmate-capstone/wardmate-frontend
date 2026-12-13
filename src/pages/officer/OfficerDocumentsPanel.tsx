@@ -54,7 +54,8 @@ export function OfficerDocumentsPanel({
   editable: boolean;
   readOnly: boolean;
   canVerify?: boolean;
-  onComment: (checklistId: string) => void;
+  /** Tùy chọn: chỉ dùng khi không có nhận xét ngay tại mục (renderTargetComments). */
+  onComment?: (checklistId: string) => void;
   checklists?: DocumentChecklistGroup[];
   /** Hiển thị nhận xét + ô nhập nhận xét ngay dưới tiêu đề mục giấy tờ */
   renderTargetComments?: (checklistId: string, title: string, composerOpen: boolean, closeComposer: () => void) => ReactNode;
@@ -146,7 +147,7 @@ export function OfficerDocumentsPanel({
                 <span>Chú thích & nhận xét Word</span>
               </Button>
             )}
-            {item.checklistId && editable && !groupComment && (
+            {item.checklistId && editable && !groupComment && onComment && (
               <Button size="small" variant="outline" onClick={() => onComment(item.checklistId!)}>
                 Nhận xét mục giấy tờ
               </Button>
@@ -221,7 +222,7 @@ export function OfficerDocumentsPanel({
             >
               {isSelected ? 'Đóng giấy tờ' : 'Mở giấy tờ'}
             </Button>
-            {editable && item.checklistId && !groupComment && (
+            {editable && item.checklistId && !groupComment && onComment && (
               <Button size="small" variant="outline" onClick={() => onComment(item.checklistId!)}>
                 Nhận xét mục giấy tờ
               </Button>
@@ -318,7 +319,7 @@ export function OfficerDocumentsPanel({
                   variant={composing ? 'primary' : 'outline'}
                   className={`gap-1.5 ${composing ? '' : 'bg-white'}`}
                   aria-expanded={renderTargetComments ? composing : undefined}
-                  onClick={() => (renderTargetComments ? setCommentingId(composing ? undefined : group.id) : onComment(group.id))}
+                  onClick={() => (renderTargetComments ? setCommentingId(composing ? undefined : group.id) : onComment?.(group.id))}
                 >
                   <Warning size={14} aria-hidden="true" className={composing ? 'text-white' : 'text-amber-600'} />
                   Nhận xét

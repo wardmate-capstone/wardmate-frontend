@@ -10,8 +10,11 @@ test('điều phối khi FD1 đang mở hồ sơ chuyển màn hình sang chỉ 
   await page.getByRole('button', { name: 'Tất cả hồ sơ', exact: true }).click();
   await page.clock.install();
   await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
-  await page.getByRole('button', { name: 'Nhận xét', exact: true }).click();
-  await expect(page.getByLabel('Nội dung nhận xét')).toBeEnabled();
+  // 13/12: bỏ tab "Nhận xét"; cán bộ nhận xét ngay tại từng mục.
+  await page.getByRole('button', { name: 'Tờ khai & giấy tờ', exact: true }).click();
+  await page.getByRole('button', { name: 'Nhận xét', exact: true }).first().click();
+  await expect(page.getByLabel(/Nhận xét mới cho/)).toBeEnabled();
+  await page.getByRole('button', { name: 'Hủy', exact: true }).click();
   const revisionButton = page.getByRole('button', { name: 'Yêu cầu bổ sung', exact: true });
   await expect(revisionButton).toBeEnabled();
   await page.getByRole('button', { name: 'Tờ khai & giấy tờ', exact: true }).click();
@@ -23,9 +26,8 @@ test('điều phối khi FD1 đang mở hồ sơ chuyển màn hình sang chỉ 
   await page.clock.fastForward(16_000);
   await expect(page.getByText('Chế độ: Chỉ đọc', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Đóng hộp thoại', exact: true }).click();
-  await page.getByRole('button', { name: 'Nhận xét', exact: true }).click();
   await expect(page.getByText(/Chế độ chỉ xem/)).toBeVisible();
-  await expect(page.getByLabel('Nội dung nhận xét')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Nhận xét', exact: true })).toHaveCount(0);
   await expect(revisionButton).toBeDisabled();
   expect(state.writes).toHaveLength(0);
 });
@@ -58,11 +60,9 @@ test('vòng bổ sung v1 → gửi lại v2 → duyệt, không PATCH khi NEED_R
   await page.goto('/officer');
   await page.getByRole('button', { name: 'Tất cả hồ sơ', exact: true }).click();
   await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
-  await page.getByRole('button', { name: /^Nhận xét \(/ }).click();
-  await page.getByLabel('Mục cần nhận xét').click();
-  await page.getByRole('option', { name: 'a/b~c', exact: true }).click();
-  await page.getByLabel('Nội dung nhận xét').fill('Sửa thông tin đã kê khai');
-  await page.getByRole('button', { name: 'Lưu nhận xét vào hồ sơ' }).click();
+  await page.getByRole('button', { name: 'Nhận xét: a/b~c', exact: true }).click();
+  await page.getByLabel(/Nhận xét mới cho/).fill('Sửa thông tin đã kê khai');
+  await page.getByRole('button', { name: 'Lưu nhận xét', exact: true }).click();
   await expect.poll(() => state.comments.length).toBe(1);
   expect(state.comments[0].targetId).toBe('/formData/a~1b~0c');
   await page.getByRole('button', { name: 'Yêu cầu bổ sung', exact: true }).click();

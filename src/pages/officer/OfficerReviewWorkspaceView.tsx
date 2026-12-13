@@ -5,15 +5,15 @@ import { formatDate, formatDateTime } from '@/lib/dateFormat';
 import { ApplicationConsultations } from '@/components/staffing/ConsultationsView';
 import { useRef, useState, useEffect } from 'react';
 import { useIsMutating, useQuery } from '@tanstack/react-query';
-import { Controller, useForm } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import axios from 'axios';
-import { Badge, Button, ListSelect, Modal, RefreshButton, Skeleton, toast, EmptyState, ErrorAlert, textareaClass } from '@/components/ui';
+import { Badge, Button, Modal, RefreshButton, Skeleton, toast, EmptyState, ErrorAlert, textareaClass } from '@/components/ui';
 import { useAuthStore } from '@/stores/authStore';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { useAddCommentMutation, useWithdrawCommentMutation, useApplicationComments, useApplicationDiff, useApplicationVersions, useReleaseApplicationMutation, useOfficiallyReceiveMutation } from '@/hooks/useWorkflow';
-import { compareSubmissionSnapshots, humanizeFieldName, workflowStatusLabel, formDataFields, mapAssignmentHistoryToTimelineItem } from '@/lib/api/workflowAdapters';
+import { compareSubmissionSnapshots, workflowStatusLabel, formDataFields, mapAssignmentHistoryToTimelineItem } from '@/lib/api/workflowAdapters';
 import { ReleaseApplicationModal } from '@/components/workflow/AssignmentModals';
 import { CounterReceiptModal } from '@/components/workflow/CounterReceiptModal';
 import type { OfficialReceiptInput } from '@/lib/api/workflow';
@@ -49,11 +49,6 @@ interface Props {
   onUpdateComments?: (id: string, comments: OfficerReviewComment[]) => void;
 }
 
-const commentSchema = z.object({
-  targetId: z.string().min(1, 'Chọn mục cần nhận xét.').max(100, 'Mục giấy tờ không hợp lệ. Vui lòng tải lại hồ sơ.'),
-  commentText: z.string().trim().min(1, 'Nhập nội dung nhận xét.').max(4000, 'Nhận xét tối đa 4.000 ký tự.'),
-});
-
 // Khóa trong formData do hệ thống tự ghi (không phải công dân khai) — không làm mục nhận xét
 const SYSTEM_FORM_KEYS = new Set(['procedureCode', 'procedureTitle']);
 
@@ -61,7 +56,7 @@ const reasonSchema = z.object({
   reason: z.string().trim().min(1, 'Nhập lý do.').max(4000, 'Lý do tối đa 4.000 ký tự.'),
 });
 
-type Tab = 'consultations' | 'info' | 'documents' | 'comments' | 'versions' | 'timeline' | 'pdf';
+type Tab = 'consultations' | 'info' | 'documents' | 'versions' | 'timeline' | 'pdf';
 
 export function OfficerReviewWorkspaceView({
   application,
@@ -119,7 +114,6 @@ export function OfficerReviewWorkspaceView({
   const [decisionWarning, setDecisionWarning] = useState('');
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
-  const [commentError, setCommentError] = useState('');
   const [dossierAiResult, setDossierAiResult] = useState<DossierAssistResultDto | null>(null);
   const [dossierAiLoading, setDossierAiLoading] = useState(false);
   const [dossierAiError, setDossierAiError] = useState<string | null>(null);
@@ -127,19 +121,14 @@ export function OfficerReviewWorkspaceView({
   const decisionLock = useRef(false);
   const commentLock = useRef(false);
 
-  const commentForm = useForm<z.infer<typeof commentSchema>>({
-    resolver: zodResolver(commentSchema),
-    defaultValues: { targetId: '', commentText: '' },
-  });
-  const [targetKindPref, setTargetKindPref] = useState<'CHECKLIST_ITEM' | 'FORM_FIELD'>('CHECKLIST_ITEM');
 
   const reasonForm = useForm<z.infer<typeof reasonSchema>>({
     resolver: zodResolver(reasonSchema),
     defaultValues: { reason: '' },
   });
 
-  // Chỉ cảnh báo khi rời workspace với nhận xét chưa lưu; đóng modal quyết định không hỏi lại.
-  const guard = useUnsavedChanges(commentForm.formState.isDirty, busy || addComment.isPending);
+  // Nhận xét ghi ngay tại từng mục và lưu ngay, nên workspace không còn bản nháp nhận xét cần hỏi khi rời.
+  const guard = useUnsavedChanges(false, busy || addComment.isPending);
 
   const isCurrentAssignee = detail.isSuccess && Boolean(
     user?.id && detail.data.canMutate !== false &&
@@ -190,15 +179,6 @@ export function OfficerReviewWorkspaceView({
       .filter(x => !SYSTEM_FORM_KEYS.has(x.key.split('/').pop() ?? ''))
       .map(x => ({ id: x.key, label: x.label, type: 'FORM_FIELD' as const })),
   ];
-  // Loại mục nhận xét: nếu mục đã được chọn (kể cả chọn từ nút "Nhận xét" ở tab khác) thì theo loại của mục đó
-  const selectedTargetId = commentForm.watch('targetId');
-  const selectedTargetType = targets.find(x => x.id === selectedTargetId)?.type;
-  const targetKind = selectedTargetType
-    ?? (targets.some(x => x.type === targetKindPref) ? targetKindPref : targetKindPref === 'CHECKLIST_ITEM' ? 'FORM_FIELD' : 'CHECKLIST_ITEM');
-  const targetKinds = [
-    { id: 'CHECKLIST_ITEM' as const, label: 'Giấy tờ', count: checklists.length },
-    { id: 'FORM_FIELD' as const, label: 'Thông tin tờ khai', count: targets.filter(x => x.type === 'FORM_FIELD').length },
-  ];
 
   // Nhận xét ngay tại từng mục (tab Thông tin người gửi và tab Tờ khai & giấy tờ)
   const commentsFor = (targetId: string) =>
@@ -229,12 +209,6 @@ export function OfficerReviewWorkspaceView({
     setWithdrawReason('');
     setWithdrawError('');
   };
-  // Từ tab Nhận xét: nhảy tới đúng mục đang được nhận xét
-  const goToTarget = (targetId?: string | null, targetType?: string | null) => {
-    if (!targetId) return;
-    setTab(targetType === 'CHECKLIST_ITEM' ? 'documents' : 'info');
-    setScrollTarget(targetId);
-  };
 
   const mandatoryChecklists = checklists.filter(x => x.isRequired);
   const completedMandatoryCount = mandatoryChecklists.filter(x => x.status === 'COMPLETED').length;
@@ -243,7 +217,6 @@ export function OfficerReviewWorkspaceView({
   const tabs: { id: Tab; label: string; count?: number; icon: React.ReactNode }[] = [
     { id: 'info', label: 'Người gửi', icon: <FileText className="h-4 w-4" /> },
     { id: 'documents', label: 'Tờ khai & giấy tờ', count: submissions.data?.length, icon: <ListChecks className="h-4 w-4" /> },
-    { id: 'comments', label: openComments.length ? `Nhận xét (${openComments.length})` : 'Nhận xét', count: openComments.length, icon: <Warning className="h-4 w-4" /> },
     { id: 'versions', label: 'So sánh lần gửi', icon: <GitDiff className="h-4 w-4" /> },
     ...(user?.permissions.includes('workflow.consultation.read') ? [{ id: 'consultations' as const, label: 'Tham vấn', icon: <FileText className="h-4 w-4" /> }] : []),
     { id: 'timeline', label: 'Lịch sử', icon: <ClockCounterClockwise className="h-4 w-4" /> },
@@ -251,15 +224,11 @@ export function OfficerReviewWorkspaceView({
   ];
 
   function openDecision(next: 'ready' | 'revision') {
-    if (commentForm.formState.isDirty) {
-      setDecisionWarning('Còn nhận xét chưa lưu. Lưu hoặc xóa trước khi gửi quyết định.');
-      setTab('comments');
-      return;
-    }
     // Chặn sớm: yêu cầu bổ sung phải dựa trên nhận xét cụ thể để công dân biết cần sửa gì.
     if (next === 'revision' && comments.isSuccess && openComments.length === 0) {
-      setDecisionWarning(`Chưa có nhận xét nào. Ghi nhận xét ở mục cần sửa trước khi yêu cầu bổ sung.`);
-      setTab('comments');
+      // 13/12: bỏ tab "Nhận xét"; nhận xét ghi ngay tại từng mục ở tab "Tờ khai & giấy tờ" / "Người gửi".
+      setDecisionWarning('Chưa có nhận xét nào. Bấm "Nhận xét" ở mục cần sửa (tab Tờ khai & giấy tờ hoặc Người gửi) trước khi yêu cầu bổ sung.');
+      setTab('documents');
       return;
     }
     setDecisionWarning('');
@@ -704,10 +673,6 @@ export function OfficerReviewWorkspaceView({
               readOnly={!canEdit}
               editable={editable && !busy}
               canVerify={canVerifyAi}
-              onComment={id => {
-                commentForm.setValue('targetId', id);
-                setTab('comments');
-              }}
               renderTargetComments={(id, title, composerOpen, close) => (
                 <TargetComments
                   idPrefix={`checklist-${id}`}
@@ -739,251 +704,6 @@ export function OfficerReviewWorkspaceView({
                 forms: x.forms?.map(f => f.formName || f.formCode).filter(Boolean) as string[] | undefined,
               }))}
             />
-          </div>
-        )}
-
-        {/* Tab 3: Comments & Contextual Review */}
-        {tab === 'comments' && (
-          <div className="space-y-6">
-            <div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-lg font-bold text-slate-900">
-                    Nhận xét trên phiên bản {version}
-                  </h3>
-                </div>
-                <Badge variant={openComments.length ? 'warning' : 'success'} className="px-2.5 text-xs">
-                  {openComments.length} nhận xét đang mở
-                </Badge>
-              </div>
-
-              {comments.isPending && (
-                <div role="status" aria-label="Đang tải nhận xét" className="mt-4 space-y-2">
-                  <Skeleton className="h-14 w-full rounded-xl" />
-                  <Skeleton className="h-14 w-full rounded-xl" />
-                </div>
-              )}
-              {comments.isError && (
-                <ErrorAlert className="mt-4" retryLabel="Thử lại nhận xét" retrying={comments.isFetching} onRetry={() => void comments.refetch()}>{workflowError(comments.error)}</ErrorAlert>
-              )}
-
-              <div className="mt-4 space-y-3">
-                {comments.data?.map(x => {
-                  const isOpen = x.status === 'OPEN';
-                  const isWithdrawn = x.status === 'WITHDRAWN';
-                  return (
-                    <div
-                      key={x.id}
-                      className={`space-y-2 rounded-xl border p-4 transition ${
-                        isWithdrawn
-                          ? 'border-slate-200 bg-slate-100/60 opacity-80'
-                          : isOpen
-                          ? 'border-amber-200 bg-amber-50/40'
-                          : 'border-slate-200 bg-white'
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        {/* L-20: tên mục dài xuống dòng; nút "Xem tại mục" tách dòng để không dính vào chữ. */}
-                        <div className="min-w-0 flex-1">
-                          <span className="block break-words font-semibold text-slate-900">{humanizeFieldName(x.fieldLabel || 'Nhận xét')}</span>
-                          {x.targetId && targets.some(t => t.id === x.targetId) && (
-                            <button
-                              type="button"
-                              onClick={() => goToTarget(x.targetId, x.targetType)}
-                              className="mt-1 inline-flex min-h-8 items-center text-xs font-semibold text-red-800 hover:underline"
-                            >
-                              Xem tại mục →
-                            </button>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Badge
-                            variant={isWithdrawn ? 'neutral' : isOpen ? 'warning' : 'success'}
-                            className="text-xs"
-                          >
-                            {isWithdrawn ? 'Đã rút nhận xét' : isOpen ? 'Cần chỉnh sửa' : 'Đã xử lý'}
-                          </Badge>
-                          {editable && isOpen && (
-                            <Button
-                              size="small"
-                              variant="dangerGhost"
-                              className="h-6 min-h-0 px-2 text-xs"
-                              onClick={() => startWithdraw(x)}
-                            >
-                              Rút nhận xét
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                      <p className="whitespace-pre-wrap break-words text-sm text-slate-700 leading-relaxed">
-                        {x.commentText}
-                      </p>
-                      {isWithdrawn && x.withdrawReason && (
-                        <div className="mt-1 rounded-lg bg-slate-200/50 p-2 text-xs text-slate-600">
-                          <span className="font-semibold">Lý do rút: </span>
-                          <span>{x.withdrawReason}</span>
-                          {x.withdrawnAt && (
-                            <span className="text-[11px] text-slate-400 block mt-0.5">
-                              Thời gian: {formatDateTime(x.withdrawnAt)}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                      <p className="text-xs text-slate-400">
-                        {formatDateTime(x.createdAt)}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {comments.isSuccess && !comments.data?.length && (
-                <EmptyState
-                  className="mt-4 rounded-xl border border-dashed border-slate-200 py-6"
-                  icon={ChatCircleDots}
-                  title="Chưa có nhận xét trên phiên bản này"
-                  description="Hồ sơ đủ điều kiện thì có thể xác nhận sẵn sàng."
-                />
-              )}
-            </div>
-
-            {/* Comment Form with Quick Suggestions */}
-            <form
-              className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/60 p-5"
-              noValidate
-              onSubmit={commentForm.handleSubmit(async values => {
-                if (commentLock.current || !editable) return;
-                const target = targets.find(x => x.id === values.targetId);
-                if (!target) {
-                  commentForm.setError('targetId', { message: 'Mục không còn trong hồ sơ hiện tại.' });
-                  return;
-                }
-                if (!target.label.trim() || target.label.length > 255) {
-                  commentForm.setError('targetId', {
-                    message: 'Mục giấy tờ không hợp lệ. Vui lòng tải lại hồ sơ.',
-                  });
-                  return;
-                }
-                commentLock.current = true;
-                setCommentError('');
-                try {
-                  await addComment.mutateAsync({
-                    id: application.id,
-                    input: {
-                      versionNumber: version,
-                      targetType: target.type,
-                      targetId: target.id,
-                      fieldLabel: target.label,
-                      commentText: values.commentText,
-                    },
-                  });
-                  commentForm.reset({ targetId: '', commentText: '' });
-                  setDecisionWarning('');
-                  toast.success('Đã lưu nhận xét.', { id: 'officer-comment-saved' });
-                } catch (error) {
-                  setCommentError(workflowError(error));
-                } finally {
-                  commentLock.current = false;
-                }
-              })}
-            >
-              <div>
-                <h4 className="font-bold text-slate-900">Thêm nhận xét mới</h4>
-                <p className="mt-0.5 text-xs text-slate-500">Có thể nhận xét ngay tại từng mục ở tab Người gửi và Tờ khai & giấy tờ.</p>
-              </div>
-
-              {/* Chọn loại mục trước: giấy tờ trong danh mục hoặc trường thông tin trên tờ khai */}
-              <div className="grid gap-1.5">
-                <span id="comment-target-kind" className="text-sm font-semibold">Nhận xét về</span>
-                <div role="radiogroup" aria-labelledby="comment-target-kind" className="inline-flex w-fit rounded-xl border border-slate-200 bg-slate-100 p-1">
-                  {targetKinds.map(kind => (
-                    <button
-                      key={kind.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={targetKind === kind.id}
-                      disabled={!editable || addComment.isPending || kind.count === 0}
-                      onClick={() => {
-                        if (targetKind === kind.id) return;
-                        setTargetKindPref(kind.id);
-                        // Đổi loại thì bỏ mục đang chọn của loại cũ
-                        if (selectedTargetType) commentForm.setValue('targetId', '', { shouldValidate: false });
-                      }}
-                      className="min-h-9 rounded-lg px-3.5 text-sm font-semibold text-slate-600 transition hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50 aria-checked:bg-white aria-checked:text-red-800 aria-checked:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800 focus-visible:ring-offset-1"
-                    >
-                      {kind.label} <span className="font-normal text-slate-500">({kind.count})</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <label className="grid gap-1.5 text-sm font-semibold" htmlFor="comment-target">
-                Mục cần nhận xét
-                <Controller control={commentForm.control} name="targetId" render={({ field, fieldState }) => (
-                  <ListSelect id="comment-target" value={field.value} onChange={field.onChange} onBlur={field.onBlur}
-                    disabled={!editable || addComment.isPending} invalid={Boolean(fieldState.error)} describedBy="comment-target-error"
-                    searchable
-                    placeholder={targetKind === 'CHECKLIST_ITEM' ? 'Chọn giấy tờ cần nhận xét' : 'Chọn thông tin tờ khai cần nhận xét'}
-                    options={targets.filter(item => item.type === targetKind).map(item => ({ value: item.id, label: item.label }))} />
-                )} />
-              </label>
-              <p id="comment-target-error" role="alert" className="text-xs text-red-700">
-                {commentForm.formState.errors.targetId?.message}
-              </p>
-
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label htmlFor="comment-text-input" className="block text-xs font-bold text-slate-700">
-                    Nội dung nhận xét <span className="text-red-600">*</span>
-                  </label>
-                  <span className="text-[11px] text-slate-400">
-                    {commentForm.watch('commentText')?.length || 0}/4.000 ký tự
-                  </span>
-                </div>
-                <textarea
-                  id="comment-text-input"
-                  rows={4}
-                  maxLength={4000}
-                  required
-                  disabled={!editable || addComment.isPending}
-                  placeholder="Nhập nội dung nhận xét chi tiết gửi cho công dân..."
-                  className={textareaClass}
-                  aria-invalid={Boolean(commentForm.formState.errors.commentText)}
-                  aria-describedby={commentForm.formState.errors.commentText ? 'comment-text-error' : undefined}
-                  {...commentForm.register('commentText')}
-                />
-                {commentForm.formState.errors.commentText && (
-                  <p id="comment-text-error" role="alert" className="text-xs text-red-700">
-                    {commentForm.formState.errors.commentText.message}
-                  </p>
-                )}
-              </div>
-
-              {commentError && (
-                <p role="alert" className="text-xs text-red-700">
-                  {commentError}
-                </p>
-              )}
-
-              <div className="flex flex-wrap gap-2 pt-1">
-                <Button type="submit" loading={addComment.isPending} disabled={!editable || !commentForm.watch('commentText')?.trim() || !selectedTargetId}>
-                  Lưu nhận xét vào hồ sơ
-                </Button>
-                {commentForm.formState.isDirty && (
-                  <Button
-                    variant="outline"
-                    disabled={busy || addComment.isPending}
-                    onClick={() => {
-                      commentForm.reset({ targetId: '', commentText: '' });
-                      setCommentError('');
-                      setDecisionWarning('');
-                    }}
-                  >
-                    Xóa nội dung đang nhập
-                  </Button>
-                )}
-              </div>
-            </form>
           </div>
         )}
 
