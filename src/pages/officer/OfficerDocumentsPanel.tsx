@@ -157,7 +157,7 @@ export function OfficerDocumentsPanel({
           <label className="relative grid min-w-0 cursor-pointer gap-2 rounded-lg text-sm font-semibold focus-within:border-red-600 focus-within:ring-4 focus-within:ring-red-100">
             Tải lên tờ khai Word có ghi chú
             <span aria-hidden="true" className="flex min-h-12 min-w-0 items-center rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2 font-normal text-slate-600">
-              Chọn tệp .docx · tối đa 20 MB
+              Chọn tệp .docx
             </span>
             <input
               disabled={mutations.annotate.isPending}

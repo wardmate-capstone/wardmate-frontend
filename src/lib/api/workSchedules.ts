@@ -58,7 +58,8 @@ const wardLeaveTemplateSchema = z.object({
   fileName: z.string().min(1), uploadedBy: guid, uploadedByName: z.string(), uploadedAtUtc: time, isActive: z.boolean(),
 });
 export type WardLeaveTemplate = z.infer<typeof wardLeaveTemplateSchema>;
-export const MAX_LEAVE_TEMPLATE_BYTES = 10 * 1024 * 1024;
+/** Trần cứng 20 MB; giới hạn thật lấy từ `maxDocxBytes` của BE (SYS-SETTINGS-1212). */
+export const MAX_LEAVE_TEMPLATE_BYTES = 20 * 1024 * 1024;
 
 export function leaveTemplateFileError(file: File, maxBytes: number) {
   if (!/\.docx$/i.test(file.name)) return 'Chọn tệp Word có đuôi .docx.';

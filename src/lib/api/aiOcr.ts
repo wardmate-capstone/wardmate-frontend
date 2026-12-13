@@ -463,7 +463,8 @@ export type KnowledgeListQuery = {
   pageSize?: number;
 };
 
-export const KNOWLEDGE_PDF_MAX_BYTES = 10 * 1024 * 1024;
+/** Trần cứng 20 MB; giới hạn thật do IT_ADMIN cấu hình (SYS-SETTINGS-1212), BE báo số cụ thể khi vượt. */
+export const KNOWLEDGE_PDF_MAX_BYTES = 20 * 1024 * 1024;
 const knowledgeBase = "/api/v1/ai/knowledge";
 const kb = (path: string) => aiPath(knowledgeBase + path);
 
@@ -808,7 +809,7 @@ export const knowledgeApi = {
       !input.file.name.toLowerCase().endsWith(".pdf") ||
       input.file.size > KNOWLEDGE_PDF_MAX_BYTES
     ) {
-      throw new Error("Chỉ nhận file PDF tối đa 10 MB.");
+      throw new Error("Chỉ nhận file PDF, dung lượng trong giới hạn cho phép.");
     }
     const data = new FormData();
     data.append("file", input.file, input.file.name);
@@ -904,7 +905,7 @@ const aiErrorMessages: Record<string, string> = {
     "Nội dung chia ra quá nhiều đoạn (tối đa 500). Hãy tách thành nhiều tài liệu.",
   "knowledge.empty_content":
     "Nội dung trống hoặc quá ngắn sau khi chuẩn hóa (cần ít nhất 20 ký tự).",
-  "knowledge.pdf_too_large": "File PDF vượt quá 10 MB.",
+  "knowledge.pdf_too_large": "File PDF vượt quá dung lượng tối đa cho phép.",
   "knowledge.pdf_invalid": "File tải lên không phải PDF hợp lệ.",
   "knowledge.pdf_no_text":
     "PDF không có lớp chữ (có thể là bản scan). Hệ thống chỉ đọc được PDF có chữ.",
@@ -943,11 +944,11 @@ const aiErrorMessages: Record<string, string> = {
   "chat.database_unavailable":
     "Trợ lý AI tạm thời không truy cập được cơ sở dữ liệu. Vui lòng thử lại sau.",
   "ai.guest_quota_exceeded":
-    "Bạn đã hỏi 10 lượt hôm nay khi chưa đăng nhập. Vui lòng đăng nhập để hỏi tiếp hoặc thử lại vào ngày mai.",
+    "Bạn đã hết lượt hỏi hôm nay khi chưa đăng nhập. Vui lòng đăng nhập để hỏi tiếp hoặc thử lại vào ngày mai.",
   "ai.guest_limit_reached":
     "Lượt hỏi đáp cho khách hôm nay đã hết. Vui lòng đăng nhập để tiếp tục hoặc thử lại vào ngày mai.",
   "ai.quota_exceeded":
-    "Bạn đã dùng hết 30 lượt hôm nay, thử lại ngày mai.",
+    "Bạn đã dùng hết lượt AI hôm nay. Vui lòng thử lại vào ngày mai.",
   "ai.daily_limit_reached":
     "Trợ lý AI tạm hết lượt hôm nay. Vui lòng thử lại ngày mai.",
   "ai.output_truncated":
@@ -999,7 +1000,9 @@ export function aiError(error: unknown): string {
     }
 
     if (code && aiErrorMessages[code]) {
-      if (data?.title && (code === 'ai.guest_quota_exceeded' || code === 'ai.guest_limit_reached')) {
+      // SYS-SETTINGS-1212: hạn mức do IT_ADMIN cấu hình; dùng `title` của BE (nêu đúng số lượt), không viết cứng.
+      if (data?.title && (code === 'ai.guest_quota_exceeded' || code === 'ai.guest_limit_reached' || code === 'ai.quota_exceeded'
+        || code === 'ai.feature_quota_exceeded' || code === 'ai.daily_limit_reached' || code === 'knowledge.pdf_too_large')) {
         return `${data.title}${traceSuffix}`;
       }
       return `${aiErrorMessages[code]}${traceSuffix}`;

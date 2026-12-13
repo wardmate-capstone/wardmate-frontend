@@ -54,12 +54,12 @@ test('create FAQ validates locally before posting', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Hỏi đáp kết hôn', exact: true })).toBeVisible();
 });
 
-test('PDF over 10 MB is rejected in the browser', async ({ page }) => {
+test('PDF over the 20 MB hard cap is rejected in the browser', async ({ page }) => {
   const ai = await openKnowledge(page);
   await page.getByRole('button', { name: 'Tải PDF' }).click();
   const dialog = page.getByRole('dialog', { name: 'Tải PDF vào kho kiến thức' });
-  await dialog.getByLabel('File PDF').setInputFiles({ name: 'lon.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(10 * 1024 * 1024 + 1) });
-  await expect(dialog.getByText('Chỉ nhận file PDF tối đa 10 MB.')).toBeVisible();
+  await dialog.getByLabel('File PDF').setInputFiles({ name: 'lon.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(20 * 1024 * 1024 + 1) });
+  await expect(dialog.getByText('Chỉ nhận file PDF, dung lượng trong giới hạn cho phép.')).toBeVisible();
   await dialog.getByRole('button', { name: 'Tải lên' }).click();
   await expect(dialog.getByText('Chọn file PDF cần tải lên.')).toBeVisible();
   expect(ai.requests.some((r) => r.path.endsWith('/documents/pdf'))).toBe(false);

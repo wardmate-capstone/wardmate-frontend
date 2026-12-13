@@ -296,15 +296,16 @@ export function CitizenDossierDetailView({ dossier, wardName, onBack, onSubmitPr
             <h3 className="mt-1 text-base font-bold text-slate-900">{preparing ? 'Hoàn thiện hồ sơ' : statusLabel}</h3>
             {dossier.dueAtUtc && dossier.status !== 'Giấy tờ sẵn sàng' && dossier.status !== 'Đã tiếp nhận tại quầy' && (
               <div className="mt-2.5 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs">
-                {dossier.deadlinePausedAtUtc || dossier.status === 'Cần chỉnh sửa' ? (
-                  // Chờ người dân bổ sung: hạn 45 giờ tạm dừng, tính tiếp khi gửi lại (L16).
+                {/* SYS-SETTINGS-1212: số giờ, ngày làm và việc tạm dừng do IT_ADMIN cấu hình; không ghi cứng "45 giờ".
+                    Chỉ báo tạm dừng khi BE thật sự tạm dừng (deadlinePausedAtUtc), vì Admin có thể tắt tạm dừng khi chờ bổ sung. */}
+                {dossier.deadlinePausedAtUtc ? (
                   <>
                     <span className="block text-[12px] font-semibold text-amber-800">Thời hạn phản hồi đang tạm dừng</span>
-                    <span className="mt-0.5 block text-slate-600">Hạn 45 giờ làm việc tạm dừng trong lúc chờ bạn bổ sung và được tính tiếp khi bạn gửi lại hồ sơ.</span>
+                    <span className="mt-0.5 block text-slate-600">Thời hạn tạm dừng trong lúc chờ bạn bổ sung và được tính tiếp khi bạn gửi lại hồ sơ.</span>
                   </>
                 ) : (
                   <>
-                    <span className="block text-[12px] font-semibold text-slate-500">Thời hạn phản hồi (trong 45 giờ làm việc):</span>
+                    <span className="block text-[12px] font-semibold text-slate-500">Thời hạn phản hồi:</span>
                     <strong className="text-slate-900 block mt-0.5">
                       {formatDateTime(dossier.dueAtUtc)}
                     </strong>

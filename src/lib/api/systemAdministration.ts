@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { api } from './index';
 import { systemAdministrationPath as path } from './serviceUrls';
 
-export const settingKey = 'analytics.lookbackDays';
 export const auditSources = {
   iam: 'Tài khoản và phân quyền', catalog: 'Danh mục thủ tục', workflow: 'Xử lý hồ sơ',
   documentform: 'Biểu mẫu và tài liệu', aiocr: 'Trợ lý AI', analytics: 'Thống kê', notifications: 'Thông báo',
@@ -11,19 +10,24 @@ export const auditSources = {
 const guid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, 'Nhập mã định danh GUID hợp lệ.');
 const timestamp = z.string().datetime({ offset: true });
 const version = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+// SYS-SETTINGS-1212: BE trả toàn bộ danh mục khóa (nhãn, đơn vị, khoảng, mặc định). FE không giữ danh sách khóa riêng.
+export const settingGroups = ['AI', 'DEADLINE', 'SYSTEM'] as const;
+export type SettingGroup = typeof settingGroups[number];
+const settingKeySchema = z.string().regex(/^[a-z]+\.[A-Za-z]+$/, 'Khóa cấu hình không hợp lệ.');
 export const settingSchema = z.object({
-  key: z.literal(settingKey), value: z.number().int().min(1).max(366), version,
+  key: settingKeySchema, value: z.number().int(), version,
   updatedBy: guid.nullable(), updatedAtUtc: timestamp.nullable(),
+  group: z.string().nullish(), service: z.string().nullish(), label: z.string().nullish(), unit: z.string().nullish(),
+  min: z.number().int().nullish(), max: z.number().int().nullish(), defaultValue: z.number().int().nullish(),
+  description: z.string().nullish(), isDefault: z.boolean().optional().default(false),
 });
 export type SystemSetting = z.infer<typeof settingSchema>;
-export const settingFormSchema = z.object({
-  value: z.string().trim().regex(/^\d+$/, 'Nhập số nguyên từ 1 đến 366.')
-    .refine(value => Number(value) >= 1 && Number(value) <= 366, 'Số ngày phải từ 1 đến 366.'),
-  reason: z.string().trim().min(3, 'Lý do cần ít nhất 3 ký tự.').max(500, 'Lý do tối đa 500 ký tự.'),
-});
-export const updateSettingSchema = z.object({ value: settingSchema.shape.value, expectedVersion: version, reason: settingFormSchema.shape.reason });
-export type SettingForm = z.infer<typeof settingFormSchema>;
+export const reasonSchema = z.string().trim().min(3, 'Lý do cần ít nhất 3 ký tự.').max(500, 'Lý do tối đa 500 ký tự.');
+export const updateSettingSchema = z.object({ value: z.number().int(), expectedVersion: version, reason: reasonSchema });
+export const resetSettingSchema = z.object({ expectedVersion: version, reason: reasonSchema });
 export type SettingUpdate = z.infer<typeof updateSettingSchema>;
+export type SettingReset = z.infer<typeof resetSettingSchema>;
+const settingPath = (key: string) => path('settings/' + encodeURIComponent(settingKeySchema.parse(key)));
 
 export const dateInput = z.string().refine(value => !value || /^\d{4}-\d{2}-\d{2}$/.test(value)
   && value >= '0001-01-01' && value <= '9999-12-31'
@@ -83,11 +87,22 @@ async function detail<T extends z.ZodType>(route: string, id: string, schema: T,
 }
 export const systemAdministrationApi = {
   settings: async (signal?: AbortSignal) => z.array(settingSchema).parse((await api.get(path('settings'), { signal })).data),
-  setting: async (signal?: AbortSignal) => settingSchema.parse((await api.get(path('settings/' + settingKey), { signal })).data),
-  update: async (input: SettingUpdate) => {
+  setting: async (key: string, signal?: AbortSignal) => {
+    const result = settingSchema.parse((await api.get(settingPath(key), { signal })).data);
+    if (result.key !== key) throw new Error('Cấu hình trả về không khớp khóa đã chọn. Vui lòng tải lại.');
+    return result;
+  },
+  update: async (key: string, input: SettingUpdate) => {
     const request = updateSettingSchema.parse(input);
-    const result = settingSchema.parse((await api.put(path('settings/' + settingKey), request)).data);
-    if (result.value !== request.value || result.version !== request.expectedVersion + 1) throw new Error('Kết quả lưu không khớp yêu cầu. Hãy đọc lại cấu hình và lịch sử trước khi lưu tiếp.');
+    const result = settingSchema.parse((await api.put(settingPath(key), request)).data);
+    if (result.key !== key || result.value !== request.value || result.version !== request.expectedVersion + 1) throw new Error('Kết quả lưu không khớp yêu cầu. Hãy tải lại cấu hình và xem lịch sử trước khi lưu tiếp.');
+    return result;
+  },
+  /** Về mặc định: BE xóa giá trị Admin đã đặt, trả phần tử isDefault = true, version = 0. */
+  reset: async (key: string, input: SettingReset) => {
+    const request = resetSettingSchema.parse(input);
+    const result = settingSchema.parse((await api.post(settingPath(key) + '/reset', request)).data);
+    if (result.key !== key || !result.isDefault) throw new Error('Kết quả khôi phục không khớp yêu cầu. Hãy tải lại cấu hình trước khi thao tác tiếp.');
     return result;
   },
   audits: (query: AuditQuery, signal?: AbortSignal) => list('audit-logs', systemAuditSchema, query, false, signal),
@@ -101,10 +116,10 @@ export function systemErrorCode(error: unknown): string | undefined {
 }
 export function systemError(error: unknown) {
   const messages: Record<string, string> = {
-    'system.administration_disabled': 'Chức năng quản trị hệ thống chưa được bật. Vui lòng liên hệ bộ phận vận hành.',
-    'system.setting_conflict': 'Cấu hình đã được người khác cập nhật. Đọc lại phiên bản mới trước khi lưu.',
-    'system.invalid_setting': 'Kiểm tra số ngày, phiên bản và lý do thay đổi.',
-    'system.setting_not_found': 'Không tìm thấy tham số cấu hình.',
+    'system.administration_disabled': 'Quản trị hệ thống chưa bật trên máy chủ.',
+    'system.setting_conflict': 'Cấu hình vừa được người khác sửa.',
+    'system.invalid_setting': 'Giá trị chưa hợp lệ. Kiểm tra khoảng cho phép và lý do thay đổi.',
+    'system.setting_not_found': 'Khóa cấu hình không còn được hỗ trợ.',
     'system.audit_not_found': 'Không tìm thấy nhật ký cấu hình.', 'audit.not_found': 'Không tìm thấy sự kiện nhật ký.',
     'system.invalid_query': 'Kiểm tra khoảng ngày và phân trang.', 'audit.invalid_query': 'Kiểm tra các điều kiện lọc nhật ký.',
     'analytics.forbidden': 'Bạn không có quyền quản trị hệ thống.',
@@ -132,6 +147,9 @@ export function systemError(error: unknown) {
     'system.backup_verification_unavailable': 'Máy chủ chưa thể đọc hoặc xác minh tệp sao lưu. Làm mới chi tiết trước khi thử tiếp.',
   };
   const code = systemErrorCode(error);
+  // SYS-SETTINGS-1212: lỗi 400 của cấu hình đã nói rõ khoảng hợp lệ trong `detail`.
+  const detail = axios.isAxiosError(error) ? error.response?.data?.detail : undefined;
+  if (code === 'system.invalid_setting' && typeof detail === 'string' && detail.trim()) return detail;
   if (code && messages[code]) return messages[code];
   if (error instanceof z.ZodError) return 'Dữ liệu trả về không hợp lệ. Vui lòng tải lại hoặc liên hệ bộ phận vận hành.';
   if (axios.isAxiosError(error)) {

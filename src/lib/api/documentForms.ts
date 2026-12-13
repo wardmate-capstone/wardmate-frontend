@@ -272,7 +272,8 @@ export const documentFormApi = {
 
 export function validateDocumentFile(file: File, docxOnly = false): string | null {
   if (!file.size) return 'Tệp đã chọn không có nội dung.';
-  if (file.size > DOCUMENT_MAX_BYTES) return 'Tệp vượt quá giới hạn 20 MB.';
+  // SYS-SETTINGS-1212: 20 MB là trần cứng; giới hạn thật do IT_ADMIN cấu hình, BE báo số cụ thể khi vượt.
+  if (file.size > DOCUMENT_MAX_BYTES) return 'Tệp vượt quá dung lượng tối đa cho phép.';
   const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
   if (docxOnly ? extension !== 'docx' : !SUPPORTING_EXTENSIONS.includes(extension as typeof SUPPORTING_EXTENSIONS[number]))
     return docxOnly ? 'Vui lòng chọn tệp Word (.docx).' : 'Chỉ nhận tệp PDF, ảnh chụp hoặc tệp Word.';
@@ -295,7 +296,7 @@ export function documentFormError(error: unknown): string {
       'document.blob_upload_failed': 'Kho lưu trữ chưa thể lưu tệp Word. Vui lòng thử lại sau hoặc liên hệ quản trị viên.',
       'document.empty_file': 'Tệp đã chọn không có nội dung.',
       'document.invalid_docx_file': 'Tệp Word bị lỗi hoặc không mở được. Vui lòng mở bằng Word, lưu lại rồi tải lên lại.',
-      'document.file_too_large': 'Tệp vượt quá giới hạn 20 MB.',
+      'document.file_too_large': 'Tệp vượt quá dung lượng tối đa cho phép.',
       'document.pdf_render_failed': 'Chưa thể tạo PDF. Vui lòng thử lại sau.',
       'document.qr_not_found': 'Giấy tờ đã sẵn sàng nhưng chưa có mã QR. Vui lòng mở lại hồ sơ sau ít phút hoặc liên hệ cán bộ phường.',
       'document.concurrent_update': 'Dữ liệu vừa thay đổi. Vui lòng tải lại hồ sơ.',
@@ -308,7 +309,10 @@ export function documentFormError(error: unknown): string {
       'document.file_missing': 'Tệp không còn trên hệ thống lưu trữ. Vui lòng tải lên lại (giấy tờ) hoặc tạo lại (bản PDF).',
       'document.workflow_decision_rejected': 'Chưa thể quyết định hồ sơ. Vui lòng kiểm tra trạng thái, quyền thụ lý và nhận xét còn mở.',
     };
+    // Lỗi dung lượng: dùng `detail` của BE (nêu đúng số MB hiện hành), không viết cứng.
+    if (code === 'document.file_too_large' && typeof body?.detail === 'string' && body.detail.trim()) return body.detail;
     if (typeof code === 'string' && messages[code]) return messages[code];
+    if (error.response?.status === 413) return 'Tệp vượt quá dung lượng tối đa cho phép.';
     if (body && typeof body === 'object') {
       for (const key of ['detail', 'message', 'title']) {
         if (typeof body[key] === 'string' && body[key].trim()) return body[key];

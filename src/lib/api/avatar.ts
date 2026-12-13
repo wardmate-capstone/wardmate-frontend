@@ -11,7 +11,8 @@ import { useAuthStore } from '@/stores/authStore';
 
 /** Định dạng ảnh server nhận; HEIC/HEIF là ảnh chụp từ iPhone */
 export const AVATAR_ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif';
-export const AVATAR_MAX_BYTES = 10 * 1024 * 1024;
+/** Trần cứng 20 MB; giới hạn thật do IT_ADMIN cấu hình (SYS-SETTINGS-1212), BE kiểm lại. */
+export const AVATAR_MAX_BYTES = 20 * 1024 * 1024;
 export function avatarErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
     const data = error.response?.data;
@@ -35,7 +36,7 @@ function captureAvatarSession() {
 /** Kiểm tra nhanh phía trình duyệt trước khi gửi; server vẫn kiểm tra lại */
 export function validateAvatarFile(file: File): string | undefined {
   if (file.size === 0) return 'Tệp ảnh rỗng. Vui lòng chọn ảnh khác.';
-  if (file.size > AVATAR_MAX_BYTES) return 'Ảnh lớn hơn 10 MB. Vui lòng chọn ảnh nhỏ hơn.';
+  if (file.size > AVATAR_MAX_BYTES) return 'Ảnh vượt dung lượng tối đa cho phép. Vui lòng chọn ảnh nhỏ hơn.';
   const name = file.name.toLowerCase();
   const okType = /^image\/(jpeg|png|webp|heic|heif)$/.test(file.type);
   const okExt = /\.(jpe?g|png|webp|heic|heif)$/.test(name);

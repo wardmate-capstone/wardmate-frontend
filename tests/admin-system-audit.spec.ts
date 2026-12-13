@@ -69,7 +69,7 @@ for (const scenario of ['disabled', 'forbidden', 'invalid', 'page'] as const) {
     state.invalidResponse = scenario === 'invalid'; state.wrongPage = scenario === 'page';
     await page.goto('/admin');
     await page.locator('aside').getByRole('button', { name: 'Nhật ký hoạt động' }).click();
-    await expect(page.getByRole('alert').filter({ hasText: /Chức năng quản trị|không có quyền|không hợp lệ|không khớp/ })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: /Quản trị hệ thống chưa bật|không có quyền|không hợp lệ|không khớp/ })).toBeVisible();
     await expect(page.getByText('Không có sự kiện phù hợp với bộ lọc.')).toHaveCount(0);
     state.listError = ''; state.invalidResponse = false; state.wrongPage = false; state.empty = true;
     await page.getByRole('button', { name: 'Thử lại', exact: true }).click();

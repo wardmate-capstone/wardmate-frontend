@@ -54,7 +54,7 @@ export function DirectTemplateUploadModal({
       return;
     }
     if (selected.size > 20 * 1024 * 1024) {
-      setErrorMessage('Kích thước tệp vượt quá giới hạn 20 MB.');
+      setErrorMessage('Tệp vượt quá dung lượng tối đa cho phép.');
       setFile(null);
       return;
     }
@@ -207,7 +207,7 @@ export function DirectTemplateUploadModal({
                   <UploadSimple size={18} className="text-slate-500 group-hover:text-red-700" />
                   <span>Bấm vào đây để chọn tệp .docx</span>
                 </div>
-                <p className="text-[11px] text-slate-400">Tối đa 20 MB. Tệp sẽ được lưu vào kho phôi mẫu để dùng lại.</p>
+                <p className="text-[11px] text-slate-400">Tệp sẽ được lưu vào kho phôi mẫu để dùng lại.</p>
               </div>
             )}
           </div>

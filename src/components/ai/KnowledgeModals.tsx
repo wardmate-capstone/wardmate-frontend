@@ -319,7 +319,7 @@ export function KnowledgePdfModal({ open, onOpenChange }: { open: boolean; onOpe
     setError('');
     if (next && (!next.name.toLowerCase().endsWith('.pdf') || next.size > KNOWLEDGE_PDF_MAX_BYTES)) {
       setFile(null);
-      setFileError('Chỉ nhận file PDF tối đa 10 MB.');
+      setFileError('Chỉ nhận file PDF, dung lượng trong giới hạn cho phép.');
       return;
     }
     setFileError('');
@@ -349,7 +349,7 @@ export function KnowledgePdfModal({ open, onOpenChange }: { open: boolean; onOpe
       open={open}
       onOpenChange={(next) => !busy && onOpenChange(next)}
       title="Tải PDF vào kho kiến thức"
-      description="Chỉ đọc lớp chữ của PDF (1–100 trang, tối đa 10 MB). PDF scan chỉ có ảnh sẽ bị từ chối. Hệ thống không lưu file gốc."
+      description="Chỉ đọc lớp chữ của PDF (1–100 trang). PDF scan chỉ có ảnh sẽ bị từ chối. Hệ thống không lưu file gốc."
       footer={
         <>
           <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>Hủy</Button>
@@ -389,7 +389,7 @@ export function KnowledgePdfModal({ open, onOpenChange }: { open: boolean; onOpe
             >
               <span className="grid size-10 place-items-center rounded-full bg-white text-red-700 shadow-2xs" aria-hidden="true"><UploadSimple size={20} /></span>
               <span className="text-sm font-semibold text-slate-800">Chọn tệp PDF hoặc kéo thả vào đây</span>
-              <span className="text-xs text-slate-500">PDF có lớp chữ, 1–100 trang, tối đa 10 MB</span>
+              <span className="text-xs text-slate-500">PDF có lớp chữ, 1–100 trang</span>
             </button>
           )}
           {fileError && <p id={`${formId}-file-error`} role="alert" className="text-xs font-medium text-red-700">{fileError}</p>}

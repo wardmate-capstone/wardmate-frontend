@@ -523,7 +523,7 @@ export function iamErrorCode(error: unknown): string | undefined {
 const iamErrorMessages: Record<string, string> = {
   // PROFILE-AVATAR-01: ảnh đại diện
   'iam.avatar_empty': 'Chưa chọn ảnh. Vui lòng chọn một tệp ảnh.',
-  'iam.avatar_too_large': 'Ảnh lớn hơn 10 MB. Vui lòng chọn ảnh nhỏ hơn.',
+  'iam.avatar_too_large': 'Ảnh vượt dung lượng tối đa cho phép. Vui lòng chọn ảnh nhỏ hơn.',
   'iam.image_unsupported': 'Loại ảnh này chưa dùng được. Vui lòng chọn ảnh JPG, PNG hoặc ảnh chụp từ điện thoại.',
   'iam.image_unreadable': 'Không đọc được ảnh (tệp hỏng hoặc quá lớn). Vui lòng chọn ảnh khác.',
   'iam.invalid_credentials': 'Tên đăng nhập/email hoặc mật khẩu không đúng.',

@@ -151,7 +151,7 @@ export function DossierChecklistView({ procedureName, checklist, applicationId, 
                   : 'Tải lên tệp Word đã điền'
                 : 'Chọn tệp đính kèm'}
             </span>
-            <span className="block text-[11px] text-slate-400">{item.formTemplateId ? 'Tệp Word, tối đa 20 MB' : 'PDF, ảnh chụp (JPG, PNG, HEIC) hoặc Word · Tối đa 20 MB'}</span>
+            <span className="block text-[11px] text-slate-400">{item.formTemplateId ? 'Tệp Word (.docx)' : 'PDF, ảnh chụp (JPG, PNG, HEIC) hoặc Word'}</span>
           </span>
           <input
             id={`upload-${item.checklistId}`}

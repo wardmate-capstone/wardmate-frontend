@@ -68,7 +68,7 @@ export function FormsView() {
     event.preventDefault();
     if (!canManage || !uploadTarget || uploadLock.current) return;
     if (!file || !file.name.toLowerCase().endsWith('.docx') || file.size === 0 || file.size > 20 * 1024 * 1024) {
-      setUploadError('Chọn tệp Word không rỗng, tối đa 20 MB.'); return;
+      setUploadError('Chọn tệp Word không rỗng, dung lượng trong giới hạn cho phép.'); return;
     }
     if (uploadTarget.fileDocxUrl && !replaceConfirmed) { setUploadError('Vui lòng xác nhận thay mẫu Word hiện tại.'); return; }
     uploadLock.current = true;
@@ -178,7 +178,7 @@ export function FormsView() {
         <Button type="submit" loading={create.isPending}>Tạo biểu mẫu</Button>
       </form>
     </Modal>
-    <Modal open={Boolean(uploadTarget) && canManage} onOpenChange={open => { if (!open) guard.requestClose(() => setUploadTarget(null)); }} title={`Tải lên mẫu Word: ${uploadTarget?.code ?? ''}`} description="Chọn tệp Word không rỗng, tối đa 20 MB.">
+    <Modal open={Boolean(uploadTarget) && canManage} onOpenChange={open => { if (!open) guard.requestClose(() => setUploadTarget(null)); }} title={`Tải lên mẫu Word: ${uploadTarget?.code ?? ''}`} description="Chọn tệp Word (.docx) không rỗng.">
       <form onSubmit={submitUpload} className="space-y-4">
         <Input key={uploadTarget?.id} label="Tệp Word" type="file" accept=".docx" disabled={upload.isPending} onChange={event => { setFile(event.target.files?.[0] ?? null); setUploadError(''); upload.reset(); }} />
         {uploadTarget?.fileDocxUrl && <label className="flex min-h-12 items-center gap-3 text-sm"><input type="checkbox" checked={replaceConfirmed} disabled={upload.isPending} onChange={event => setReplaceConfirmed(event.target.checked)} />Tôi xác nhận thay mẫu Word đang được cung cấp cho các thủ tục liên kết.</label>}
