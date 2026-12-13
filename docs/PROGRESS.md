@@ -1,5 +1,10 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-CITIZEN-AI-JUMP-1213 — Bấm điểm AI gợi ý thì cuộn tới đúng mục giấy tờ | 2026-12-13 (Asia/Saigon)
+
+- Theo người dùng: danh sách giấy tờ dài, người dân phải tự lướt tìm mục AI nhắc. `CitizenAiReviewCard.tsx`: điểm cần xem lại thuộc một mục giấy tờ thành nút "Đến mục này" (dùng `checklistId` của BE; mục bắt buộc còn thiếu đối chiếu theo tên `itemName`); tên mục ở "Thông tin thêm" cũng bấm được. `CitizenDossierDetailView.tsx` truyền `checklist` và dùng lại `goToPaper` (cuộn giữa màn + focus khung mục). Điểm không gắn mục (đối chiếu thông tin, điểm chung) giữ như cũ. Chỉ web; không đổi API, không đổi nội dung AI.
+- Kiểm tra: typecheck, ESLint đạt; Playwright (mock) `tests/citizen-ai-review-jump.spec.ts` 1/1 đạt.
+
 ## FE-CALENDAR-YEARLY-UX-1213 — Làm lại trang Lịch ngày lễ toàn quốc và hộp thoại Tạo lịch nghỉ lễ cả năm | 2026-12-13 (Asia/Saigon)
 
 - Chỉ sửa FE; không đổi BE/DB/API contract. Đã đối chiếu `CalendarClosuresController.cs`, `CalendarClosureService.cs`, `CalendarContracts.cs`, `VietnamHolidayCalendar.cs`, `WorkflowSecurity.cs`.

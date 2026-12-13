@@ -268,7 +268,7 @@ export function CitizenDossierDetailView({ dossier, wardName, onBack, onSubmitPr
         {/* AI-CITIZEN-PRECHECK-01 (11/12/2026): AI chỉ HỖ TRỢ, không khóa nút gửi. Đổi bộ tệp thì thẻ làm mới (key). */}
         {preparing && dossier.id && (
           <div id="dossier-ai-review" tabIndex={-1} className="scroll-mt-24 focus:outline-none">
-            <CitizenAiReviewCard review={aiReview} applicationId={dossier.id} />
+            <CitizenAiReviewCard review={aiReview} applicationId={dossier.id} checklist={dossier.checklist ?? []} onGoTo={goToPaper} />
           </div>
         )}
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowsClockwise, CaretDown, Info, Sparkle, WarningCircle } from '@phosphor-icons/react';
+import { ArrowDown, ArrowsClockwise, CaretDown, Info, Sparkle, WarningCircle } from '@phosphor-icons/react';
 import { Button } from '@/components/ui';
 import {
   AI_SUPPORT_DISCLAIMER,
@@ -73,21 +73,33 @@ export function useCitizenAiReview(applicationId: string | undefined, resetKey: 
   };
 }
 
-/** Một việc người dân nên làm: câu hướng dẫn là chữ chính, lý do là chữ phụ. */
-interface Action { where?: string; todo: string; why?: string }
+/**
+ * Một việc người dân nên làm: câu hướng dẫn là chữ chính, lý do là chữ phụ.
+ * `checklistId`: mục giấy tờ liên quan, để bấm vào thì cuộn tới đúng mục (danh sách dài không phải tự tìm).
+ */
+interface Action { where?: string; todo: string; why?: string; checklistId?: string }
+/** Mục giấy tờ của hồ sơ, dùng để tìm mục theo tên khi AI chỉ trả tên (mục bắt buộc còn thiếu). */
+export interface ReviewChecklistItem { checklistId: string; itemName: string }
 
-function buildView(result: CitizenAssistResultDto) {
+const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase('vi') === b.trim().toLocaleLowerCase('vi');
+
+function buildView(result: CitizenAssistResultDto, checklist: ReviewChecklistItem[]) {
   const actions: Action[] = [];
   const notes: Action[] = [];
-  for (const title of result.missingRequired) actions.push({ where: title, todo: 'Tải lên giấy tờ cho mục này.', why: 'Mục bắt buộc chưa có tệp.' });
+  for (const title of result.missingRequired) {
+    const checklistId = checklist.find((item) => sameName(item.itemName, title))?.checklistId;
+    actions.push({ where: title, todo: 'Tải lên giấy tờ cho mục này.', why: 'Mục bắt buộc chưa có tệp.', checklistId });
+  }
   for (const item of result.items) {
     const where = item.checklistId ? item.title : 'Tệp chưa gắn mục giấy tờ';
+    // Chỉ cho bấm tới mục còn hiển thị trong hồ sơ.
+    const checklistId = item.checklistId && checklist.some((x) => x.checklistId === item.checklistId) ? item.checklistId : undefined;
     for (const point of item.points) {
-      if (point.severity === 'INFO') notes.push({ where, todo: [point.message, point.howToFix].filter(Boolean).join(' ') });
-      else actions.push(point.howToFix ? { where, todo: point.howToFix, why: point.message } : { where, todo: point.message });
+      if (point.severity === 'INFO') notes.push({ where, todo: [point.message, point.howToFix].filter(Boolean).join(' '), checklistId });
+      else actions.push(point.howToFix ? { where, todo: point.howToFix, why: point.message, checklistId } : { where, todo: point.message, checklistId });
     }
     for (const file of item.files.filter((x) => !x.analyzed)) {
-      notes.push({ where, todo: `${file.fileName}: AI chưa xem được${file.skipReason ? ` (${file.skipReason})` : ''}.` });
+      notes.push({ where, todo: `${file.fileName}: AI chưa xem được${file.skipReason ? ` (${file.skipReason})` : ''}.`, checklistId });
     }
   }
   for (const point of result.generalPoints) {
@@ -108,10 +120,17 @@ function buildView(result: CitizenAssistResultDto) {
 
 const crossLabel: Record<string, string> = { MATCH: 'giống nhau', NOT_FOUND: 'chưa có giấy tờ để so' };
 
-export function CitizenAiReviewCard({ review, applicationId }: { review: CitizenAiReview; applicationId: string }) {
+export function CitizenAiReviewCard({ review, applicationId, checklist = [], onGoTo }: {
+  review: CitizenAiReview;
+  applicationId: string;
+  checklist?: ReviewChecklistItem[];
+  /** Cuộn tới mục giấy tờ trong danh sách. */
+  onGoTo?: (checklistId: string) => void;
+}) {
   const { loading, result, error, cancel } = review;
   if (!loading && !result && !error) return null;
-  const view = result ? buildView(result) : null;
+  const view = result ? buildView(result, checklist) : null;
+  const goTo = (action: Action) => (onGoTo && action.checklistId ? () => onGoTo(action.checklistId!) : undefined);
   const analyzed = result?.items.reduce((sum, item) => sum + item.files.filter((file) => file.analyzed).length, 0) ?? 0;
   const details = view ? view.notes.length + view.otherChecks.length : 0;
   const meta = result ? [analyzed > 0 ? `Đã xem ${analyzed} tệp` : '', result.cached ? 'kết quả lần trước' : ''].filter(Boolean).join(' · ') : '';
@@ -147,16 +166,32 @@ export function CitizenAiReviewCard({ review, applicationId }: { review: Citizen
 
           {view.actions.length > 0 && (
             <ol className="space-y-2">
-              {view.actions.map((action, index) => (
-                <li key={index} className="flex gap-3 rounded-xl border border-amber-200 bg-white p-3">
-                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-amber-100 text-xs font-bold text-amber-900">{index + 1}</span>
-                  <div className="min-w-0 space-y-0.5">
-                    {action.where && <p className="text-xs font-semibold text-slate-500">{action.where}</p>}
-                    <p className="font-semibold text-slate-900">{action.todo}</p>
-                    {action.why && <p className="text-xs text-slate-600">{action.why}</p>}
-                  </div>
-                </li>
-              ))}
+              {view.actions.map((action, index) => {
+                const open = goTo(action);
+                const body = (
+                  <>
+                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-amber-100 text-xs font-bold text-amber-900">{index + 1}</span>
+                    <span className="min-w-0 flex-1 space-y-0.5">
+                      {action.where && <span className="block text-xs font-semibold text-slate-500">{action.where}</span>}
+                      <span className="block font-semibold text-slate-900">{action.todo}</span>
+                      {action.why && <span className="block text-xs text-slate-600">{action.why}</span>}
+                      {open && <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-red-800">Đến mục này <ArrowDown size={12} aria-hidden /></span>}
+                    </span>
+                  </>
+                );
+                return (
+                  <li key={index}>
+                    {open ? (
+                      <button type="button" onClick={open} aria-label={`Đến mục ${action.where ?? ''}: ${action.todo}`}
+                        className="flex w-full gap-3 rounded-xl border border-amber-200 bg-white p-3 text-left transition hover:border-red-300 hover:bg-red-50/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700">
+                        {body}
+                      </button>
+                    ) : (
+                      <div className="flex gap-3 rounded-xl border border-amber-200 bg-white p-3">{body}</div>
+                    )}
+                  </li>
+                );
+              })}
             </ol>
           )}
 
@@ -171,7 +206,12 @@ export function CitizenAiReviewCard({ review, applicationId }: { review: Citizen
                 {view.notes.map((note, index) => (
                   <li key={`n${index}`} className="flex gap-2">
                     <Info size={14} className="mt-0.5 shrink-0 text-slate-400" aria-hidden />
-                    <span>{note.where && <span className="font-semibold">{note.where}: </span>}{note.todo}</span>
+                    <span>
+                      {note.where && (goTo(note)
+                        ? <button type="button" onClick={goTo(note)} className="font-semibold text-red-800 underline-offset-2 hover:underline">{note.where}</button>
+                        : <span className="font-semibold">{note.where}</span>)}
+                      {note.where && ': '}{note.todo}
+                    </span>
                   </li>
                 ))}
                 {view.otherChecks.map((check, index) => (
