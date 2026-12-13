@@ -8,6 +8,7 @@ import {
   citizenAiError,
   type CitizenAssistResultDto,
 } from '@/lib/api/aiOcr';
+import { cleanTitle, sameName, shortenQuotedTitle } from './aiReviewText';
 
 /**
  * AI-CITIZEN-PRECHECK-01 (11/12/2026): "AI hỗ trợ rà soát cả hồ sơ" cho người dân.
@@ -80,8 +81,6 @@ export function useCitizenAiReview(applicationId: string | undefined, resetKey: 
 interface Action { where?: string; todo: string; why?: string; checklistId?: string }
 /** Mục giấy tờ của hồ sơ, dùng để tìm mục theo tên khi AI chỉ trả tên (mục bắt buộc còn thiếu). */
 export interface ReviewChecklistItem { checklistId: string; itemName: string }
-
-const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase('vi') === b.trim().toLocaleLowerCase('vi');
 
 function buildView(result: CitizenAssistResultDto, checklist: ReviewChecklistItem[]) {
   const actions: Action[] = [];
@@ -168,27 +167,32 @@ export function CitizenAiReviewCard({ review, applicationId, checklist = [], onG
             <ol className="space-y-2">
               {view.actions.map((action, index) => {
                 const open = goTo(action);
-                const body = (
-                  <>
-                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-amber-100 text-xs font-bold text-amber-900">{index + 1}</span>
-                    <span className="min-w-0 flex-1 space-y-0.5">
-                      {action.where && <span className="block text-xs font-semibold text-slate-500">{action.where}</span>}
-                      <span className="block font-semibold text-slate-900">{action.todo}</span>
-                      {action.why && <span className="block text-xs text-slate-600">{action.why}</span>}
-                      {open && <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-red-800">Đến mục này <ArrowDown size={12} aria-hidden /></span>}
-                    </span>
-                  </>
-                );
+                const where = action.where ? cleanTitle(action.where) : '';
                 return (
-                  <li key={index}>
-                    {open ? (
-                      <button type="button" onClick={open} aria-label={`Đến mục ${action.where ?? ''}: ${action.todo}`}
-                        className="flex w-full gap-3 rounded-xl border border-amber-200 bg-white p-3 text-left transition hover:border-red-300 hover:bg-red-50/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700">
-                        {body}
-                      </button>
-                    ) : (
-                      <div className="flex gap-3 rounded-xl border border-amber-200 bg-white p-3">{body}</div>
-                    )}
+                  <li key={index} className="rounded-xl border border-amber-200 bg-white p-3 sm:p-4">
+                    {/* Tên mục chỉ để định vị: chữ nhỏ, tối đa 2 dòng (tên mục có thể là cả đoạn quy định). */}
+                    <div className="flex items-start gap-3">
+                      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-amber-100 text-xs font-bold text-amber-900">{index + 1}</span>
+                      {where && <p title={where} className="line-clamp-2 min-w-0 flex-1 pt-0.5 text-xs font-medium text-slate-500">{where}</p>}
+                      {open && (
+                        <Button type="button" size="small" variant="outline" className="-my-1 shrink-0 gap-1" onClick={open} aria-label={`Đến mục: ${where}`}>
+                          Đến mục này <ArrowDown size={12} aria-hidden />
+                        </Button>
+                      )}
+                    </div>
+                    {/* Phần chính dễ đọc: AI thấy gì và nên sửa thế nào. */}
+                    <dl className="mt-2.5 space-y-2 sm:pl-9">
+                      {action.why && (
+                        <div>
+                          <dt className="text-xs font-semibold text-amber-800">AI thấy</dt>
+                          <dd className="text-[15px] leading-6 text-slate-800">{action.why}</dd>
+                        </div>
+                      )}
+                      <div>
+                        <dt className="text-xs font-semibold text-emerald-800">{action.why ? 'Cách sửa' : 'AI gợi ý'}</dt>
+                        <dd className="text-[15px] font-semibold leading-6 text-slate-900">{shortenQuotedTitle(action.todo, action.where)}</dd>
+                      </div>
+                    </dl>
                   </li>
                 );
               })}

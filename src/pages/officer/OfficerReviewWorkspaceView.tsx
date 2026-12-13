@@ -665,6 +665,8 @@ export function OfficerReviewWorkspaceView({
               onRunReview={() => void handleRunDossierAi()}
               canReview={canVerifyAi}
               disabled={busy || writing}
+              checklists={checklists.map(x => ({ id: x.id, title: x.title || x.code || 'Giấy tờ' }))}
+              onGoTo={setScrollTarget}
             />
 
             <OfficerDocumentsPanel

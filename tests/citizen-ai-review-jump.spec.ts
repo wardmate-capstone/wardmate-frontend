@@ -15,8 +15,11 @@ test('bấm điểm AI gợi ý thì cuộn và đặt focus vào đúng mục g
   await page.goto('/citizen?section=dossiers_all');
   await page.getByRole('button', { name: 'Chi tiết', exact: true }).click();
   await page.getByRole('button', { name: 'AI hỗ trợ rà soát' }).first().click();
-  const point = page.getByRole('button', { name: /Đến mục Giấy tờ minh chứng: Chụp lại ảnh rõ nét hơn\./ });
-  await expect(point).toBeVisible();
+  // Lý do ("AI thấy") và cách sửa hiện rõ; nút đến mục tách riêng.
+  await expect(page.getByText('AI thấy', { exact: true })).toBeVisible();
+  await expect(page.getByText('Ảnh bị mờ.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Chụp lại ảnh rõ nét hơn.', { exact: true })).toBeVisible();
+  const point = page.getByRole('button', { name: 'Đến mục: Giấy tờ minh chứng' });
   await point.click();
   const target = page.locator(`#checklist-${documentIds.evidence}`);
   await expect(target).toBeFocused();
