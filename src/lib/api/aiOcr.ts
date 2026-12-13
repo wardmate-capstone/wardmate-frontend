@@ -440,7 +440,29 @@ const aiUsageReportSchema = z.object({
   dailyGuestRequestsTotal: z.number().default(0),
   dailyGuestRequestsPerIp: z.number().default(0),
   guestUsedToday: z.number().default(0),
+  // AI-USAGE-STATS-1213: tách "tổng lượt" và "số người dùng duy nhất", kèm kỳ thống kê và nguồn dữ liệu.
+  summary: z.object({
+    from: z.string(),
+    to: z.string(),
+    days: z.number().int(),
+    timeZone: z.string(),
+    dataSource: z.string(),
+    generatedAtUtc: z.string(),
+    totalRequests: z.number().int(),
+    success: z.number().int(),
+    failed: z.number().int(),
+    rejected: z.number().int(),
+    uniqueUsers: z.number().int(),
+    guestRequests: z.number().int(),
+    byOperation: z.array(z.object({
+      operation: z.string(), label: z.string(), requests: z.number().int(), failed: z.number().int(),
+      rejected: z.number().int(), uniqueUsers: z.number().int(),
+    })),
+    byDate: z.array(z.object({ date: z.string(), requests: z.number().int(), uniqueUsers: z.number().int() })),
+    definitions: z.array(z.object({ field: z.string(), meaning: z.string() })),
+  }).nullish(),
 });
+export type AiUsageSummary = NonNullable<z.infer<typeof aiUsageReportSchema>['summary']>;
 export type AiUsageDay = z.infer<typeof aiUsageDaySchema>;
 export type AiUsageReport = z.infer<typeof aiUsageReportSchema>;
 

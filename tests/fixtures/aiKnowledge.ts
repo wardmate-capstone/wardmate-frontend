@@ -45,6 +45,7 @@ export async function mockAi(page: Page) {
     syncAllResult: { scanned: 3, created: 1, updated: 1, unchanged: 0, deactivated: 0, failed: 1, complete: false, failedProcedureIds: [procedureId] },
     chatReply: { conversationId: sessionId, answer: 'Bạn cần tờ khai và giấy chứng sinh [1].', relatedProcedures: [{ procedureId, title: 'Đăng ký khai sinh từ API' }], citations: [citation], grounded: true } as Record<string, unknown>,
     chatError: null as null | { status: number; code: string },
+    usage: null as null | Record<string, unknown>,
     requests: [] as AiRequest[],
   };
 
@@ -72,6 +73,7 @@ export async function mockAi(page: Page) {
     }
 
     const kb = '/api/v1/ai/knowledge';
+    if (path === `${kb}/usage` && state.usage) return authReply(route, { json: state.usage });
     if (path === `${kb}/index-status`) {
       return authReply(route, { json: { embeddingEnabled: true, ragEnabled: false, embeddingSignature: 'gemini-embedding-001@768', activeDocuments: 2, chunked: 0, embedded: 1, embeddingFailed: 1, inactive: 1, searchableChunks: 2, maxIndexedChunks: 20000, minScore: 0.55, topK: 5 } });
     }
