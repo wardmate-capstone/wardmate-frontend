@@ -6,6 +6,7 @@ import {
   Bell,
 } from '@phosphor-icons/react';
 import type { OfficerSection } from '@/types/officer';
+import { formatUnreadCount } from '@/lib/officerNotifications';
 
 interface OfficerHeaderProps {
   activeSection: OfficerSection;
@@ -13,6 +14,8 @@ interface OfficerHeaderProps {
   isCompact: boolean;
   onToggleCompact: () => void;
   unreadNotifsCount: number;
+  /** Số thông báo "Cần xử lý ngay" chưa đọc. */
+  urgentUnreadCount?: number;
   onOpenNotifications: () => void;
   breadcrumbs?: Array<{ label: string; onClick?: () => void }>;
 }
@@ -42,6 +45,7 @@ export const OfficerHeader: React.FC<OfficerHeaderProps> = ({
   isCompact,
   onToggleCompact,
   unreadNotifsCount,
+  urgentUnreadCount = 0,
   onOpenNotifications,
   breadcrumbs,
 }) => {
@@ -108,21 +112,29 @@ export const OfficerHeader: React.FC<OfficerHeaderProps> = ({
 
       {/* Right controls */}
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-        {/* Notification Bell */}
+        {/* Chuông thông báo (FE-OFFICER-NOTIFY-1213): tô đỏ khi có chưa đọc, viền nhấp nháy khi còn việc "Cần xử lý ngay". */}
         <button
           type="button"
           onClick={onOpenNotifications}
-          className="relative grid size-10 place-items-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors"
+          className={`relative grid size-10 place-items-center rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800 focus-visible:ring-offset-2 ${
+            unreadNotifsCount > 0
+              ? 'border-red-200 bg-red-50 text-red-800 hover:bg-red-100'
+              : 'border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+          }`}
           aria-label={
             unreadNotifsCount > 0
-              ? `Thông báo, có ${unreadNotifsCount} thông báo mới`
+              ? `Thông báo, có ${unreadNotifsCount} thông báo mới${urgentUnreadCount > 0 ? `, ${urgentUnreadCount} cần xử lý ngay` : ''}`
               : 'Thông báo'
           }
+          title={urgentUnreadCount > 0 ? `${urgentUnreadCount} thông báo cần xử lý ngay` : undefined}
         >
-          <Bell size={20} />
+          {urgentUnreadCount > 0 && (
+            <span className="pointer-events-none absolute inset-0 rounded-xl ring-2 ring-red-500/70 motion-safe:animate-pulse" aria-hidden="true" />
+          )}
+          <Bell size={20} weight={unreadNotifsCount > 0 ? 'fill' : 'regular'} aria-hidden="true" />
           {unreadNotifsCount > 0 && (
-            <span className="absolute -top-1 -right-1 grid min-w-5 place-items-center rounded-full bg-red-600 px-1 py-0.5 text-[10px] font-bold text-white ring-2 ring-white">
-              {unreadNotifsCount}
+            <span className="absolute -top-1.5 -right-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white shadow ring-2 ring-white" aria-hidden="true">
+              {formatUnreadCount(unreadNotifsCount)}
             </span>
           )}
         </button>

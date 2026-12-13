@@ -655,6 +655,15 @@
   .admin-nav-section > button > span { @apply min-w-0 flex-1 overflow-hidden whitespace-nowrap; max-width: 170px; opacity: 1; transition: max-width 420ms var(--admin-sidebar-ease), opacity 280ms ease; }
   .admin-nav-section > button > small { @apply grid min-w-6 place-items-center overflow-hidden rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-500; max-width: 38px; opacity: 1; transition: max-width 380ms var(--admin-sidebar-ease), opacity 260ms ease; }
   .admin-nav-section > button.is-active > small { @apply bg-red-100 text-red-800; }
+  /* FE-OFFICER-NOTIFY-1213: badge cảnh báo (thông báo chưa đọc) luôn đỏ nổi bật; sidebar thu gọn hiện chấm đỏ trên biểu tượng. */
+  .admin-nav-section > button > small.is-alert,
+  .admin-nav-section > button.is-active > small.is-alert,
+  .admin-subnav-btn > small.is-alert,
+  .admin-subnav-btn.is-active > small.is-alert { @apply bg-red-600 text-[10px] text-white; }
+  .admin-nav-section > button.has-alert,
+  .admin-subnav-btn.has-alert { @apply relative; }
+  .admin-sidebar.is-compact .admin-nav-section > button.has-alert::after,
+  .admin-sidebar.is-compact .admin-subnav-btn.has-alert::after { content: ''; @apply absolute right-4 top-2 size-2.5 rounded-full bg-red-600 ring-2 ring-white; }
   /* Hỗ trợ menu cây đa cấp cho Sidebar (Công dân & Phân hệ) */
   .admin-nav-parent { @apply mb-1 flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-950; transition: padding 420ms var(--admin-sidebar-ease), gap 420ms var(--admin-sidebar-ease), background-color 180ms ease, color 180ms ease; }
   .admin-nav-parent.is-active { @apply bg-red-50 text-red-800; box-shadow: inset 3px 0 0 #991d18; }

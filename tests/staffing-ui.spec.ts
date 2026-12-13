@@ -23,7 +23,14 @@ async function setup(page: Page) {
     if (/\/schedules\/\d{4}-\d{2}-01$/.test(path)) return authReply(route, { json: { month: path.split('/').at(-1), slots: [{ shiftId: itemId, officerId, startsAt: period.startsAtUtc, endsAt: period.endsAtUtc, shiftVersion: 1 }], baseFingerprint: 'A'.repeat(64), draft: null, leaves: [], closures: [], confirmations: [] } });
     if (path.endsWith('/shifts')) return authReply(route, { json: [{ id: itemId, officerId, wardCode: 'WARD_A', ...period }] });
     if (path.endsWith('/leaves')) return authReply(route, { json: [{ id: itemId, officerId, wardCode: 'WARD_A', ...period, reason: 'Nghỉ giải quyết việc gia đình.', status: 'PENDING', version: 1 }] });
-    if (path.endsWith('/closures')) return authReply(route, { json: [{ id: itemId, wardCode: 'WARD_A', date: '2026-11-07', effectiveFromUtc: period.startsAtUtc, reason: 'Bảo trì trụ sở làm việc.', createdBy: officerId, createdAtUtc: '2026-11-05T01:00:00Z', cancelled: false, cancelledBy: null, cancelledAtUtc: null, cancellationReason: null }] });
+    const closureRow = { id: itemId, wardCode: 'WARD_A', date: '2026-11-07', effectiveFromUtc: period.startsAtUtc, reason: 'Bảo trì trụ sở làm việc.', createdBy: officerId, createdAtUtc: '2026-11-05T01:00:00Z', cancelled: false, cancelledBy: null, cancelledAtUtc: null, cancellationReason: null };
+    // FE-CALENDAR-YEARLY-UX-1213: trang lịch mặc định xem theo năm (GET /closures/yearly).
+    if (path.endsWith('/closures/yearly')) {
+      const year = Number(new URL(route.request().url()).searchParams.get('year'));
+      const items = year === 2026 ? [closureRow] : [];
+      return authReply(route, { json: { year, wardCode: 'WARD_A', totalActive: items.length, nationalCount: 0, wardCount: items.length, items } });
+    }
+    if (path.endsWith('/closures')) return authReply(route, { json: [closureRow] });
     if (path.endsWith('/consultations')) return authReply(route, { json: { items: [consultation], page: 1, pageSize: 20, total: 1 } });
     return authReply(route, { status: 404 });
   });

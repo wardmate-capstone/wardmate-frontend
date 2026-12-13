@@ -10,6 +10,10 @@ import { useAuthStore } from '@/stores/authStore';
 import { canAccessItem, hasAnyPermission, type WorkspaceId } from '@/lib/navigationAccess';
 import { PermissionFeatureContent, permissionFeatures } from './PermissionFeatures';
 
+// Badge chỉ để nhìn nhanh (aria-hidden): số chưa đọc đã được đọc qua nhãn của chuông trên header.
+const hasBadge = (badge?: string | number) => badge !== undefined && badge !== '' && badge !== 0;
+const renderBadge = (badge?: string | number, tone?: 'alert') => hasBadge(badge) ? <small className={tone === 'alert' ? 'is-alert' : undefined} aria-hidden="true">{badge}</small> : null;
+
 type NavIcon = ComponentType<{ size?: number; className?: string; 'aria-hidden'?: boolean }>;
 
 export type WorkspaceNavItem<Section extends string> = {
@@ -17,6 +21,8 @@ export type WorkspaceNavItem<Section extends string> = {
   label: string;
   icon: NavIcon;
   badge?: string | number;
+  /** 'alert': badge đỏ nổi bật (ví dụ thông báo chưa đọc); thu gọn sidebar thì hiện chấm đỏ trên biểu tượng. */
+  badgeTone?: 'alert';
   permissions?: string[];
   fallbackRoles?: string[];
   children?: WorkspaceNavItem<Section>[];
@@ -72,14 +78,14 @@ export function WorkspaceSidebar<Section extends string>({ workspace, subtitle, 
   const sidebar = <aside id={sidebarId} className={`admin-sidebar workspace-sidebar workspace-sidebar-${workspace} ${isOpen ? 'is-open' : ''} ${isCompact ? 'is-compact' : ''}`} aria-label={`Thanh điều hướng ${subtitle}`}>
       <div className="admin-brand"><BrandMark className="admin-brand-mark" size={42} /><div><BrandWordmark subtitle={subtitle} compact /></div><button type="button" onClick={onClose} aria-label="Đóng menu"><X size={21} /></button></div>
       <nav className="admin-nav">
-        {visibleGroups.map(group => <div className="admin-nav-section" key={group.title || 'root'}>{group.title && <p>{group.title}</p>}{group.items.map(({ id, label, icon: Icon, children }) => {
+        {visibleGroups.map(group => <div className="admin-nav-section" key={group.title || 'root'}>{group.title && <p>{group.title}</p>}{group.items.map(({ id, label, icon: Icon, children, badge, badgeTone }) => {
           const childActive = children?.some(child => child.id === activeSection) ?? false;
           const expanded = expandedItems[String(id)] ?? true;
           if (children?.length) return <div className="workspace-nav-tree" key={id}>
             <button type="button" className={`admin-nav-parent ${childActive ? 'is-active' : ''}`} aria-expanded={expanded} onClick={() => setExpandedItems(current => ({ ...current, [String(id)]: !expanded }))} title={isCompact ? label : undefined}><Icon size={20} aria-hidden /><span>{label}</span><CaretDown size={14} className={expanded ? '' : '-rotate-90'} aria-hidden /></button>
-            {(expanded || isCompact) && <div className="admin-subnav-tree">{children.map(({ id: childId, label: childLabel, icon: ChildIcon }) => <button key={childId} type="button" className={`admin-subnav-btn ${activeSection === childId ? 'is-active' : ''}`} aria-current={activeSection === childId ? 'page' : undefined} onClick={event => { if (!openInNewTab(event, childId)) select(childId); }} onAuxClick={event => { if (event.button === 1) openInNewTab(event, childId); }} title={isCompact ? childLabel : undefined}>{ChildIcon && <ChildIcon size={16} aria-hidden />}<span>{childLabel}</span></button>)}</div>}
+            {(expanded || isCompact) && <div className="admin-subnav-tree">{children.map(({ id: childId, label: childLabel, icon: ChildIcon, badge: childBadge, badgeTone: childTone }) => <button key={childId} type="button" className={`admin-subnav-btn ${activeSection === childId ? 'is-active' : ''} ${hasBadge(childBadge) && childTone === 'alert' ? 'has-alert' : ''}`} aria-current={activeSection === childId ? 'page' : undefined} onClick={event => { if (!openInNewTab(event, childId)) select(childId); }} onAuxClick={event => { if (event.button === 1) openInNewTab(event, childId); }} title={isCompact ? childLabel : undefined}>{ChildIcon && <ChildIcon size={16} aria-hidden />}<span>{childLabel}</span>{renderBadge(childBadge, childTone)}</button>)}</div>}
           </div>;
-          return <button key={id} type="button" className={activeSection === id ? 'is-active' : ''} aria-current={activeSection === id ? 'page' : undefined} onClick={event => { if (!openInNewTab(event, id)) select(id); }} onAuxClick={event => { if (event.button === 1) openInNewTab(event, id); }} title={isCompact ? label : undefined}><Icon size={20} aria-hidden /><span>{label}</span></button>;
+          return <button key={id} type="button" className={`${activeSection === id ? 'is-active' : ''} ${hasBadge(badge) && badgeTone === 'alert' ? 'has-alert' : ''}`.trim() || undefined} aria-current={activeSection === id ? 'page' : undefined} onClick={event => { if (!openInNewTab(event, id)) select(id); }} onAuxClick={event => { if (event.button === 1) openInNewTab(event, id); }} title={isCompact ? label : undefined}><Icon size={20} aria-hidden /><span>{label}</span>{renderBadge(badge, badgeTone)}</button>;
         })}</div>)}
       </nav>
     </aside>;

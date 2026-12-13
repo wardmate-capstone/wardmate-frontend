@@ -42,6 +42,7 @@ import {
 import { getManagerOfficers, refreshAssignedCategories } from '@/lib/api';
 import { useQuery } from '@tanstack/react-query';
 import { useNotificationHub } from '@/hooks/useNotificationHub';
+import { classifyOfficerNotification } from '@/lib/officerNotifications';
 import { workflowError, workflowApi } from '@/lib/api/workflow';
 import { useProcedureCategories } from '@/hooks/useProcedureCategories';
 import { Button, Modal, ErrorAlert } from '@/components/ui';
@@ -176,15 +177,22 @@ export const OfficerPage: React.FC = () => {
   // Thông báo
   // Thông báo thật từ NotificationHub (giao/chuyển hồ sơ, hồ sơ mới cần tiếp nhận…).
   const notificationHub = useNotificationHub(Boolean(user?.id));
-  const notifications = useMemo<OfficerNotification[]>(() => notificationHub.items.map((n) => ({
-    id: n.id,
-    time: formatDateTime(n.createdAt),
-    title: n.title,
-    message: n.content,
-    applicationId: n.applicationId ?? undefined,
-    type: n.type === 'ASSIGNED_OFFICER' || n.title.includes('cần tiếp nhận') ? 'new_pending' : 'system',
-    isRead: n.isRead,
-  })), [notificationHub.items]);
+  const notifications = useMemo<OfficerNotification[]>(() => notificationHub.items.map((n) => {
+    // FE-OFFICER-NOTIFY-1213: phân loại theo mức ưu tiên để cán bộ thấy ngay việc cần làm trước.
+    const { category, priority } = classifyOfficerNotification(n);
+    return {
+      id: n.id,
+      time: formatDateTime(n.createdAt),
+      title: n.title,
+      message: n.content,
+      applicationId: n.applicationId ?? undefined,
+      type: category,
+      priority,
+      isRead: n.isRead,
+    };
+  }), [notificationHub.items]);
+  // Số thông báo "Cần xử lý ngay" chưa đọc trong danh sách đã tải (50 thông báo mới nhất).
+  const urgentUnread = useMemo(() => notifications.filter((n) => !n.isRead && n.priority === 'high').length, [notifications]);
 
   // Tải danh bạ cán bộ chỉ khi có quyền iam.accounts.read (Front Desk không có → không gọi, tránh 403).
   // Tên trong lịch sử phân công đã do backend lưu sẵn nên Front Desk không cần danh bạ.
@@ -421,6 +429,7 @@ export const OfficerPage: React.FC = () => {
           isCompact={isCompact}
           onToggleCompact={() => setIsCompact(!isCompact)}
           unreadNotifsCount={badgeCounts.unreadNotifs}
+          urgentUnreadCount={urgentUnread}
           onOpenNotifications={() => {
             setReviewingApp(null);
             setActiveSection('notifications');
@@ -521,6 +530,7 @@ export const OfficerPage: React.FC = () => {
                 <OfficerNotificationView
                   notifications={notifications}
                   connectionStatus={notificationHub.status}
+                  onMarkAsRead={(id) => void notificationHub.markRead(id).catch((err: unknown) => toast.error(err instanceof Error ? err.message : 'Chưa đánh dấu được thông báo. Vui lòng thử lại.'))}
                   onMarkAllAsRead={() => void handleMarkAllNotificationsRead()}
                   onOpenApplication={(notificationId, applicationId) => void handleOpenFromNotification(notificationId, applicationId)}
                 />

@@ -35,6 +35,13 @@ export const nationalYearSyncResultSchema = z.object({
   year: z.number().int(), addedCount: z.number().int().nonnegative(), skippedExistingCount: z.number().int().nonnegative(),
   skippedPastCount: z.number().int().nonnegative(), rescheduledApplications: z.number().int().nonnegative(), addedClosures: z.array(closureSchema),
 });
+// GET /closures/yearly (CALENDAR-YEARLY-01, `YearlyClosureView`): IT Admin nhận ngày toàn quốc; Manager/cán bộ nhận
+// toàn quốc + phường mình. includeCancelled=true trả cả ngày đã hủy (totalActive/nationalCount/wardCount chỉ đếm ngày hiệu lực).
+export const yearlyClosureViewSchema = z.object({
+  year: z.number().int(), wardCode: z.string().nullable(), totalActive: z.number().int().nonnegative(),
+  nationalCount: z.number().int().nonnegative(), wardCount: z.number().int().nonnegative(), items: z.array(closureSchema),
+});
+export type YearlyClosureView = z.infer<typeof yearlyClosureViewSchema>;
 export type NationalYearPreview = z.infer<typeof nationalYearPreviewSchema>;
 export type NationalYearSyncResult = z.infer<typeof nationalYearSyncResultSchema>;
 export type NationalYearOptions = { year: number; includeSubstituteDays: boolean; nationalDayAdjacentBefore: boolean };
@@ -52,6 +59,12 @@ export const calendarClosuresApi = {
     const rows = z.array(closureSchema).parse((await api.get(path(), { params: { from, to }, signal })).data);
     return z.array(closureSchema).refine(items => items.every(item => item.date >= from && item.date <= to) &&
       new Set(items.map(item => item.id)).size === items.length, 'Lịch trả về không khớp khoảng ngày.').parse(rows);
+  },
+  async listByYear(year: number, includeCancelled: boolean, signal?: AbortSignal): Promise<YearlyClosureView> {
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new Error('Năm phải nằm trong khoảng 2000–2100.');
+    const result = yearlyClosureViewSchema.parse((await api.get(path('/yearly'), { params: { year, includeCancelled }, signal })).data);
+    return yearlyClosureViewSchema.refine(value => value.year === year && value.items.every(item => item.date.startsWith(`${year}-`)) &&
+      new Set(value.items.map(item => item.id)).size === value.items.length, 'Lịch trả về không khớp năm đã chọn.').parse(result);
   },
   async previewNationalYear(options: NationalYearOptions, signal?: AbortSignal): Promise<NationalYearPreview> {
     const result = nationalYearPreviewSchema.parse((await api.get(path('/national/yearly/preview'), { params: options, signal })).data);

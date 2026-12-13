@@ -29,3 +29,9 @@ export function canCancelClosure(date: string, cancelled: boolean, today = vietn
 export function calendarDateText(date: string): string {
   return date.split('-').reverse().join('/');
 }
+
+const WEEKDAYS = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+/** Thứ trong tuần của ngày dương lịch Việt Nam (yyyy-MM-dd), không phụ thuộc múi giờ trình duyệt. */
+export function calendarWeekdayText(date: string): string {
+  return WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()] ?? '';
+}

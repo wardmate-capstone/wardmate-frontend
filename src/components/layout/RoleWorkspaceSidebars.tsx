@@ -2,6 +2,7 @@ import { ArrowCounterClockwise, Bell, Brain, ChartBar, CheckCircle, ClipboardTex
 import type { OfficerSection } from '@/types/officer';
 import type { ManagerSectionId } from '@/pages/manager/types';
 import { WorkspaceSidebar, type WorkspaceNavGroup } from './WorkspaceSidebar';
+import { formatUnreadCount } from '@/lib/officerNotifications';
 
 export type ProcedureNavSection = 'dashboard' | 'procedures' | 'drafts' | 'categories' | 'checklists' | 'steps' | 'forms' | 'upload-form' | 'form-versions' | 'attach-forms' | 'legal-docs' | 'procedure-legal-links' | 'ai-knowledge' | 'audit-logs' | 'profile';
 
@@ -31,7 +32,7 @@ export function UnifiedManagerSidebar({ currentSection, onSelectSection, isOpenM
   return <WorkspaceSidebar workspace="manager" subtitle="Quản lý điều hành" activeSection={currentSection} groups={groups} onSelectSection={onSelectSection} isOpen={isOpenMobile} onClose={onCloseMobile} isCompact={isCollapsedDesktop} />;
 }
 
-export function UnifiedOfficerSidebar({ activeSection, onSelectSection, isOpen, onClose, isCompact }: { activeSection: OfficerSection; onSelectSection: (section: OfficerSection) => void; isOpen: boolean; onClose: () => void; isCompact: boolean; badgeCounts?: { pending: number; reviewing: number; needRevision: number; resubmitted: number; approved: number; unreadNotifs: number } }) {
+export function UnifiedOfficerSidebar({ activeSection, onSelectSection, isOpen, onClose, isCompact, badgeCounts }: { activeSection: OfficerSection; onSelectSection: (section: OfficerSection) => void; isOpen: boolean; onClose: () => void; isCompact: boolean; badgeCounts?: { pending: number; reviewing: number; needRevision: number; resubmitted: number; approved: number; unreadNotifs: number } }) {
   const role = ['FRONT_DESK_OFFICER'];
   const groups: WorkspaceNavGroup<OfficerSection>[] = [
     { title: 'Tổng quan', items: [{ id: 'dashboard', label: 'Tổng quan', icon: House, fallbackRoles: role }] },
@@ -48,7 +49,9 @@ export function UnifiedOfficerSidebar({ activeSection, onSelectSection, isOpen, 
       { id: 'leaves', label: 'Nghỉ phép cá nhân', icon: IdentificationCard, permissions: ['workflow.staffing.read'] },
       { id: 'consultations', label: 'Hộp thư tham vấn', icon: UsersThree, permissions: ['workflow.consultation.read'] },
       { id: 'audit-log', label: 'Lịch sử xử lý', icon: ClockCounterClockwise, fallbackRoles: role },
-      { id: 'notifications', label: 'Thông báo', icon: Bell, fallbackRoles: role },
+      // FE-OFFICER-NOTIFY-1213: chỉ gắn badge số thông báo chưa đọc (số từ server). Số hồ sơ theo trạng thái không gắn
+      // vì trang cán bộ chỉ tải danh sách theo bộ lọc đang mở, đếm ra sẽ sai.
+      { id: 'notifications', label: 'Thông báo', icon: Bell, fallbackRoles: role, badge: badgeCounts?.unreadNotifs ? formatUnreadCount(badgeCounts.unreadNotifs) : undefined, badgeTone: 'alert' },
       { id: 'profile', label: 'Hồ sơ cá nhân', icon: UserCircle, permissions: ['iam.profile.read', 'iam.profile.write'] },
     ] },
   ];

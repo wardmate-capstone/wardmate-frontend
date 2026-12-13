@@ -1,5 +1,8 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useAuthStore } from '@/stores/authStore';
+import { useNotificationStore } from '@/stores/notificationStore';
+import { formatUnreadCount, isFrontDeskOfficer } from '@/lib/officerNotifications';
 
 /**
  * L-02: mỗi trang có <title> riêng (tab trình duyệt, lịch sử, trình đọc màn hình), kể cả trang 404.
@@ -31,10 +34,16 @@ function routeTitle(pathname: string): string {
   return path === '/' ? `${BASE_TITLE} — ${page}` : `${page} | ${BASE_TITLE}`;
 }
 
+const OFFICER_PATH = /^\/(officer|can-bo)(\/|$)/;
+
 export function RouteTitle() {
   const { pathname } = useLocation();
+  const officer = useAuthStore((state) => isFrontDeskOfficer(state.user?.roles));
+  const unread = useNotificationStore((state) => state.unreadCount);
   useEffect(() => {
-    document.title = routeTitle(pathname);
-  }, [pathname]);
+    // FE-OFFICER-NOTIFY-1213: cán bộ Một cửa thường mở nhiều tab; tiêu đề tab có số thông báo chưa đọc, ví dụ "(3) Cán bộ Một cửa | WardMate".
+    const prefix = officer && unread > 0 && OFFICER_PATH.test(pathname) ? `(${formatUnreadCount(unread)}) ` : '';
+    document.title = prefix + routeTitle(pathname);
+  }, [pathname, officer, unread]);
   return null;
 }

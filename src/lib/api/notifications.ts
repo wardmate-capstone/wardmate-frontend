@@ -71,6 +71,10 @@ export function resolveNotificationUrl(
   if (notification.type === 'SYSTEM_ALERT' && notification.title === HOLIDAY_NOTIFICATION_TITLE) {
     return isManager ? '/manager?section=closures' : isOfficer ? '/officer?section=closures' : '/';
   }
+  // FE-OFFICER-NOTIFY-1213: thông báo tham vấn (BE tiêu đề "Tham vấn chuyên môn", không có mã hồ sơ) → mục Tham vấn.
+  if (notification.type === 'SYSTEM_ALERT' && notification.title === 'Tham vấn chuyên môn' && (isManager || isOfficer)) {
+    return isManager ? '/manager?section=consultations' : '/officer?section=consultations';
+  }
   // Staffing v3 notifications currently carry no resource ID or actionUrl.
   // Route to the matching list; never interpret a staffing event as a citizen application.
   if (notification.type === 'SYSTEM_ALERT' && notification.title === 'Cập nhật lịch và nghỉ phép') {

@@ -185,6 +185,11 @@ export interface OfficerNotification {
   message: string;
   applicationNumber?: string;
   applicationId?: string;
-  type: 'resubmitted' | 'new_pending' | 'urgent' | 'system';
+  type: OfficerNotificationCategory;
+  /** FE-OFFICER-NOTIFY-1213: mức ưu tiên hiển thị (high = cần xử lý ngay, normal = việc chung của phường, low = thông tin). */
+  priority: OfficerNotificationPriority;
   isRead: boolean;
 }
+
+export type OfficerNotificationCategory = 'assigned' | 'resubmitted' | 'consultation' | 'new_pending' | 'system';
+export type OfficerNotificationPriority = 'high' | 'normal' | 'low';

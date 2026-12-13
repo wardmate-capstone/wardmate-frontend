@@ -82,6 +82,7 @@ try {
     ['/api/v1/staffing/closures/today?notifyInApp=true', 'workflow'],
     ['/api/v1/staffing/closures/national/yearly/preview?year=2027&includeSubstituteDays=true&nationalDayAdjacentBefore=false', 'workflow'],
     ['/api/v1/staffing/closures/national/yearly', 'workflow'],
+    ['/api/v1/staffing/closures/yearly?year=2026&includeCancelled=true', 'workflow'],
     ['/api/v1/staffing/leave-quotas/global?year=2026', 'workflow'],
     ['/api/v1/staffing/leave-quotas/ward?year=2026&month=12', 'workflow'],
     ['/api/v1/staffing/leave-quotas/my?year=2026&month=12', 'workflow'],
