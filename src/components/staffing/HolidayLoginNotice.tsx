@@ -48,7 +48,7 @@ export function HolidayLoginNotice({ workspace }: { workspace: 'manager' | 'offi
       {closures.length > 0 && <ul className="space-y-1 text-sm">{closures.map(c => <li key={c.id} className="flex flex-wrap gap-x-2"><span className="font-medium">{c.wardCode === null ? 'Toàn quốc' : c.wardName || 'Phường'}:</span><span className="[overflow-wrap:anywhere]">{c.reason}</span></li>)}</ul>}
       <div className="flex flex-wrap gap-2 pt-1">
         <Button size="small" onClick={dismiss}>Đã hiểu</Button>
-        <Button size="small" variant="outline" onClick={() => navigate(holidayNotificationUrl(workspace, data.date))}>{workspace === 'manager' ? 'Xem lịch ngày nghỉ' : 'Xem lịch ca làm'}</Button>
+        <Button size="small" variant="outline" onClick={() => navigate(holidayNotificationUrl(workspace))}>Xem lịch ngày nghỉ</Button>
       </div>
     </div>
     <button type="button" onClick={dismiss} aria-label="Đóng thông báo ngày nghỉ lễ" className="grid size-8 shrink-0 place-items-center rounded-lg text-amber-800 hover:bg-amber-100"><X size={16} aria-hidden="true" /></button>

@@ -1,5 +1,6 @@
 export type OfficerSection =
   | 'shifts'
+  | 'closures'
   | 'leaves'
   | 'leave-statistics'
   | 'consultations'

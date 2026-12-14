@@ -57,7 +57,6 @@ export function LeaveStatisticsView() {
   return <div className={officer ? 'min-w-0 space-y-6' : 'space-y-5'}>
     {officer ? <div>
       <h1 className="text-2xl font-semibold text-slate-950">Thống kê nghỉ phép</h1>
-      <p className="mt-1 text-sm text-slate-600">Số liệu gồm đơn nghỉ phép và yêu cầu nghỉ theo ca, tính theo giờ Việt Nam.</p>
     </div> : <StaffHeading title="Thống kê nghỉ phép" description="Theo dõi và tổng hợp tình hình nghỉ phép theo tháng và năm. Số liệu gồm cả đơn nghỉ phép và yêu cầu nghỉ theo ca, tính theo giờ Việt Nam." />}
     <div className="staff-filter"><div className={officer ? 'staff-filter-fields gap-3' : 'staff-filter-fields'}>
       <label>Năm<select className={fieldClass} value={year} onChange={e => setYear(Number(e.target.value))}>{years.map(y => <option key={y} value={y}>{y}</option>)}</select></label>

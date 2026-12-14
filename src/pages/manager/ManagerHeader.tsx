@@ -1,7 +1,6 @@
 import { UserDropdown } from '@/components/layout/UserDropdown';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
 import React from 'react';
-import { HeaderAnnouncementTicker } from '@/components/notifications/HeaderAnnouncementTicker';
 import {
   List,
   SidebarSimple,
@@ -16,7 +15,7 @@ export const managerSectionTitles: Record<ManagerSectionId, { title: string; sub
   leaves: { title: 'Duyệt nghỉ phép' },
   consultations: { title: 'Tham vấn chuyên môn' },
   overview: { title: 'Tổng quan điều hành', subtitle: 'Tình hình tiền kiểm và phản hồi người dân trong phường' },
-  applications: { title: 'Giám sát hồ sơ', subtitle: 'Tra cứu, lọc và theo dõi tiến độ mọi hồ sơ toàn phường (kể cả đã tiếp nhận tại quầy)' },
+  applications: { title: 'Giám sát hồ sơ', },
   'stats-dossiers': { title: 'Thống kê hồ sơ hành chính', subtitle: 'Số lượt gửi tiền kiểm, giấy tờ sẵn sàng và hồ sơ còn tồn' },
   'stats-procedures': { title: 'Thống kê thủ tục hành chính', subtitle: 'Tần suất giải quyết và thời gian xử lý theo từng thủ tục' },
   profiles: { title: 'Quản lý cán bộ Một cửa', subtitle: 'Danh sách và hồ sơ nhân sự tiếp nhận hồ sơ tại bộ phận Một cửa cấp phường' },
@@ -79,8 +78,6 @@ export const ManagerHeader: React.FC<ManagerHeaderProps> = ({
           </span>
         </div>
       </div>
-
-      <HeaderAnnouncementTicker workspace="manager" />
 
       {/* Cụm phải: Thông báo, User Pill */}
       <div className="admin-topbar-actions ml-auto flex items-center gap-2 sm:gap-3 shrink-0">

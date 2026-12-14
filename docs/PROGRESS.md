@@ -1,5 +1,30 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-DISPATCH-REFRESH-1215 — Đặt lại vị trí và sửa Làm mới ở Điều phối hồ sơ | 2026-12-15 00:23:29 UTC+07 (Asia/Saigon)
+
+- `src/components/staffing/DispatchView.tsx` đặt **Làm mới** ngay sau **Tất cả trạng thái**. Trên màn hẹp, ô tìm kiếm nằm hàng trên, bộ lọc trạng thái và nút làm mới nằm cùng hàng dưới.
+- Khi làm mới, FE tải lại danh sách với từ khóa, trạng thái và trang đang chọn qua `GET /api/v1/manager/applications?page&pageSize&search&sort&status` (200, không body). FE về trang cuối còn dữ liệu nếu tổng số hồ sơ giảm. Cùng lần tải, FE làm mới hồ sơ từ thông báo nếu đang mở và danh bạ nếu có quyền `iam.accounts.read`. Tên cán bộ có thể dùng `assignedOfficerName` đã có trong DTO hồ sơ.
+- Nếu tải lại lỗi mạng hoặc lỗi tạm thời mà màn đã có dữ liệu, giữ bảng cũ, báo lỗi để thử lại và khóa chuyển/gỡ cán bộ từ các dòng cũ. Khi API từ chối quyền, không hiển thị bảng đã lưu. Phạm vi FE, dùng token và ProblemDetails hiện có. `tests/dispatch-order.spec.ts` kiểm tra vị trí trên máy tính/điện thoại, bộ lọc, giữ dữ liệu khi lỗi và cập nhật bảng sau lần tải lại thành công.
+- TypeScript, ESLint và Vite build đạt. Vite còn cảnh báo annotation của dependency và chunk trên 500 kB. Có 6 ca Playwright riêng biệt đạt với HTTP mô phỏng. Ca Làm mới đạt ở lượt chạy riêng sau khi kiểm tra giá trị bộ lọc trực tiếp và đợi bố cục ổn định khi đổi độ rộng màn hình. Chưa xác minh phản hồi từ môi trường triển khai.
+
+## FE-MANAGER-HIDE-TICKER-1215 — Ẩn thanh thông báo ngang ở giao diện Quản lý | 2026-12-15 00:17:10 UTC+07 (Asia/Saigon)
+
+- `src/pages/manager/ManagerHeader.tsx` ngừng hiển thị thanh hồ sơ quá hạn, hồ sơ chờ điều phối và ngày nghỉ ở header. Chuông thông báo, menu Điều phối hồ sơ, Giám sát hồ sơ và Lịch ngày nghỉ vẫn dùng giao diện hiện có. Phạm vi frontend. Các API phục vụ màn nghiệp vụ giữ hợp đồng hiện có.
+- `tests/calendar-closures.spec.ts` kiểm tra thanh được ẩn trên desktop, tablet và điện thoại, chuông còn truy cập được, trang lịch có dữ liệu và bộ lọc quá hạn mở từ Giám sát hồ sơ.
+- Build (gồm TypeScript) và ESLint đạt. Playwright có 4 ca đạt, 0 lỗi với HTTP mô phỏng. Vite còn cảnh báo annotation của dependency và chunk trên 500 kB.
+
+## FE-OFFICER-CLOSURES-1215 — Khôi phục Lịch ngày nghỉ cho Cán bộ Một cửa | 2026-12-15 00:12:05 UTC+07 (Asia/Saigon)
+
+- `src/components/layout/RoleWorkspaceSidebars.tsx`, `src/types/officer.ts`, `src/pages/officer/OfficerHeader.tsx` và `src/pages/officer/OfficerPage.tsx` khôi phục mục **Hệ thống & Ca trực → Lịch ngày nghỉ** và đường dẫn `/officer?section=closures`. Cán bộ có `workflow.staffing.read` xem ngày nghỉ toàn quốc và của phường bằng màn hình lịch hiện có với bộ lọc năm, khoảng ngày, phạm vi và trạng thái. Cán bộ Một cửa xem ở chế độ chỉ đọc. Thanh chạy ngang trong header vẫn ẩn.
+- `src/lib/api/notifications.ts`, `src/components/staffing/HolidayLoginNotice.tsx` và `src/components/notifications/HeaderAnnouncementTicker.tsx` dùng đích điều hướng lịch ngày nghỉ theo vai trò. FE dùng `GET /api/v1/staffing/closures/yearly?year&includeCancelled=true` và `GET /api/v1/staffing/closures?from&to` hiện có (200, không body), giữ DTO, ProblemDetails và token.
+- Cập nhật `tests/calendar-closures.spec.ts`, `tests/holiday-quota.spec.ts` và danh sách mục Cán bộ trong `tests/ui-sweep-1128.spec.ts`.
+- TypeScript, ESLint và Vite build đạt. Vite còn cảnh báo annotation trong dependency và chunk trên 500 kB. Có 7 ca Playwright riêng biệt đạt qua hai lượt HTTP/SignalR mô phỏng. Lượt đầu 5 đạt và 1 lỗi vì bước Back trong bài test gộp thêm một lần tải thông báo. Sau khi tách kiểm tra điều hướng khỏi bài test về tải lại trang, cả 2 ca liên quan đạt. Chưa chạy toàn bộ bộ rà soát giao diện.
+
+## FE-OFFICER-HIDE-TICKER-1215 — Ẩn thanh ngày nghỉ trong giao diện Cán bộ | 2026-12-15 00:06:39 UTC+07 (Asia/Saigon)
+
+- Gỡ thanh thông báo chạy ngang khỏi `src/pages/officer/OfficerHeader.tsx` trên desktop, tablet và điện thoại. Header Cán bộ ngừng tải lịch chỉ để hiển thị thanh này. Chuông và hộp thông báo Cán bộ, thanh của Quản lý và phần kiểm tra ngày nghỉ trong đơn vẫn dùng các luồng hiện có. Phạm vi frontend, giữ hợp đồng API, DTO, ProblemDetails và token.
+- Cập nhật `tests/calendar-closures.spec.ts` và `tests/realtime-notification-toast.spec.ts`. TypeScript, build và ESLint đạt. Playwright có 4 ca riêng biệt đạt qua hai lượt với HTTP/SignalR mô phỏng. Lượt đầu 3 đạt, 1 lỗi vì locator khớp cả chuông lẫn mục Thông báo ở sidebar. Ca đó đạt sau khi giới hạn locator trong header. Vite còn cảnh báo annotation của dependency và chunk trên 500 kB.
+
 ## FE-LEAVE-HOLIDAY-1214 — Chặn tạo đơn xin nghỉ trùng lịch nghỉ đã công bố | 2026-12-15 00:00:18 UTC+07 (Asia/Saigon)
 
 - `src/components/staffing/LeaveCalendarCheck.tsx` dùng `GET /api/v1/staffing/closures?from&to` (200, không body) qua client JWT hiện có. Lịch trả ngày toàn quốc và ngày của phường theo phạm vi của phiên đăng nhập. FE bỏ mục `cancelled` và dùng ngày Việt Nam. Khi API đọc lỗi, khóa nút gửi và hiển thị nút thử lại.

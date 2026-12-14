@@ -201,7 +201,7 @@ export function CalendarClosuresView() {
   ];
 
   return <section className="staff-workspace space-y-4" aria-label={national ? 'Lịch ngày lễ toàn quốc' : 'Lịch ngày nghỉ'}>
-    <StaffHeading title={national ? 'Lịch ngày lễ toàn quốc' : 'Lịch đóng cửa phường và ngày lễ'} description={`${national ? 'Quản lý ngày lễ áp dụng cho mọi phường.' : 'Lịch toàn quốc và phường bạn đang công tác.'} Ngày nghỉ được trừ khi tính hạn tiền kiểm; ngày giờ theo giờ Việt Nam.`}>
+    <StaffHeading title={national ? 'Lịch ngày lễ toàn quốc' : 'Lịch đóng cửa phường và ngày lễ'} description={`${national ? 'Quản lý ngày lễ áp dụng cho mọi phường.' : ''}`}>
       {national && <Button size="toolbar" onClick={() => setYearlyOpen(true)}><CalendarPlus size={16} weight="bold" aria-hidden="true" />Tạo lịch nghỉ lễ cả năm</Button>}
       {hasActions && <Button size="toolbar" variant={national ? 'outline' : 'primary'} onClick={() => setAction({ context })}><Plus size={16} weight="bold" aria-hidden="true" />{national ? 'Thêm ngày lễ' : 'Thêm ngày nghỉ phường'}</Button>}
     </StaffHeading>

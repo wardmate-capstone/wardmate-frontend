@@ -45,6 +45,21 @@ test('Ngày lễ: cán bộ thấy thông báo từ BE, F5 vẫn hiện dù noti
   expect(calls).toHaveLength(2);
 });
 
+test('Nút xem lịch ngày nghỉ trong thông báo mở đúng lịch của cán bộ', async ({ page }) => {
+  await mockWorkSchedules(page);
+  await mockToday(page, true);
+  await page.route('**/api/v1/staffing/closures/yearly?*', route => {
+    if (route.request().method() === 'OPTIONS') return authReply(route, { status: 204 });
+    return authReply(route, { json: { year: 2026, wardCode: 'P01', totalActive: 0, nationalCount: 0, wardCount: 0, items: [] } });
+  });
+  await page.goto('/officer?section=shifts&view=month');
+  const notice = page.getByRole('region', { name: /Thông báo ngày nghỉ lễ hôm nay/ });
+  await notice.getByRole('button', { name: 'Xem lịch ngày nghỉ' }).click();
+  await expect(page).toHaveURL(/section=closures$/);
+  const calendar = page.getByRole('region', { name: 'Lịch ngày nghỉ', exact: true });
+  await expect(calendar.getByText('Chưa có ngày nghỉ trong năm 2026.')).toBeVisible();
+});
+
 test('Ngày làm việc bình thường: Manager không thấy thông báo; IT Admin không gọi API ngày lễ', async ({ page }) => {
   await mockWorkSchedules(page, true);
   const calls = await mockToday(page, false);

@@ -84,14 +84,12 @@ test('thông báo mới kích hoạt Toast popup góc trên bên phải và cậ
   await expect(updatedBell).toBeVisible();
 });
 
-test('Ticker cán bộ dùng thông báo SignalR trong ngày, gộp nội dung trùng và mở đúng lịch ca', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+test('Cán bộ nhận thông báo lịch ca qua chuông khi đã ẩn thanh thông báo', async ({ page }) => {
   await mockCatalog(page);
   await mockWorkspaceAuth(page, ['FRONT_DESK_OFFICER'], ['iam.profile.read', 'workflow.staffing.read', 'workflow.queue.read']);
   await page.clock.setFixedTime(new Date('2026-11-18T02:00:00Z'));
-  await page.route('**/api/v1/staffing/closures?*', route => authReply(route, { json: [] }));
   await page.route('**/api/analytics-system/hubs/notifications/negotiate*', route => authReply(route, { json: {
-    negotiateVersion: 1, connectionId: 'ticker-test', connectionToken: 'ticker-token',
+    negotiateVersion: 1, connectionId: 'officer-test', connectionToken: 'officer-token',
     availableTransports: [{ transport: 'WebSockets', transferFormats: ['Text', 'Binary'] }],
   } }));
   let sendNotification: ((notification: unknown) => void) | undefined;
@@ -115,18 +113,10 @@ test('Ticker cán bộ dùng thông báo SignalR trong ngày, gộp nội dung t
   const ticker = page.getByRole('navigation', { name: 'Thông báo nghiệp vụ' });
   await expect(ticker).toHaveCount(0);
   const schedule = { id: 'shift-1', title: 'Cập nhật lịch và nghỉ phép', content: 'Lịch trực của bạn đã thay đổi.', type: 'SYSTEM_ALERT', isRead: false, createdAt: '2026-11-18T01:50:00Z' };
-  sendNotification?.({ ...schedule, id: 'shift-old', createdAt: '2026-11-17T01:50:00Z' });
-  sendNotification?.({ ...schedule, id: 'other-role', content: 'Có đơn nghỉ mới cần xem xét.' });
   sendNotification?.(schedule);
-  sendNotification?.({ ...schedule, id: 'shift-2' });
-  const change = ticker.getByRole('link', { name: schedule.content });
-  await expect(change).toHaveCount(1);
-  await expect(ticker.getByRole('link')).toHaveCount(1);
-  const applicationId = '12345678-1234-4123-8123-123456789abc';
-  sendNotification?.({ ...schedule, id: 'assigned', applicationId, type: 'ASSIGNED_OFFICER', title: 'Hồ sơ được giao cho bạn' });
-  sendNotification?.({ ...schedule, id: 'assigned-again', applicationId: applicationId.toUpperCase(), type: 'ASSIGNED_OFFICER', title: 'Hồ sơ được phân công' });
-  await expect(ticker.getByRole('link', { name: /Hồ sơ được/ })).toHaveCount(1);
-  await expect(ticker.getByRole('link')).toHaveCount(2);
-  await change.click();
-  await expect(page).toHaveURL(/section=shifts&view=month/);
+  const bell = page.getByRole('button', { name: /có 1 thông báo mới/ });
+  await expect(bell).toBeVisible();
+  await expect(ticker).toHaveCount(0);
+  await bell.click();
+  await expect(page.getByRole('main').getByText(schedule.title, { exact: true })).toBeVisible();
 });

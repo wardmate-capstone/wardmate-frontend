@@ -1,4 +1,5 @@
 import { StaffingView } from '@/components/staffing/StaffingView';
+import { CalendarClosuresView } from '@/components/staffing/CalendarClosuresView';
 import { formatDateTime } from '@/lib/dateFormat';
 import { HolidayLoginNotice } from '@/components/staffing/HolidayLoginNotice';
 import { ConsultationsView } from '@/components/staffing/ConsultationsView';
@@ -58,12 +59,11 @@ const SECTION_STATUS: Partial<Record<OfficerSection, string>> = {
 };
 
 // M-09: mục đang mở nằm trên URL (?section=) để chia sẻ, đánh dấu và dùng nút Back như khu công dân.
-const OFFICER_SECTIONS: OfficerSection[] = ['dashboard', 'apps-all', 'apps-pending', 'apps-reviewing', 'apps-need-revision', 'apps-resubmitted', 'apps-approved', 'apps-received', 'audit-log', 'notifications', 'shifts', 'leaves', 'leave-statistics', 'consultations', 'profile'];
+const OFFICER_SECTIONS: OfficerSection[] = ['dashboard', 'apps-all', 'apps-pending', 'apps-reviewing', 'apps-need-revision', 'apps-resubmitted', 'apps-approved', 'apps-received', 'audit-log', 'notifications', 'shifts', 'closures', 'leaves', 'leave-statistics', 'consultations', 'profile'];
 const isOfficerSection = (value: string | null): value is OfficerSection => Boolean(value && (OFFICER_SECTIONS as string[]).includes(value));
 
 function readOfficerSection(params: URLSearchParams): OfficerSection | undefined {
   const section = params.get('section');
-  if (section === 'closures') return 'shifts';
   if (section === 'leaves' && params.get('view') === 'statistics') return 'leave-statistics';
   return isOfficerSection(section) ? section : undefined;
 }
@@ -111,14 +111,11 @@ export const OfficerPage: React.FC = () => {
   useEffect(() => {
     if (ownSectionChange.current) { ownSectionChange.current = false; return; }
     const section = readOfficerSection(searchParams);
-    if (searchParams.get('section') === 'closures') {
-      setSearchParams({ section: 'shifts', view: 'month' }, { replace: true });
-    }
     if (section) {
       setActiveSectionState(section);
       if (!searchParams.get('applicationId')) setReviewingApp(null);
     }
-  }, [location.key, searchParams, setSearchParams]);
+  }, [location.key, searchParams]);
   const urlApplicationId = searchParams.get('applicationId');
   const openedUrlAppRef = useRef<string | null>(null);
 
@@ -542,6 +539,7 @@ export const OfficerPage: React.FC = () => {
 
               {/* SECTION 6: HỒ SƠ CÁ NHÂN & QUẦY TRỰC */}
               {activeSection === 'shifts' && <StaffingView mode="shifts" />}
+              {activeSection === 'closures' && <CalendarClosuresView />}
               {activeSection === 'leaves' && <StaffingView mode="leaves" />}
               {activeSection === 'leave-statistics' && <StaffingView mode="leave-statistics" />}
               {activeSection === 'consultations' && <ConsultationsView />}

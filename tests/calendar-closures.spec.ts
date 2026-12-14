@@ -287,87 +287,82 @@ test('IT Admin: xem trước lỗi hoặc đang tải thì không cho xác nhậ
   await expect(dialog.getByRole('button', { name: 'Xác nhận thêm', exact: true })).toBeEnabled();
 });
 
-test('Ticker Manager hiển thị ngày nghỉ hiệu lực và hồ sơ quá hạn, giữ chuông trên điện thoại', async ({ page }) => {
+test('Quản lý ẩn thanh thông báo ngang và mở lịch, hồ sơ từ menu', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-18T02:00:00Z'));
   await mockWorkspaceAuth(page, ['MANAGER'], ['iam.profile.read', 'workflow.staffing.read', 'workflow.assign.manage', 'workflow.dispatch.read', 'workflow.queue.read']);
   await page.route('**/api/v1/users/me', route => authReply(route, { json: { id: id(901), username: 'manager.test', email: 'test@example.test', roles: ['MANAGER'], permissions: ['iam.profile.read', 'workflow.staffing.read', 'workflow.assign.manage', 'workflow.dispatch.read', 'workflow.queue.read'], wardId: id(5) } }));
   await page.route('**/api/v1/manager/applications/assignment-summary', route => authReply(route, { json: { overdue: 3, unassignedSubmitted: 4, officers: [] } }));
-  await mockCalendar(page, { range: () => [
-    closure(1, '2026-11-20', null, null, { reason: 'Ngày nghỉ hiệu lực' }),
-    closure(2, '2026-11-20', 'P01', 'Phường', { reason: 'Tên khác cùng ngày' }),
-    closure(3, '2026-11-21', null, null, { cancelled: true, reason: 'Ngày nghỉ đã hủy' }),
-  ] });
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const calls = await mockCalendar(page, {
+    yearly: year => yearly(year, [closure(1, '2026-11-20', null, null, { reason: 'Ngày nghỉ hiệu lực' })]),
+    range: () => [closure(1, '2026-11-20', null, null, { reason: 'Ngày nghỉ hiệu lực' })],
+  });
   await page.setViewportSize({ width: 1240, height: 850 });
   await page.goto('/manager?section=closures');
   const ticker = page.getByRole('navigation', { name: 'Thông báo nghiệp vụ' });
-  await expect(ticker.getByRole('link', { name: /Ngày nghỉ hiệu lực/ })).toHaveCount(1, { timeout: 30000 });
-  await expect(ticker.getByRole('link', { name: /Ngày nghỉ đã hủy|Tên khác cùng ngày/ })).toHaveCount(0);
-  await expect(ticker.getByRole('link', { name: /4 hồ sơ chờ điều phối/ })).toHaveAttribute('href', '/manager?section=dispatch');
-  await expect(ticker.getByRole('button', { name: /Tạm dừng/ })).toHaveCount(0);
-  await ticker.getByRole('link', { name: /3 hồ sơ quá hạn/ }).click();
-  await expect(page).toHaveURL(/section=applications&overdue=true/);
-  await expect(page.getByRole('button', { name: /Quá hạn tiền kiểm/ })).toHaveAttribute('aria-pressed', 'true');
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(ticker).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^Thông báo/ })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(page.getByRole('row', { name: /Ngày nghỉ hiệu lực/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Điều phối hồ sơ', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Giám sát hồ sơ', exact: true }).click();
+  await expect(page).toHaveURL(/section=applications/);
+  const overdue = page.getByRole('button', { name: /Quá hạn tiền kiểm/ });
+  await overdue.click();
+  await expect(overdue).toHaveAttribute('aria-pressed', 'true');
+  const bell = page.getByRole('banner').getByRole('button', { name: /^Thông báo/ });
+  for (const width of [1240, 768, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(ticker).toHaveCount(0);
+    await expect(bell).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  expect(calls.range).toHaveLength(0);
 });
 
-test('Ticker cán bộ chạy liên tục với một ngày nghỉ và mở đúng tháng khi trang lịch ngày nghỉ đã ẩn', async ({ page }) => {
+test('Cán bộ mở lịch ngày nghỉ chỉ đọc từ menu và đường dẫn trực tiếp', async ({ page }) => {
   await mockWorkSchedules(page);
   await page.clock.setFixedTime(new Date('2026-12-14T02:00:00Z'));
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.setViewportSize({ width: 1280, height: 850 });
-  let yearlyRequests = 0;
-  await page.route('**/api/v1/staffing/closures/yearly*', route => { yearlyRequests++; return authReply(route, { json: yearly(2026, []) }); });
-  await page.route('**/api/v1/staffing/closures?*', route => authReply(route, { json: [
-    closure(21, '2027-01-01', 'P01', 'Phường', { reason: 'Nghỉ tết dương lịch' }),
-    closure(22, '2027-01-01', null, null, { reason: 'Tết Dương lịch 2027' }),
-  ] }));
-  await page.goto('/officer?section=closures');
-  await expect(page).toHaveURL(/section=shifts&view=month/, { timeout: 30000 });
-  await expect(page.getByRole('button', { name: 'Lịch ngày nghỉ', exact: true })).toHaveCount(0);
-  expect(yearlyRequests).toBe(0);
+  const yearlyRequests: string[] = [];
+  let rangeRequests = 0;
+  await page.route('**/api/v1/staffing/closures/yearly*', route => {
+    if (route.request().method() === 'OPTIONS') return authReply(route, { status: 204 });
+    const params = new URL(route.request().url()).searchParams;
+    yearlyRequests.push(params.toString());
+    const year = Number(params.get('year'));
+    return authReply(route, { json: {
+      ...yearly(year, year === 2026
+        ? [closure(21, '2026-12-24', 'P01', 'Phường Bến Nghé', { reason: 'Ngày nghỉ của phường' })]
+        : [closure(22, '2027-01-01', null, null, { reason: 'Tết Dương lịch 2027' })]),
+      wardCode: 'P01',
+    } });
+  });
+  await page.route('**/api/v1/staffing/closures?*', route => {
+    if (route.request().method() === 'OPTIONS') return authReply(route, { status: 204 });
+    rangeRequests++;
+    return authReply(route, { json: [] });
+  });
+  await page.goto('/officer');
+  const menu = page.getByRole('button', { name: 'Lịch ngày nghỉ', exact: true });
+  await menu.click();
+  await expect(page).toHaveURL(/section=closures/, { timeout: 30000 });
+  await expect(page.getByRole('heading', { name: 'Lịch ngày nghỉ', exact: true })).toBeVisible();
+  const calendar = page.getByRole('region', { name: 'Lịch ngày nghỉ', exact: true });
+  await expect(calendar.getByRole('row', { name: /Ngày nghỉ của phường/ })).toContainText('Phường Bến Nghé');
+  await expect(calendar.getByRole('button', { name: /Thêm ngày|Hủy ngày nghỉ/ })).toHaveCount(0);
+  await expect.poll(() => yearlyRequests).toContain('year=2026&includeCancelled=true');
+  await calendar.getByRole('combobox', { name: 'Thời gian' }).selectOption('2027');
+  await expect(calendar.getByRole('row', { name: /Tết Dương lịch 2027/ })).toContainText('Toàn quốc');
+  await expect.poll(() => yearlyRequests).toContain('year=2027&includeCancelled=true');
+  await page.reload();
+  await expect(page).toHaveURL(/section=closures/);
+  await expect(calendar).toBeVisible();
   const ticker = page.getByRole('navigation', { name: 'Thông báo nghiệp vụ' });
-  const holiday = ticker.getByRole('link', { name: /Tết Dương lịch 2027/ });
-  await expect(ticker.getByRole('link')).toHaveCount(1);
-  await expect(holiday).toHaveAttribute('href', '/officer?section=shifts&view=month&date=2027-01-01');
-  const track = ticker.locator('.header-announcement-track');
-  const animationState = () => track.evaluate(element => {
-    const { animationName, animationPlayState } = getComputedStyle(element);
-    return animationName === 'none' ? 'none' : animationPlayState;
-  });
-  await expect.poll(animationState).toBe('running');
-  const geometry = await track.evaluate(element => {
-    const css = getComputedStyle(element);
-    const width = element.firstElementChild!.getBoundingClientRect().width;
-    const duration = Number.parseFloat(css.animationDuration);
-    return { speed: width / duration, iterations: css.animationIterationCount, timing: css.animationTimingFunction, copies: element.children.length, width, viewportWidth: element.parentElement!.clientWidth };
-  });
-  expect(geometry.speed).toBeCloseTo(50, 1);
-  expect(geometry.iterations).toBe('infinite');
-  expect(geometry.timing).toBe('linear');
-  expect(geometry.copies).toBe(2);
-  expect(geometry.width).toBeGreaterThanOrEqual(geometry.viewportWidth - 1);
-  await ticker.hover();
-  await expect.poll(animationState).toBe('paused');
-  await page.mouse.move(0, 100);
-  await expect.poll(animationState).toBe('running');
-  await holiday.focus();
-  await expect(holiday).toBeFocused();
-  await expect.poll(animationState).toBe('paused');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect.poll(animationState).toBe('none');
-  await expect(ticker.getByRole('button', { name: /Tạm dừng/ })).toHaveCount(0);
-  await holiday.click();
-  await expect(page.getByRole('combobox', { name: 'Tháng làm việc' })).toHaveValue('01');
-  await expect(page.getByRole('combobox', { name: 'Năm làm việc' })).toHaveValue('2027');
-  await page.setViewportSize({ width: 768, height: 850 });
-  await expect(ticker).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.setViewportSize({ width: 390, height: 850 });
-  await expect(ticker).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^Thông báo/ })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const bell = page.getByRole('banner').getByRole('button', { name: /^Thông báo/ });
+  for (const width of [1280, 768, 390]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect(ticker).toHaveCount(0);
+    await expect(bell).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  expect(rangeRequests).toBe(0);
+  await page.getByRole('button', { name: 'Mở menu điều hướng cán bộ' }).click();
+  await expect(menu).toBeVisible();
 });

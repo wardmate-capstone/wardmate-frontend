@@ -1,6 +1,5 @@
 import { UserDropdown } from '@/components/layout/UserDropdown';
 import React from 'react';
-import { HeaderAnnouncementTicker } from '@/components/notifications/HeaderAnnouncementTicker';
 import {
   List,
   SidebarSimple,
@@ -23,6 +22,7 @@ interface OfficerHeaderProps {
 
 export const SECTION_TITLES: Record<OfficerSection, { title: string; subtitle?: string }> = {
   shifts: { title: 'Lịch ca làm của tôi' },
+  closures: { title: 'Lịch ngày nghỉ' },
   leaves: { title: 'Nghỉ phép của tôi' },
   'leave-statistics': { title: 'Thống kê nghỉ phép' },
   consultations: { title: 'Tham vấn chuyên môn' },
@@ -109,8 +109,6 @@ export const OfficerHeader: React.FC<OfficerHeaderProps> = ({
           )}
         </div>
       </div>
-
-      <HeaderAnnouncementTicker workspace="officer" />
 
       {/* Right controls */}
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">

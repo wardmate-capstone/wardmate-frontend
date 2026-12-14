@@ -44,6 +44,7 @@ export function UnifiedOfficerSidebar({ activeSection, onSelectSection, isOpen, 
     ] }] },
     { title: 'Hệ thống & Ca trực', items: [
       { id: 'shifts', label: 'Lịch ca làm', icon: ClockCounterClockwise, permissions: ['workflow.staffing.read'] },
+      { id: 'closures', label: 'Lịch ngày nghỉ', icon: ClockCounterClockwise, permissions: ['workflow.staffing.read'] },
       { id: 'leave-statistics', label: 'Thống kê nghỉ phép', icon: ChartBar, permissions: ['workflow.staffing.read'] },
       { id: 'leaves', label: 'Nghỉ phép cá nhân', icon: IdentificationCard, permissions: ['workflow.staffing.read'] },
       { id: 'consultations', label: 'Hộp thư tham vấn', icon: UsersThree, permissions: ['workflow.consultation.read'] },

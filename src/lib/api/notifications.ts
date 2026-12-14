@@ -52,11 +52,8 @@ export function isConnected(connection: HubConnection | null) {
 /** Tiêu đề BE (AnalyticsSystem NotificationInboxWorker) cho thông báo ngày nghỉ lễ khi đăng nhập. */
 export const HOLIDAY_NOTIFICATION_TITLE = 'Thông báo ngày nghỉ lễ hôm nay';
 
-export function holidayNotificationUrl(workspace: 'manager' | 'officer', date?: string) {
-  if (workspace === 'manager') return '/manager?section=closures';
-  const params = new URLSearchParams({ section: 'shifts', view: 'month' });
-  if (date) params.set('date', date);
-  return '/officer?' + params;
+export function holidayNotificationUrl(workspace: 'manager' | 'officer') {
+  return `/${workspace}?section=closures`;
 }
 
 export function resolveNotificationUrl(
@@ -74,7 +71,6 @@ export function resolveNotificationUrl(
     if (isOfficer) return `/officer?tab=workspace&applicationId=${encodeURIComponent(appId)}`;
     return `/citizen?section=dossiers_all&dossierId=${encodeURIComponent(appId)}`;
   }
-  // Mở lịch ngày nghỉ của Manager hoặc lịch ca tháng của cán bộ.
   if (notification.type === 'SYSTEM_ALERT' && notification.title === HOLIDAY_NOTIFICATION_TITLE) {
     return isManager ? holidayNotificationUrl('manager') : isOfficer ? holidayNotificationUrl('officer') : '/';
   }

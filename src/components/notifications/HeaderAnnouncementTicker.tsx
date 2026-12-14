@@ -163,7 +163,7 @@ export function HeaderAnnouncementTicker({ workspace }: { workspace: Workspace }
   }
   for (const [date, item] of holidays) {
     const label = (date === today ? 'Nghỉ hôm nay' : calendarDateText(date)) + ' · ' + item.reason;
-    announcements.push({ id: 'closure:' + date, label, to: holidayNotificationUrl(workspace, date), icon: CalendarStar });
+    announcements.push({ id: 'closure:' + date, label, to: holidayNotificationUrl(workspace), icon: CalendarStar });
   }
   return announcements.length ? <AnnouncementTrack announcements={announcements} /> : null;
 }

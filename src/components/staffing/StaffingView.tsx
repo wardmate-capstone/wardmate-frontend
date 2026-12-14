@@ -32,7 +32,7 @@ function PersonalLeaveWorkspace({ showSubmitted }: { showSubmitted: boolean }) {
     <header className="grid items-center gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
       <div>
         <h1 className="text-2xl font-semibold text-slate-950">Nghỉ phép của tôi</h1>
-        <p className="mt-1 text-sm text-slate-600">Quản lý đơn nghỉ phép và theo dõi kết quả phê duyệt.</p>
+        
       </div>
       <div ref={setCreateActionTarget} className="justify-self-start empty:hidden sm:justify-self-end" />
     </header>

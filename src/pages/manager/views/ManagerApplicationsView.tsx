@@ -188,7 +188,6 @@ export function ManagerApplicationsView({ initialOverdue = false }: { initialOve
                 Khối lượng đang xử lý theo cán bộ
                 <span className="ml-1.5 font-normal text-slate-500">({officerItems.length} cán bộ)</span>
               </h2>
-              <p className="mt-0.5 text-xs text-slate-500">Hồ sơ Đang kiểm tra, Cần bổ sung, Giấy tờ sẵn sàng và hồ sơ công dân đã gửi lại. Bấm để lọc danh sách.</p>
             </div>
             {/* Phường đông cán bộ: thêm ô tìm theo tên để không phải dò cả dãy */}
             {manyOfficers && (

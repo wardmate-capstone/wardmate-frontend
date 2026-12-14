@@ -1,10 +1,11 @@
 import { useState, useMemo, useEffect } from "react";
+import axios from "axios";
 import { personName } from "@/lib/personName";
-import { ProcedureName, Button, Modal, RefreshButton, SearchInput, Select } from "@/components/ui";
+import { ProcedureName, Button, ErrorAlert, Modal, RefreshButton, SearchInput, Select } from "@/components/ui";
 import { ApplicationStatusBadge } from "@/components/workflow/ApplicationStatusBadge";
 import { staffingApi, type DispatchApplication } from "@/lib/api/staffing";
 import { getManagerOfficers } from "@/lib/api";
-import { officerBlockers } from "@/lib/api/staffingError";
+import { officerBlockers, staffingError } from "@/lib/api/staffingError";
 import {
   ActionForm,
   dateText,
@@ -283,6 +284,7 @@ export function DispatchView({
         procedureTitle: focusQuery.data.procedureTitle ?? "",
         status: focusQuery.data.status,
         assignedOfficerId: focusQuery.data.assignedOfficerId,
+        assignedOfficerName: focusQuery.data.assignedOfficerName,
         // Thiếu phiên bản thì gửi 0: BE trả 409 và Manager tải lại, không ghi đè phân công mới hơn
         assignmentVersion: focusQuery.data.assignmentVersion ?? 0,
         procedureCategoryId: focusQuery.data.categoryId,
@@ -321,10 +323,11 @@ export function DispatchView({
   );
 
   // Nạp danh bạ cán bộ để ánh xạ GUID sang Tên đầy đủ
+  const canReadDirectory = manager && can("workflow.dispatch.read") && can("iam.accounts.read");
   const officersQuery = useStaffQuery(
     ["managerOfficersDirectory"],
     () => getManagerOfficers({ pageSize: 100 }),
-    manager,
+    canReadDirectory,
   );
   const officerDir = useMemo(() => {
     const map = new Map<string, string>();
@@ -334,10 +337,25 @@ export function DispatchView({
     return map;
   }, [officersQuery.data]);
 
-  const formatOfficer = (id?: string | null) => {
-    if (!id) return null;
-    return officerDir.get(id.toLowerCase()) || `Cán bộ (${id.slice(0, 8)})`;
+  const formatOfficer = (id: string, savedName?: string | null) => {
+    return officerDir.get(id.toLowerCase()) || savedName?.trim() || `Cán bộ (${id.slice(0, 8)})`;
   };
+
+  const refreshing = query.isFetching || focusQuery.isFetching || officersQuery.isFetching;
+  const refresh = async () => {
+    const [result] = await Promise.all([
+      query.refetch({ cancelRefetch: false }),
+      canReadDirectory ? officersQuery.refetch({ cancelRefetch: false }) : undefined,
+      focusId ? focusQuery.refetch({ cancelRefetch: false }) : undefined,
+    ]);
+    if (result.isSuccess) {
+      const lastPage = Math.max(1, Math.ceil(result.data.total / DISPATCH_PAGE_SIZE));
+      setPage(current => current === page ? Math.min(current, lastPage) : current);
+    }
+  };
+  const errorStatus = axios.isAxiosError(query.error) ? query.error.response?.status : undefined;
+  const showStaleList = query.isRefetchError && (errorStatus === undefined || errorStatus === 429 || errorStatus >= 500);
+  const list = query.isSuccess || showStaleList ? query.data : undefined;
 
   // Nhãn trạng thái dùng chung với Hàng đợi cán bộ và Giám sát hồ sơ (cùng màu, cùng icon)
   const renderStatusBadge = (status: string) => (
@@ -349,19 +367,13 @@ export function DispatchView({
 
   return (
     <section className="staff-workspace">
-      <RefreshButton
-        loading={query.isFetching}
-        onClick={() => void query.refetch()}
-      />
-
-
-      <div role="search" className="flex flex-wrap items-center gap-2">
+      <div role="search" className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:flex-wrap">
         <label htmlFor="dispatch-search" className="sr-only">
           Tìm hồ sơ điều phối
         </label>
         <SearchInput
           id="dispatch-search"
-          containerClassName="w-full min-w-[220px] flex-1 sm:max-w-md"
+          containerClassName="col-span-2 w-full sm:min-w-[220px] sm:max-w-md sm:flex-1"
           maxLength={200}
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
@@ -378,6 +390,11 @@ export function DispatchView({
             <option key={o.value} value={o.value}>{o.label}</option>
           ))}
         </Select>
+        <RefreshButton
+          loading={refreshing}
+          disabled={searchInput.trim() !== term}
+          onClick={() => void refresh()}
+        />
       </div>
       {term && query.isSuccess && (
         <p role="status" className="text-sm text-slate-600">
@@ -427,7 +444,7 @@ export function DispatchView({
                   {renderStatusBadge(focusApp.status)}
                   <span>
                     {focusApp.assignedOfficerId
-                      ? `Cán bộ: ${formatOfficer(focusApp.assignedOfficerId)}`
+                      ? `Cán bộ: ${formatOfficer(focusApp.assignedOfficerId, focusApp.assignedOfficerName)}`
                       : "Chưa có cán bộ thụ lý"}
                   </span>
                 </p>
@@ -493,9 +510,15 @@ export function DispatchView({
       )}
 
       {/* Khi đang tìm, câu "không có hồ sơ khớp" phía trên đã thay cho trạng thái trống chung */}
-      <QueryState query={query} empty={!term && !query.data?.items.length} />
+      {showStaleList ? (
+        <ErrorAlert onRetry={() => void refresh()} retrying={refreshing}>
+          Chưa làm mới được danh sách. Đang hiển thị dữ liệu đã tải trước đó. {staffingError(query.error)}
+        </ErrorAlert>
+      ) : (
+        <QueryState query={{ ...query, refetch: refresh }} empty={!term && !list?.items.length} />
+      )}
 
-      {!query.isError && !query.isPending && !!query.data?.items.length && (
+      {!!list?.items.length && (
         <div className="admin-card overflow-hidden">
           <div className="admin-table-wrap">
             <table className="mgr-stack min-w-[820px]">
@@ -517,7 +540,7 @@ export function DispatchView({
                 </tr>
               </thead>
               <tbody>
-                {query.data.items.map((app) => {
+                {list.items.map((app) => {
                   const canAssign =
                     can("workflow.dispatch.write") &&
                     [
@@ -553,7 +576,7 @@ export function DispatchView({
                               <User size={14} aria-hidden />
                             </span>
                             <span className="font-medium [overflow-wrap:anywhere]">
-                              {formatOfficer(app.assignedOfficerId)}
+                              {formatOfficer(app.assignedOfficerId, app.assignedOfficerName)}
                             </span>
                           </span>
                         ) : (
@@ -570,6 +593,7 @@ export function DispatchView({
                               variant={
                                 app.assignedOfficerId ? "outline" : "primary"
                               }
+                              disabled={showStaleList}
                               onClick={() =>
                                 setSelection({ app, mode: "assign" })
                               }
@@ -595,6 +619,7 @@ export function DispatchView({
                             <Button
                               size="small"
                               variant="outline"
+                              disabled={showStaleList}
                               onClick={() =>
                                 setSelection({ app, mode: "release" })
                               }
@@ -642,7 +667,7 @@ export function DispatchView({
 
       <Pager
         page={page}
-        total={query.data?.total ?? 0}
+        total={list?.total ?? 0}
         setPage={setPage}
         pageSize={DISPATCH_PAGE_SIZE}
       />
