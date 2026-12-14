@@ -18,6 +18,7 @@ import { OperationError, Pager, QueryState, dateText, fieldClass, useStaffAccess
 import { PersonalLeaveListToolbar, PersonalLeaveTable } from './PersonalLeaveList';
 import { useShiftLeaveRequest } from './ShiftChangesView';
 import { LeaveQuotaPreview } from './LeaveQuotaPanels';
+import { LeaveCalendarNotice, useLeaveCalendar } from './LeaveCalendarCheck';
 
 const DocxEditor = lazy(() => import('@/components/documents/DocxOnlineEditor'));
 const createLeaveDialogClass = 'inset-auto left-2 right-2 top-1/2 max-h-[calc(100dvh-1rem)] -translate-y-1/2 rounded-xl sm:max-w-xl';
@@ -62,9 +63,14 @@ function CreateLeave({ capabilities, onClose, onCreated, onSubmitted, onShiftLea
   const form = useForm<z.infer<typeof createLeaveSchema>>({ resolver: zodResolver(createLeaveSchema), defaultValues: { range: 'single', from: '', to: '', reason: '' } });
   const range = form.watch('range'), from = form.watch('from'), to = range === 'single' ? from : form.watch('to');
   const days = z.iso.date().safeParse(from).success && z.iso.date().safeParse(to).success && to >= from ? Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 86400000) + 1 : 0;
-  const locked = operation.busy || Boolean(request.current);
+  const submitting = form.formState.isSubmitting;
+  const locked = submitting || operation.busy || Boolean(request.current);
   // Nghỉ theo ca dùng luồng shift-change-requests (ShiftChangesView); nghỉ 1 ngày / nhiều ngày giữ nguyên luồng đơn nghỉ và Word.
   const [kind, setKind] = useState<LeaveKind>('single');
+  const checkCalendar = kind !== 'shift' && days > 0 && days <= 93;
+  const calendar = useLeaveCalendar(from, to, checkCalendar);
+  const holiday = calendar.ready ? calendar.closureThrough() : undefined;
+  const calendarErrorId = useId();
   const shiftLeave = useShiftLeaveRequest({ enabled: kind === 'shift', onSent: onShiftLeaveSent, onClose });
   const kindLocked = locked || shiftLeave.busy;
   const clearQuotaWarning = () => {
@@ -75,7 +81,9 @@ function CreateLeave({ capabilities, onClose, onCreated, onSubmitted, onShiftLea
   const chooseKind = (value: LeaveKind) => { clearQuotaWarning(); setKind(value); if (value !== 'shift') form.setValue('range', value); };
   const submit = form.handleSubmit(async values => {
     if (word && (!capabilities.templateConfigured || !template.data || template.isError)) return;
-    const period = fullDayPeriod(values.from, values.range === 'single' ? values.from : values.to);
+    const lastDay = values.range === 'single' ? values.from : values.to;
+    if (values.from !== from || lastDay !== to || !await calendar.verify()) return;
+    const period = fullDayPeriod(values.from, lastDay);
     request.current ??= { body: { startsAt: vietnamIso(period.startsAt), endsAt: vietnamIso(period.endsAt), reason: values.reason, ...(word ? { templateVersionId: template.data!.versionId } : {}) }, key: crypto.randomUUID(), word };
     const sent = request.current;
     setTemplateChanged(false);
@@ -118,7 +126,7 @@ function CreateLeave({ capabilities, onClose, onCreated, onSubmitted, onShiftLea
   if (kind === 'shift') return <Modal open title="Tạo đơn xin nghỉ" className={createLeaveDialogClass} headerClassName="px-5 py-4 pr-16" bodyClassName="p-4 sm:p-5" footerClassName="px-5 py-3" onOpenChange={v => !v && !shiftLeave.busy && onClose()} footer={shiftLeave.footer}>
     {kindPicker}{shiftLeave.body}
   </Modal>;
-  return <Modal open title="Tạo đơn xin nghỉ" className={createLeaveDialogClass} headerClassName="px-5 py-4 pr-16" bodyClassName="p-4 sm:p-5" footerClassName="px-5 py-3" onOpenChange={v => !v && !operation.busy && onClose()} footer={<><Button variant="ghost" className="border border-slate-200 hover:text-slate-900" disabled={locked} onClick={() => { form.reset(); operation.reset(); clearQuotaWarning(); setTemplateChanged(false); setKind('single'); setWord(capabilities.wordRequired || capabilities.templateConfigured); }}>Đặt lại</Button><Button disabled={operation.busy || (word && (!template.data || template.isError || !capabilities.templateConfigured)) || (!word && operation.review)} onClick={() => void submit()}>{operation.busy ? 'Đang lưu…' : request.current && operation.review && word ? 'Gửi lại cùng yêu cầu' : word ? 'Tạo nháp Word' : 'Gửi đơn không kèm Word'}</Button></>}>
+  return <Modal open title="Tạo đơn xin nghỉ" className={createLeaveDialogClass} headerClassName="px-5 py-4 pr-16" bodyClassName="p-4 sm:p-5" footerClassName="px-5 py-3" onOpenChange={v => !v && !submitting && !operation.busy && onClose()} footer={<><Button variant="ghost" className="border border-slate-200 hover:text-slate-900" disabled={locked} onClick={() => { form.reset(); operation.reset(); clearQuotaWarning(); setTemplateChanged(false); setKind('single'); setWord(capabilities.wordRequired || capabilities.templateConfigured); }}>Đặt lại</Button><Button disabled={submitting || operation.busy || (checkCalendar && !calendar.ready) || Boolean(holiday) || (word && (!template.data || template.isError || !capabilities.templateConfigured)) || (!word && operation.review)} onClick={() => void submit()}>{operation.busy ? 'Đang lưu…' : request.current && operation.review && word ? 'Gửi lại cùng yêu cầu' : word ? 'Tạo nháp Word' : 'Gửi đơn không kèm Word'}</Button></>}>
     {kindPicker}
     {word && !capabilities.templateConfigured && <p role="alert" className="mb-4 text-red-800">Chưa có mẫu đơn Word. Vui lòng liên hệ quản trị viên.</p>}
     {word && capabilities.templateConfigured && (template.isPending
@@ -126,10 +134,11 @@ function CreateLeave({ capabilities, onClose, onCreated, onSubmitted, onShiftLea
       : template.isError && <ErrorAlert onRetry={() => void template.refetch()}>Chưa tải được mẫu Word.</ErrorAlert>)}
     <form onSubmit={e => void submit(e)} noValidate className="space-y-3"><fieldset disabled={locked} className="space-y-3">
       <div className={`grid gap-4 ${range === 'multiple' ? 'sm:grid-cols-2' : ''}`}>
-        <label className="staff-field">{range === 'single' ? 'Ngày nghỉ' : 'Từ ngày'}<DateField className={fieldClass} {...form.register('from', { onChange: clearQuotaWarning })} aria-invalid={Boolean(form.formState.errors.from)} aria-describedby={form.formState.errors.from ? 'create-leave-from-error' : undefined} /></label>
-        {range === 'multiple' && <label className="staff-field">Đến ngày<DateField className={fieldClass} {...form.register('to', { onChange: clearQuotaWarning })} aria-invalid={Boolean(form.formState.errors.to)} aria-describedby={form.formState.errors.to ? 'create-leave-to-error' : undefined} /></label>}
+        <label className="staff-field">{range === 'single' ? 'Ngày nghỉ' : 'Từ ngày'}<DateField className={fieldClass} {...form.register('from', { onChange: clearQuotaWarning })} aria-invalid={Boolean(form.formState.errors.from || holiday)} aria-describedby={form.formState.errors.from ? 'create-leave-from-error' : holiday ? calendarErrorId : undefined} /></label>
+        {range === 'multiple' && <label className="staff-field">Đến ngày<DateField className={fieldClass} {...form.register('to', { onChange: clearQuotaWarning })} aria-invalid={Boolean(form.formState.errors.to || holiday)} aria-describedby={form.formState.errors.to ? 'create-leave-to-error' : holiday ? calendarErrorId : undefined} /></label>}
       </div>
-      {!!days && days <= 93 && <LeaveQuotaPreview {...isoPeriod(fullDayPeriod(from, to))} serverWarning={quotaWarning} />}
+      <LeaveCalendarNotice calendar={calendar} closure={holiday} id={calendarErrorId} />
+      {!!days && days <= 93 && !holiday && !calendar.unavailable && <LeaveQuotaPreview {...isoPeriod(fullDayPeriod(from, to))} serverWarning={quotaWarning} />}
       <label className="staff-field">Lý do nghỉ<textarea rows={2} maxLength={2000} placeholder="Ví dụ: Giải quyết công việc cá nhân…" className={fieldClass} {...form.register('reason')} aria-invalid={Boolean(form.formState.errors.reason)} aria-describedby={form.formState.errors.reason ? 'create-leave-reason-error' : undefined} /></label>
       <label className="flex min-h-9 items-start gap-2 text-sm"><input type="checkbox" checked={word} disabled={capabilities.wordRequired || locked} onChange={e => setWord(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-red-700" /><span>Soạn đơn Word trực tiếp{capabilities.wordRequired && <span className="block text-xs text-slate-500">Đơn nghỉ cần kèm mẫu Word.</span>}</span></label>
     </fieldset>{Object.entries(form.formState.errors).map(([name, error]) => <p id={`create-leave-${name}-error`} key={name} role="alert" className="text-sm text-red-800">{error.message}</p>)}</form>

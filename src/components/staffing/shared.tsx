@@ -107,9 +107,10 @@ export function Pager({ page, total, setPage, pageSize = 20 }: { page: number; t
 const SEARCH_THRESHOLD = LIST_SEARCH_THRESHOLD;
 // 'listbox': ô chọn tùy biến (ListSelect) cho lựa chọn cần nhiều dòng thông tin, danh sách nằm trong hộp thoại
 type Field = { name: string; label: string; type?: 'text' | 'textarea' | 'time' | 'datetime-local' | 'select' | 'listbox'; options?: ListSelectOption[]; max?: number; placeholder?: string };
-export function ActionForm({ title, description, fields, validate, submit, onClose, children, defaultValues, inline = false, onDirtyChange, submitLabel = 'Xác nhận', submitDisabled = false, describeError }: {
+export function ActionForm({ title, description, fields, validate, beforeSubmit, submit, onClose, children, defaultValues, inline = false, onDirtyChange, submitLabel = 'Xác nhận', submitDisabled = false, describeError }: {
   title: string; description?: string; fields: Field[]; validate?: (values: Record<string, string>) => string | undefined;
   submit: (values: Record<string, string>) => Promise<unknown>; onClose: () => void; children?: ReactNode; defaultValues?: Record<string, string>;
+  beforeSubmit?: () => Promise<boolean>;
   inline?: boolean; onDirtyChange?: (dirty: boolean) => void;
   /** Nhãn nút lưu (mặc định "Xác nhận") và khóa nút khi chưa có lựa chọn hợp lệ */
   submitLabel?: string; submitDisabled?: boolean;
@@ -130,12 +131,13 @@ export function ActionForm({ title, description, fields, validate, submit, onClo
     if (!busy && pendingFocus.current) { form.setFocus(pendingFocus.current); pendingFocus.current = null; }
   }, [busy, form]);
   const handle = form.handleSubmit(async values => {
-    if (lock.current || conflict) return;
+    if (lock.current || conflict || submitDisabled) return;
     const message = validate?.(values);
     if (message) { setError(message); return; }
     lock.current = true;
     setError('');
     try {
+      if (beforeSubmit && !await beforeSubmit()) return;
       await submit(values);
       await Promise.all(['staffing', 'workflow', 'document-form'].map(key => client.invalidateQueries({ queryKey: [key] })));
       toast.success('Đã lưu thay đổi.');

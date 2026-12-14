@@ -51,6 +51,7 @@ export async function mockWorkSchedules(page: Page, manager = false) {
     const ok = (value: unknown) => authReply(route, { json: value });
     const fail = (code: string, status = 409) => authReply(route, { status, json: { code, title: code, traceId: 'mock-trace' } });
     const docx = (b = bytes) => authReply(route, { body: b, contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+    if (path.endsWith('/closures') && method === 'GET') return ok([]);
     if (path.endsWith('/capabilities')) return ok({ wordRequired: state.wordRequired, templateConfigured: state.templateConfigured, maxDocxBytes: 10485760 });
     if (path.endsWith('/leave-templates/current')) {
       const id = currentTemplateId();

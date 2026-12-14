@@ -1,5 +1,13 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-LEAVE-HOLIDAY-1214 — Chặn tạo đơn xin nghỉ trùng lịch nghỉ đã công bố | 2026-12-15 00:00:18 UTC+07 (Asia/Saigon)
+
+- `src/components/staffing/LeaveCalendarCheck.tsx` dùng `GET /api/v1/staffing/closures?from&to` (200, không body) qua client JWT hiện có. Lịch trả ngày toàn quốc và ngày của phường theo phạm vi của phiên đăng nhập. FE bỏ mục `cancelled` và dùng ngày Việt Nam. Khi API đọc lỗi, khóa nút gửi và hiển thị nút thử lại.
+- `src/components/staffing/LeaveDraftsView.tsx` hiện ngày trùng dưới ô chọn ngày, khóa thao tác tạo nháp Word và gửi đơn không Word, giữ lý do khi đổi ngày. Kiểm tra gồm hai đầu của khoảng ngày người dùng chọn. Thao tác gửi từ biểu mẫu cũng kiểm tra lại lịch ngay trước request ghi.
+- `src/components/staffing/ShiftChangesView.tsx` dùng cùng kiểm tra ở modal tạo đơn và lối mở từ lịch ca. Ca qua nửa đêm được đối chiếu các ngày mà ca thực sự giao. Ca kết thúc đúng 00:00 nằm ngoài ngày kế tiếp. `src/components/staffing/shared.tsx` cho phép biểu mẫu ca dừng trước thao tác ghi sau khi đọc lại lịch. `src/components/staffing/StaffingView.tsx` bỏ import `Clock` không dùng.
+- Phạm vi frontend. Các POST hiện có dưới `/api/v1/staffing` tiếp tục dùng DTO, token và xử lý ProblemDetails như trước. `tests/fixtures/workSchedules.ts` trả lịch rỗng mặc định. `tests/holiday-quota.spec.ts` kiểm tra lịch Tết Dương lịch 2027 cho Word/không Word, khoảng nhiều ngày, ngày đã hủy, tải lỗi/thử lại, lịch thay đổi lúc gửi và ca qua ngày.
+- `npm run build` (gồm TypeScript) và `npm run lint` đạt. Vite còn cảnh báo annotation của dependency và chunk trên 500 kB. Playwright đạt 10 ca, 0 lỗi với HTTP mô phỏng. Kiểm tra validation cục bộ đạt 79/79, không có request mạng. Dữ liệu lịch đang công bố ở môi trường triển khai chưa được xác nhận bằng phiên đăng nhập thật.
+
 ## FE-BULK-TIMEONLY-1214 — Sửa định dạng giờ gửi API xếp lịch hàng loạt | 2026-12-14 (Asia/Saigon)
 
 - Gateway OpenAPI khai báo `BulkShiftWindow.start/end` dạng `time`. Bộ đọc `TimeOnly` .NET 8 cần tối thiểu `HH:mm:ss`, còn FE gửi `HH:mm` dẫn tới HTTP 400 `validation.failed` ở bước đọc body. `src/lib/api/workSchedules.ts` chuyển giờ thành `HH:mm:ss` ở cả preview và lưu nháp, giữ cách nhập/hiển thị `HH:mm`.

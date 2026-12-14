@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui';
-import { CalendarBlank, CalendarDots, ListBullets, CalendarX, Clock } from '@phosphor-icons/react';
+import { CalendarBlank, CalendarDots, ListBullets, CalendarX } from '@phosphor-icons/react';
 import type { ScheduleSlot } from '@/lib/api/workSchedules';
 import { StaffHeading, useStaffAccess } from './shared';
 import { ScheduleListView } from './ScheduleListView';

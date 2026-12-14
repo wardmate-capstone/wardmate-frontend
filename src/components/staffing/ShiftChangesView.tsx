@@ -1,10 +1,10 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import axios from 'axios';
 import { useQueryClient } from '@tanstack/react-query';
 import { Info } from '@phosphor-icons/react';
 import { RefreshButton, Button, Badge, DateField, toast } from '@/components/ui';
 import { staffingApi, type Shift } from '@/lib/api/staffing';
-import { addCalendarDays, vietnamToday } from '@/lib/calendarRules';
+import { addCalendarDays, validCalendarDate, vietnamToday } from '@/lib/calendarRules';
 import { DEFAULT_SHIFTS } from '@/lib/defaultStaffSchedule';
 import { vietnamIso } from '@/lib/staffingValidation';
 import { shiftChangeStatuses, workScheduleApi, type ScheduleSlot, type ShiftChange, type ShiftChangeStatus } from '@/lib/api/workSchedules';
@@ -13,6 +13,7 @@ import { LeaveQuotaPreview, OfficerQuotaInline } from './LeaveQuotaPanels';
 import { calendarDate, scheduleDay, scheduleTime } from '@/lib/scheduleCalendar';
 import { formatMinutes, periodMinutes } from '@/lib/scheduleHours';
 import { ActionForm, dateText, fieldClass, Pager, QueryState, StaffStatus, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
+import { lastShiftDay, LeaveCalendarNotice, leaveClosureMessage, useLeaveCalendar } from './LeaveCalendarCheck';
 
 // STAFFING-LEAVE-AND-SHIFT-RULES-1207: route shift-change-requests nay là "xin nghỉ theo ca" (không còn đổi giờ ca).
 const statusLabels: Record<ShiftChangeStatus, string> = { PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Đã từ chối', CANCELLED: 'Đã hủy' };
@@ -52,7 +53,11 @@ function shiftLeaveError(error: unknown, action: 'request' | 'decide'): string |
 /** Cán bộ xin nghỉ cho một ca của chính mình chưa bắt đầu. Chỉ gửi shiftId, version thật của ca và lý do. */
 export function RequestShiftChange({ slot, onClose }: { slot: ScheduleSlot; onClose: () => void }) {
   const [quotaWarning, setQuotaWarning] = useState('');
+  const calendar = useLeaveCalendar(scheduleDay(slot.startsAt), lastShiftDay(slot.endsAt));
+  const holiday = calendar.ready ? calendar.closureThrough() : undefined;
   return <ActionForm title="Xin nghỉ theo ca" description="Gửi yêu cầu nghỉ cho ca làm việc đã được phân công." submitLabel="Gửi yêu cầu"
+    submitDisabled={!calendar.ready || Boolean(holiday)}
+    beforeSubmit={() => calendar.verify()}
     fields={[{ name: 'reason', label: 'Lý do xin nghỉ', type: 'textarea', max: 2000, placeholder: 'Ví dụ: Có việc gia đình' }]}
     validate={() => Date.parse(slot.startsAt) <= Date.now() ? 'Ca làm việc đã bắt đầu nên không thể xin nghỉ. Vui lòng đóng hộp thoại và tải lại lịch.' : undefined}
     submit={v => {
@@ -65,7 +70,8 @@ export function RequestShiftChange({ slot, onClose }: { slot: ScheduleSlot; onCl
       return warning ? '' : shiftLeaveError(e, 'request') ?? leaveFormError(e);
     }} onClose={onClose}>
     <ShiftLeaveSummary start={slot.startsAt} end={slot.endsAt} />
-    <LeaveQuotaPreview startsAt={slot.startsAt} endsAt={slot.endsAt} serverWarning={quotaWarning} />
+    <LeaveCalendarNotice calendar={calendar} closure={holiday} />
+    {calendar.ready && !holiday && <LeaveQuotaPreview startsAt={slot.startsAt} endsAt={slot.endsAt} serverWarning={quotaWarning} />}
     <p role="note" className="flex gap-2 rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm leading-6 text-blue-900"><Info size={18} className="mt-0.5 shrink-0" aria-hidden="true" />Ca làm việc chỉ được hủy sau khi yêu cầu được quản lý phê duyệt. Bạn có thể hủy yêu cầu khi đang chờ duyệt.</p>
   </ActionForm>;
 }
@@ -93,27 +99,36 @@ export function useShiftLeaveRequest({ enabled, onSent, onClose }: { enabled: bo
   const [busy, setBusy] = useState(false);
   const [quotaWarning, setQuotaWarning] = useState('');
   const lock = useRef(false);
-  const validDay = /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= today;
+  const validDay = validCalendarDate(day) && day >= today;
   const active = enabled && validDay;
   const from = validDay ? vietnamIso(`${day}T00:00`) : '', to = validDay ? vietnamIso(`${addCalendarDays(day, 1)}T00:00`) : '';
   const shifts = useStaffQuery(['shift-leave-picker', 'shifts', day], signal => staffingApi.shifts(from, to, signal), active);
   const leaves = useStaffQuery(['shift-leave-picker', 'leaves', day], signal => staffingApi.leaves(from, to, signal), active);
   // Trang đầu yêu cầu PENDING của chính cán bộ (BE giới hạn theo người gọi). BE vẫn chặn trùng nếu vượt trang đầu.
   const pending = useStaffQuery(['shift-changes', 'shift-leave-picker', 'PENDING'], signal => workScheduleApi.changes(1, 'PENDING', signal), enabled);
+  const dayShifts = (shifts.data ?? []).filter(s => s.officerId.toLowerCase() === user?.id.toLowerCase() && scheduleDay(s.startsAtUtc) === day);
+  const through = dayShifts.reduce((last, shift) => {
+    const end = lastShiftDay(shift.endsAtUtc);
+    return end > last ? end : last;
+  }, day);
+  const calendar = useLeaveCalendar(day, through, active);
+  const holiday = calendar.ready ? calendar.closureThrough(day) : undefined;
+  const calendarErrorId = useId();
   const now = Date.now();
-  const options: PickerShift[] = (shifts.data ?? [])
-    .filter(s => s.officerId.toLowerCase() === user?.id.toLowerCase() && scheduleDay(s.startsAtUtc) === day)
+  const options: PickerShift[] = dayShifts
     .sort((a, b) => Date.parse(a.startsAtUtc) - Date.parse(b.startsAtUtc))
     .map((shift, i) => {
       const overlapsLeave = leaves.data?.some(l => (l.status === 'PENDING' || l.status === 'APPROVED') && Date.parse(l.startsAtUtc) < Date.parse(shift.endsAtUtc) && Date.parse(l.endsAtUtc) > Date.parse(shift.startsAtUtc));
+      const shiftHoliday = calendar.closureThrough(lastShiftDay(shift.endsAtUtc));
       const blocked = shift.cancelledAtUtc ? 'Ca đã bị hủy'
         : Date.parse(shift.startsAtUtc) <= now ? 'Ca đã bắt đầu'
         : shift.version === undefined ? 'Chưa đọc được phiên bản ca'
         : pending.data?.items.some(c => c.shiftId.toLowerCase() === shift.id.toLowerCase()) ? 'Đã có yêu cầu đang chờ duyệt'
-        : overlapsLeave ? 'Trùng thời gian nghỉ phép đã gửi hoặc đã duyệt' : undefined;
+        : overlapsLeave ? 'Trùng thời gian nghỉ phép đã gửi hoặc đã duyệt'
+        : shiftHoliday ? leaveClosureMessage(shiftHoliday) : undefined;
       return { shift, label: pickerLabel(shift, i), minutes: periodMinutes({ startsAt: shift.startsAtUtc, endsAt: shift.endsAtUtc }), blocked };
     });
-  const chosen = options.find(o => o.shift.id === shiftId && !o.blocked);
+  const chosen = calendar.ready && !holiday ? options.find(o => o.shift.id === shiftId && !o.blocked) : undefined;
   const loading = active && (shifts.isPending || leaves.isPending || pending.isPending);
   const loadError = shifts.isError ? shifts : leaves.isError ? leaves : pending.isError ? pending : undefined;
 
@@ -125,6 +140,7 @@ export function useShiftLeaveRequest({ enabled, onSent, onClose }: { enabled: bo
     if (Date.parse(chosen.shift.startsAtUtc) <= Date.now()) { setError('Ca làm việc đã bắt đầu nên không thể xin nghỉ. Vui lòng chọn ca khác.'); return; }
     lock.current = true; setBusy(true); setError(''); setQuotaWarning('');
     try {
+      if (!await calendar.verify(lastShiftDay(chosen.shift.endsAtUtc))) return;
       await workScheduleApi.requestChange({ shiftId: chosen.shift.id, expectedVersion: chosen.shift.version, reason: reason.trim() });
       await Promise.all(['staffing', 'workflow'].map(key => client.invalidateQueries({ queryKey: [key] })));
       toast.success('Đã gửi yêu cầu xin nghỉ theo ca. Ca làm việc chỉ được hủy sau khi quản lý phê duyệt.');
@@ -141,11 +157,13 @@ export function useShiftLeaveRequest({ enabled, onSent, onClose }: { enabled: bo
 
   const body = <div className="space-y-3">
     <label className="staff-field sm:max-w-xs">Ngày nghỉ<DateField className={fieldClass} value={day} min={today} disabled={busy}
+      aria-invalid={Boolean(holiday)} aria-describedby={holiday ? calendarErrorId : undefined}
       onChange={e => { setDay(e.target.value); setShiftId(''); setError(''); setQuotaWarning(''); }} /></label>
     <fieldset className="space-y-3" disabled={busy}>
       <legend className="text-sm font-semibold text-slate-900">Chọn ca làm việc</legend>
       {!day ? <p className="text-sm text-slate-500">Chọn ngày để xem các ca đã được phân công cho bạn.</p>
         : !validDay ? <p role="alert" className="text-sm text-red-800">Chọn ngày nghỉ từ hôm nay trở đi.</p>
+        : !calendar.ready || holiday ? <LeaveCalendarNotice calendar={calendar} closure={holiday} id={calendarErrorId} />
         : loading ? <div role="status" aria-label="Đang tải ca làm việc" className="grid gap-3 sm:grid-cols-2">{[0, 1].map(i => <div key={i} className="h-24 animate-pulse rounded-xl bg-slate-100" />)}</div>
         : loadError ? <div role="alert" className="space-y-2 rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-900"><p>Chưa tải được ca làm hoặc yêu cầu nghỉ. Vui lòng thử lại.</p><Button size="small" variant="outline" onClick={() => void Promise.all([shifts.refetch(), leaves.refetch(), pending.refetch()])}>Thử lại</Button></div>
         : !options.length ? <p role="status" className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-700">Bạn không có ca làm việc trong ngày này. Vui lòng chọn ngày khác.</p>

@@ -193,6 +193,114 @@ test('Cán bộ: trang nghỉ phép bỏ thẻ hạn mức, modal ước tính 0
   await expect(form).not.toContainText('Tổng số ngày nghỉ tháng');
 });
 
+const newYearClosure = {
+  id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', wardCode: null, date: '2027-01-01',
+  effectiveFromUtc: '2026-12-31T17:00:00Z', reason: 'Tết Dương lịch',
+  createdBy: ids.manager, createdAtUtc: '2026-11-01T00:00:00Z',
+  cancelled: false, cancelledBy: null, cancelledAtUtc: null, cancellationReason: null,
+};
+
+test('Chặn tạo đơn Word và đơn không Word khi chọn Tết Dương lịch 2027', async ({ page }) => {
+  test.setTimeout(90000);
+  const state = await mockWorkSchedules(page);
+  state.wordRequired = false;
+  await page.route('**/api/v1/staffing/closures?*', route => {
+    if (route.request().method() === 'OPTIONS') return authReply(route, { status: 204 });
+    const dates = new URL(route.request().url()).searchParams;
+    const inRange = (dates.get('from') ?? '') <= newYearClosure.date && (dates.get('to') ?? '') >= newYearClosure.date;
+    return authReply(route, { json: inRange ? [newYearClosure] : [] });
+  });
+  await page.goto('/officer?section=leaves');
+  await page.getByRole('button', { name: 'Tạo đơn nghỉ phép' }).first().click();
+  const form = page.getByRole('dialog', { name: 'Tạo đơn xin nghỉ', exact: true });
+  const reason = form.getByLabel('Lý do nghỉ', { exact: true });
+  const warning = form.getByText(/Ngày 01\/01\/2027 là ngày nghỉ/);
+  await reason.fill('Việc gia đình');
+  await form.getByLabel('Ngày nghỉ', { exact: true }).fill('2027-01-01');
+  await expect(warning).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Tạo nháp Word', exact: true })).toBeDisabled();
+  await form.getByRole('checkbox', { name: 'Soạn đơn Word trực tiếp' }).uncheck();
+  const submit = form.getByRole('button', { name: 'Gửi đơn không kèm Word' });
+  await expect(submit).toBeDisabled();
+  await form.locator('form').evaluate((element: HTMLFormElement) => element.requestSubmit());
+  await expect(reason).toBeEnabled();
+  await expect(form.getByRole('region', { name: 'Hạn mức nghỉ phép dự kiến' })).toHaveCount(0);
+
+  await form.getByRole('radio', { name: 'Nghỉ nhiều ngày', exact: true }).check();
+  await form.getByLabel('Từ ngày', { exact: true }).fill('2026-12-31');
+  await form.getByLabel('Đến ngày', { exact: true }).fill('2027-01-02');
+  await expect(warning).toBeVisible();
+  await expect(submit).toBeDisabled();
+  expect(state.requests.filter(r => r.method === 'POST')).toHaveLength(0);
+  await form.getByLabel('Từ ngày', { exact: true }).fill('2027-01-02');
+  await expect(submit).toBeEnabled();
+  await expect(reason).toHaveValue('Việc gia đình');
+  await submit.click();
+  await expect.poll(() => state.requests.filter(r => r.method === 'POST' && r.path.endsWith('/leaves'))).toHaveLength(1);
+});
+
+test('Giữ khóa tạo đơn khi lỗi tải lịch hoặc lịch có ngày nghỉ mới ngay lúc gửi', async ({ page }) => {
+  test.setTimeout(90000);
+  const state = await mockWorkSchedules(page);
+  let calendar: 'error' | 'cancelled' | 'active' = 'error';
+  await page.route('**/api/v1/staffing/closures?*', route => {
+    if (route.request().method() === 'OPTIONS') return authReply(route, { status: 204 });
+    const dates = new URL(route.request().url()).searchParams;
+    if (dates.get('from') !== '2027-01-01') return authReply(route, { json: [] });
+    if (calendar === 'error') return authReply(route, { status: 503, json: {} });
+    return authReply(route, { json: [{ ...newYearClosure, cancelled: calendar === 'cancelled' }] });
+  });
+  await page.goto('/officer?section=leaves');
+  await page.getByRole('button', { name: 'Tạo đơn nghỉ phép' }).first().click();
+  const form = page.getByRole('dialog', { name: 'Tạo đơn xin nghỉ', exact: true });
+  await form.getByLabel('Lý do nghỉ', { exact: true }).fill('Việc gia đình');
+  await form.getByLabel('Ngày nghỉ', { exact: true }).fill('2027-01-01');
+  const submit = form.getByRole('button', { name: 'Tạo nháp Word' });
+  await expect(form.getByRole('alert')).toContainText('Chưa kiểm tra được lịch nghỉ.');
+  await expect(submit).toBeDisabled();
+  calendar = 'cancelled';
+  await form.getByRole('button', { name: 'Thử lại', exact: true }).click();
+  await expect(submit).toBeEnabled();
+
+  calendar = 'active';
+  await submit.click();
+  await expect(form.getByRole('alert')).toContainText('Ngày 01/01/2027 là ngày nghỉ');
+  await expect(submit).toBeDisabled();
+  await expect(form.getByLabel('Lý do nghỉ', { exact: true })).toHaveValue('Việc gia đình');
+  expect(state.requests.filter(r => r.method === 'POST')).toHaveLength(0);
+});
+
+test('Chặn ca qua nửa đêm giao ngày lễ và cho gửi ca kết thúc đúng nửa đêm', async ({ page }) => {
+  test.setTimeout(90000);
+  const state = await mockWorkSchedules(page);
+  state.slots = [
+    { shiftId: ids.shift, officerId: ids.officer, startsAt: '2026-12-31T13:00:00+00:00', endsAt: '2026-12-31T17:00:00+00:00', shiftVersion: 3 },
+    { shiftId: ids.monthly, officerId: ids.officer, startsAt: '2026-12-31T15:00:00+00:00', endsAt: '2026-12-31T19:00:00+00:00', shiftVersion: 2 },
+  ];
+  await page.route('**/api/v1/staffing/closures?*', route => {
+    if (route.request().method() === 'OPTIONS') return authReply(route, { status: 204 });
+    const dates = new URL(route.request().url()).searchParams;
+    return authReply(route, { json: dates.get('to') === '2027-01-01' ? [newYearClosure] : [] });
+  });
+  await page.goto('/officer?section=leaves');
+  await page.getByRole('button', { name: 'Tạo đơn nghỉ phép' }).first().click();
+  const form = page.getByRole('dialog', { name: 'Tạo đơn xin nghỉ', exact: true });
+  await form.getByRole('radio', { name: 'Nghỉ theo ca', exact: true }).check();
+  const day = form.getByLabel('Ngày nghỉ', { exact: true });
+  await day.fill('2027-01-01');
+  await expect(form.getByRole('alert')).toContainText('Ngày 01/01/2027 là ngày nghỉ');
+  const submit = form.getByRole('button', { name: 'Gửi yêu cầu xin nghỉ' });
+  await expect(submit).toBeDisabled();
+  await day.fill('2026-12-31');
+  await expect(form.getByRole('radio', { name: /Ca 2/ })).toBeDisabled();
+  await expect(form.getByText(/Ngày 01\/01\/2027 là ngày nghỉ/)).toBeVisible();
+  expect(state.requests.filter(r => r.method === 'POST')).toHaveLength(0);
+  await form.getByRole('radio', { name: /Ca 1/ }).check();
+  await form.getByLabel('Lý do xin nghỉ').fill('Việc gia đình');
+  await submit.click();
+  await expect.poll(() => state.requests.find(r => r.method === 'POST' && r.path.endsWith('/shift-change-requests'))?.body).toMatchObject({ shiftId: ids.shift });
+});
+
 test('Lịch tháng: tối đa 2 ca/ngày khi đặt giờ, conflict DAILY_SHIFT_LIMIT_EXCEEDED hiện đúng cán bộ và ngày', async ({ page }) => {
   const state = await mockWorkSchedules(page, true);
   await page.goto('/manager?section=shifts&view=month');
