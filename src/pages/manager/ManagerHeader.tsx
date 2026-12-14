@@ -1,6 +1,7 @@
 import { UserDropdown } from '@/components/layout/UserDropdown';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
 import React from 'react';
+import { HeaderAnnouncementTicker } from '@/components/notifications/HeaderAnnouncementTicker';
 import {
   List,
   SidebarSimple,
@@ -78,6 +79,8 @@ export const ManagerHeader: React.FC<ManagerHeaderProps> = ({
           </span>
         </div>
       </div>
+
+      <HeaderAnnouncementTicker workspace="manager" />
 
       {/* Cụm phải: Thông báo, User Pill */}
       <div className="admin-topbar-actions ml-auto flex items-center gap-2 sm:gap-3 shrink-0">

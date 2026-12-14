@@ -50,12 +50,12 @@ export function useStaffAccess() {
   const officer = user?.roles.includes('FRONT_DESK_OFFICER') === true && !manager;
   return { user, manager, officer, can: (permission: string) => user?.permissions.includes(permission) === true };
 }
-export function useStaffQuery<T>(key: readonly unknown[], fn: (signal: AbortSignal) => Promise<T>, enabled = true) {
+export function useStaffQuery<T>(key: readonly unknown[], fn: (signal: AbortSignal) => Promise<T>, enabled = true, refetchInterval?: number) {
   const { user } = useStaffAccess();
-  return useQuery({ queryKey: ['staffing', user?.id, user?.wardId, user?.roles.slice().sort().join('|'), user?.permissions.slice().sort().join('|'), ...key], queryFn: ({ signal }) => fn(signal), enabled: Boolean(user) && enabled, retry: false, refetchOnMount: 'always' });
+  return useQuery({ queryKey: ['staffing', user?.id, user?.wardId, user?.roles.slice().sort().join('|'), user?.permissions.slice().sort().join('|'), ...key], queryFn: ({ signal }) => fn(signal), enabled: Boolean(user) && enabled, retry: false, refetchOnMount: 'always', refetchInterval });
 }
 /** `name`: tra tên cán bộ để diễn giải mã vi phạm giờ làm (DAILY_HOURS_INSUFFICIENT/WEEKLY_HOURS_EXCEEDED). */
-export function useStaffOperation(name?: OfficerNameLookup) {
+export function useStaffOperation(name?: OfficerNameLookup, describeError = staffingError) {
   const client = useQueryClient();
   const lock = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -74,7 +74,7 @@ export function useStaffOperation(name?: OfficerNameLookup) {
       const status = axios.isAxiosError(e) ? e.response?.status : undefined;
       // Vi phạm giờ làm (409 chỉ gồm mã 8 giờ/48 giờ) không lưu gì: giữ bản đang soạn, cho sửa và gửi lại.
       const needsReview = !isHoursOnlyConflict(e) && (status === undefined || [403, 404, 409, 422].includes(status) || status >= 500);
-      setReview(needsReview); setError(staffingError(e, name));
+      setReview(needsReview); setError(describeError(e, name));
       if (needsReview) await refresh();
     } finally { lock.current = false; setBusy(false); }
   };

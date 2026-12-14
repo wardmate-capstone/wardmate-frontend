@@ -10,10 +10,9 @@ import { WardScheduleView } from './WardScheduleView';
 import { LeaveRequestsView } from './LeaveRequestsView';
 import { LeaveStatisticsView } from './LeaveStatisticsView';
 import { RequestShiftChange, ShiftChangesView } from './ShiftChangesView';
-import { MyLeaveQuotaCard } from './LeaveQuotaPanels';
 import { WardLeaveQuotaView } from './LeaveQuotaSettings';
 
-function ScheduleWorkspace({ initialTab }: { initialTab: 'ward' | 'list' | 'month' | 'changes' }) {
+function ScheduleWorkspace({ initialTab, initialDate }: { initialTab: 'ward' | 'list' | 'month' | 'changes'; initialDate?: string }) {
   const { manager } = useStaffAccess();
   const [tab, setTab] = useState<'ward' | 'list' | 'month' | 'changes'>((initialTab === 'list' || initialTab === 'ward') && !manager ? 'month' : initialTab);
   const [change, setChange] = useState<ScheduleSlot>();
@@ -22,12 +21,12 @@ function ScheduleWorkspace({ initialTab }: { initialTab: 'ward' | 'list' | 'mont
     <div className={manager ? 'manager-schedule-navigation' : undefined}><div className="staff-tabs" role="group" aria-label="Chế độ lịch làm việc">{([['ward', 'Lịch toàn phường', CalendarBlank], ['month', manager ? 'Sắp xếp lịch tháng' : 'Lịch tháng', CalendarDots], ['list', 'Danh sách ca', ListBullets], ['changes', 'Yêu cầu nghỉ theo ca', CalendarX]] as const).filter(([value]) => manager || (value !== 'list' && value !== 'ward')).map(([value, label, Icon]) => <Button key={value} variant={tab === value ? 'primary' : 'outline'} aria-pressed={tab === value} onClick={() => setTab(value)}>{manager && <Icon size={18} aria-hidden="true" />}{label}</Button>)}</div>{manager && <span className="manager-schedule-timezone"><Clock size={15} aria-hidden="true" />Giờ Việt Nam · 24 giờ</span>}</div>
     {manager && tab === 'ward' && <WardScheduleView />}
     {manager && tab === 'list' && <ScheduleListView />}
-    <div hidden={tab !== 'month'} className={manager ? 'manager-schedule-month' : undefined}><MonthlyScheduleView onRequestChange={setChange} /></div>
+    <div hidden={tab !== 'month'} className={manager ? 'manager-schedule-month' : undefined}><MonthlyScheduleView onRequestChange={setChange} initialDate={initialDate} /></div>
     {tab === 'changes' && <ShiftChangesView />}{change && <RequestShiftChange slot={change} onClose={() => setChange(undefined)} />}
   </section>;
 }
 
-function PersonalLeaveWorkspace() {
+function PersonalLeaveWorkspace({ showSubmitted }: { showSubmitted: boolean }) {
   const [createActionTarget, setCreateActionTarget] = useState<HTMLDivElement | null>(null);
   return <div className="min-w-0 space-y-6">
     <header className="grid items-center gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
@@ -37,8 +36,7 @@ function PersonalLeaveWorkspace() {
       </div>
       <div ref={setCreateActionTarget} className="justify-self-start empty:hidden sm:justify-self-end" />
     </header>
-    <LeaveRequestsView createActionTarget={createActionTarget} />
-    <MyLeaveQuotaCard />
+    <LeaveRequestsView createActionTarget={createActionTarget} showSubmitted={showSubmitted} />
   </div>;
 }
 
@@ -62,7 +60,7 @@ export function StaffingView({ mode }: { mode: 'shifts' | 'leaves' | 'leave-stat
   if (!user || !can('workflow.staffing.read')) return <p role="alert">Bạn không có quyền xem lịch làm và nghỉ phép.</p>;
   const key = [user.id, user.wardId, user.roles.slice().sort().join('|'), user.permissions.slice().sort().join('|'), location.key].join(':');
   const view = params.get('view');
-  if (mode === 'shifts') return <ScheduleWorkspace key={key} initialTab={view === 'list' || view === 'changes' || view === 'month' || view === 'ward' ? view : manager ? 'ward' : 'month'} />;
+  if (mode === 'shifts') return <ScheduleWorkspace key={key} initialDate={officer ? params.get('date') ?? undefined : undefined} initialTab={view === 'list' || view === 'changes' || view === 'month' || view === 'ward' ? view : manager ? 'ward' : 'month'} />;
   if (mode === 'leave-statistics') return <LeaveStatisticsView key={key} />;
-  return officer ? <PersonalLeaveWorkspace key={key} /> : <LeaveWorkspace key={key} initialTab={view === 'statistics' || view === 'quotas' ? view : 'requests'} />;
+  return officer ? <PersonalLeaveWorkspace key={key} showSubmitted={view === 'submitted'} /> : <LeaveWorkspace key={key} initialTab={view === 'statistics' || view === 'quotas' ? view : 'requests'} />;
 }

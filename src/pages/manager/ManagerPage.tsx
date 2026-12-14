@@ -343,7 +343,7 @@ export const ManagerPage: React.FC = () => {
           {currentSection === 'closures' && <CalendarClosuresView />}
           {currentSection === 'leaves' && <StaffingView mode="leaves" />}
           {currentSection === 'consultations' && <ConsultationsView />}
-          {currentSection === 'applications' && <ManagerApplicationsView />}
+          {currentSection === 'applications' && <ManagerApplicationsView key={String(searchParams.get('overdue') === 'true')} initialOverdue={searchParams.get('overdue') === 'true'} />}
           {currentSection === 'profiles' && (
             selectedProfile ? (
               <ManagerProfileDetailView

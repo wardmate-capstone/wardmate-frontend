@@ -107,6 +107,9 @@ export const NotificationToastSubscriber: React.FC = () => {
         void queryClient.invalidateQueries({ queryKey: ['staffing'] });
         void queryClient.invalidateQueries({ queryKey: ['workflow'] });
       }
+      if (notification.applicationId && user?.roles.includes('MANAGER')) {
+        void queryClient.invalidateQueries({ queryKey: ['workflow', 'manager', 'assignment-summary', user.id] });
+      }
       // Banner ngày lễ đã hiện trong phiên: thông báo vẫn vào chuông, không bật thêm toast trùng nội dung.
       if (holiday && holidayNoticeShown(user?.id)) return;
 

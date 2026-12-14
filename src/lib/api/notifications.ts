@@ -52,6 +52,13 @@ export function isConnected(connection: HubConnection | null) {
 /** Tiêu đề BE (AnalyticsSystem NotificationInboxWorker) cho thông báo ngày nghỉ lễ khi đăng nhập. */
 export const HOLIDAY_NOTIFICATION_TITLE = 'Thông báo ngày nghỉ lễ hôm nay';
 
+export function holidayNotificationUrl(workspace: 'manager' | 'officer', date?: string) {
+  if (workspace === 'manager') return '/manager?section=closures';
+  const params = new URLSearchParams({ section: 'shifts', view: 'month' });
+  if (date) params.set('date', date);
+  return '/officer?' + params;
+}
+
 export function resolveNotificationUrl(
   notification: { actionUrl?: string | null; applicationId?: string | null; title?: string; content?: string; type?: string },
   roles?: string[]
@@ -67,9 +74,9 @@ export function resolveNotificationUrl(
     if (isOfficer) return `/officer?tab=workspace&applicationId=${encodeURIComponent(appId)}`;
     return `/citizen?section=dossiers_all&dossierId=${encodeURIComponent(appId)}`;
   }
-  // HOLIDAY-QUOTA-1211: thông báo ngày nghỉ lễ khi đăng nhập (HOLIDAY_TODAY) → lịch ngày nghỉ của workspace.
+  // Mở lịch ngày nghỉ của Manager hoặc lịch ca tháng của cán bộ.
   if (notification.type === 'SYSTEM_ALERT' && notification.title === HOLIDAY_NOTIFICATION_TITLE) {
-    return isManager ? '/manager?section=closures' : isOfficer ? '/officer?section=closures' : '/';
+    return isManager ? holidayNotificationUrl('manager') : isOfficer ? holidayNotificationUrl('officer') : '/';
   }
   // FE-OFFICER-NOTIFY-1213: thông báo tham vấn (BE tiêu đề "Tham vấn chuyên môn", không có mã hồ sơ) → mục Tham vấn.
   if (notification.type === 'SYSTEM_ALERT' && notification.title === 'Tham vấn chuyên môn' && (isManager || isOfficer)) {

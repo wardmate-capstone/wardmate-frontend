@@ -1,0 +1,65 @@
+.header-announcement-viewport {
+  container-type: inline-size;
+  overflow: clip;
+  mask-image: linear-gradient(to right, transparent, #000 12px, #000 calc(100% - 12px), transparent);
+}
+
+.header-announcement-track {
+  animation: header-announcement-slide var(--ticker-duration) linear infinite;
+}
+
+.header-announcement-group,
+.header-announcement-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+/* A short list still occupies one viewport so its repeat never appears beside a full copy. */
+.header-announcement-group { min-inline-size: 100cqi; }
+
+.header-announcement-item {
+  gap: 10px;
+  padding-inline: 10px 0;
+}
+
+.header-announcement:hover .header-announcement-track,
+.header-announcement:focus-within .header-announcement-track,
+.header-announcement[data-paused="true"] .header-announcement-track {
+  animation-play-state: paused;
+}
+
+/* Put the original links in a scrollable row for keyboard navigation while preserving the paused phase. */
+.header-announcement-viewport:has(.header-announcement-link:focus-visible) {
+  overflow-x: auto;
+  overflow-y: hidden;
+  mask-image: none;
+  scrollbar-width: thin;
+}
+
+.header-announcement-viewport:has(.header-announcement-link:focus-visible) .header-announcement-track {
+  transform: none !important;
+}
+
+.header-announcement-viewport:has(.header-announcement-link:focus-visible) .header-announcement-copy {
+  display: none;
+}
+
+@keyframes header-announcement-slide {
+  from { transform: translateX(0); }
+  to { transform: translateX(var(--ticker-distance)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header-announcement-viewport {
+    overflow-x: auto;
+    overflow-y: hidden;
+    mask-image: none;
+    scrollbar-width: thin;
+  }
+
+  .header-announcement-track { animation: none; }
+  .header-announcement-group { min-inline-size: 0; }
+  .header-announcement-copy,
+  .header-announcement-pause { display: none; }
+}

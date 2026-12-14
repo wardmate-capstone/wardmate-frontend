@@ -96,32 +96,17 @@ export function ManagerOverviewView({ onSelectSection }: { onSelectSection: (sec
     </section>
     <AnalyticsStatus pending={overview.isPending} error={overview.error} retry={() => void overview.refetch()} />
 
-    <div className="manager-overview-primary">
-      <ChartCard id="overview-trends" title="Xu hướng tiền kiểm theo ngày" subtitle="Lượt gửi và giấy tờ sẵn sàng trong kỳ đã chọn">
-        <AnalyticsStatus pending={trends.isPending} error={trends.error} retry={() => void trends.refetch()} />
-        {!trends.isError && trends.data && <><AnalyticsTrendChart data={trends.data} /><CoverageNotice data={trends.data.coverage} /></>}
-      </ChartCard>
+    <ChartCard id="overview-trends" title="Xu hướng tiền kiểm theo ngày" subtitle="Lượt gửi và giấy tờ sẵn sàng trong kỳ đã chọn">
+      <AnalyticsStatus pending={trends.isPending} error={trends.error} retry={() => void trends.refetch()} />
+      {!trends.isError && trends.data && <><AnalyticsTrendChart data={trends.data} /><CoverageNotice data={trends.data.coverage} /></>}
+    </ChartCard>
 
-      <aside className="manager-overview-rail" aria-label="Điều hành nhanh">
-        <ChartCard id="overview-attention" title="Cần theo dõi" subtitle="Tình trạng tồn tại thời điểm tổng hợp">
-          {deadlines ? <>
-            <dl className="manager-overview-watch">
-              <div className={deadlines.openOverdue > 0 ? 'is-overdue' : ''}><dt><span className="manager-overview-dot" />Đang tồn quá hạn</dt><dd>{numberVi(deadlines.openOverdue)}</dd></div>
-              <div><dt>Chưa xác định hạn</dt><dd>{numberVi(deadlines.openMissingDeadline)}</dd></div>
-              <div><dt>Tạm dừng tính hạn</dt><dd>{numberVi(deadlines.openPaused)}</dd></div>
-            </dl>
-            <p className="manager-overview-asof">Tổng hợp lúc {new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(deadlines.asOfUtc))} (giờ VN)</p>
-            <LinkButton onClick={() => onSelectSection('applications')}>Giám sát hồ sơ</LinkButton>
-          </> : <p className="text-sm text-slate-500">{overview.isPending ? 'Đang tải tình trạng hồ sơ…' : 'Chưa có dữ liệu hạn tiền kiểm.'}</p>}
-        </ChartCard>
-        {shortcuts.length > 0 && <section className="manager-overview-panel" aria-labelledby="overview-shortcuts">
-          <header className="manager-overview-panel-heading"><h2 id="overview-shortcuts" className="font-bold text-slate-900">Công việc điều hành</h2></header>
-          <div className="manager-overview-shortcuts">{shortcuts.map(({ section, label, hint, icon: Icon }) => <button type="button" key={section} title={hint} onClick={() => onSelectSection(section)}>
-            <Icon size={20} aria-hidden="true" /><span><strong>{label}</strong></span><ArrowRight size={16} aria-hidden="true" />
-          </button>)}</div>
-        </section>}
-      </aside>
-    </div>
+    {shortcuts.length > 0 && <section className="manager-overview-panel" aria-labelledby="overview-shortcuts">
+        <header className="manager-overview-panel-heading"><h2 id="overview-shortcuts" className="font-bold text-slate-900">Công việc điều hành</h2></header>
+        <div className="manager-overview-shortcuts">{shortcuts.map(({ section, label, hint, icon: Icon }) => <button type="button" key={section} title={hint} onClick={() => onSelectSection(section)}>
+          <Icon size={20} aria-hidden="true" /><span><strong>{label}</strong></span><ArrowRight size={16} aria-hidden="true" />
+        </button>)}</div>
+      </section>}
 
     <div className="manager-overview-secondary">
       <ChartCard id="overview-results" title="Kết quả tiền kiểm trong kỳ" subtitle="Số lượt theo từng hoạt động"

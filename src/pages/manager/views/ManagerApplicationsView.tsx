@@ -92,13 +92,13 @@ function AssignmentHistoryModal({ item, lookup, onClose }: { item: ApplicationSu
   );
 }
 
-export function ManagerApplicationsView() {
+export function ManagerApplicationsView({ initialOverdue = false }: { initialOverdue?: boolean }) {
   const userId = useAuthStore((s) => s.user?.id);
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [assignee, setAssignee] = useState('');
-  const [overdue, setOverdue] = useState(false);
+  const [overdue, setOverdue] = useState(initialOverdue);
   const [codeInput, setCodeInput] = useState('');
   const [code, setCode] = useState('');
   const [historyItem, setHistoryItem] = useState<ApplicationSummaryDto | null>(null);

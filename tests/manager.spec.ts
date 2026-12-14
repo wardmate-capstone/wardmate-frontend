@@ -95,6 +95,8 @@ test.describe('Phân hệ Quản lý Điều hành (Manager Workspace)', () => {
   await expect(page.getByRole('heading', { name: 'Tổng quan điều hành', exact: true })).toBeVisible();
   await expect(page.getByText('điểm trung bình', { exact: true })).toBeVisible();
   await expect(page.getByRole('table', { name: 'Dữ liệu lượt hoạt động tiền kiểm', includeHidden: true }).getByText('12', { exact: true })).toHaveText('12');
+  await expect(page.getByRole('heading', { name: 'Cần theo dõi', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Giám sát hồ sơ', exact: true })).toBeVisible();
   await expect(page.getByText('Cần theo dõi:', { exact: false })).toBeVisible();
   await expect(page.getByRole('img', { name: 'Biểu đồ tình trạng hạn tiền kiểm', exact: true })).toBeVisible();
   await expect(page.getByLabel('Phân bố đánh giá', { exact: true })).toBeVisible();

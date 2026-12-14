@@ -56,7 +56,8 @@ test('Ngày làm việc bình thường: Manager không thấy thông báo; IT A
   await mockWorkspaceAuth(adminPage, ['IT_ADMIN'], ['iam.profile.read', 'workflow.calendar.manage']);
   const adminCalls = await mockToday(adminPage, true);
   await adminPage.goto('/admin?section=leave-quotas');
-  await expect(adminPage.getByRole('heading', { name: 'Hạn mức nghỉ phép toàn hệ thống' })).toBeVisible();
+  await expect(adminPage.getByRole('region', { name: 'Cấu hình hạn mức nghỉ phép' })).toBeVisible();
+  await expect(adminPage.getByRole('heading', { name: 'Hạn mức nghỉ phép toàn hệ thống' })).toHaveCount(0);
   expect(adminCalls).toHaveLength(0);
 });
 
@@ -144,7 +145,7 @@ test('Manager: chưa có trần IT Admin thì khóa form; vượt trần bị ch
   expect(calls.some(c => c.path.endsWith('/ward') && c.query === '?year=2026&month=11')).toBe(true);
 });
 
-test('Cán bộ: thẻ Hạn mức của tôi, ước tính 0,5 ngày khi nghỉ 1 trong 2 ca, lỗi vượt hạn mức giữ dữ liệu đã nhập', async ({ page }) => {
+test('Cán bộ: trang nghỉ phép bỏ thẻ hạn mức, modal ước tính 0,5 ngày khi nghỉ 1 trong 2 ca, lỗi vượt hạn mức giữ dữ liệu đã nhập', async ({ page }) => {
   const state = await mockWorkSchedules(page);
   state.slots = [
     { shiftId: ids.shift, officerId: ids.officer, startsAt: '2026-11-09T00:30:00+00:00', endsAt: '2026-11-09T04:30:00+00:00', shiftVersion: 1 },
@@ -158,13 +159,12 @@ test('Cán bộ: thẻ Hạn mức của tôi, ước tính 0,5 ngày khi nghỉ
   });
   await page.route(url => url.pathname.endsWith('/api/v1/staffing/leave-drafts') , async route => {
     if (route.request().method() !== 'POST') return route.fallback();
-    return authReply(route, { status: 400, json: { title: 'Tổng số ngày nghỉ tháng 11/2026 (2,5 ngày) vượt hạn mức tối đa (3 ngày/tháng).', code: 'leave.quota_exceeded' } });
+    return authReply(route, { status: 400, json: { title: 'Tổng số ngày nghỉ tháng 11/2026 (2,5 ngày) vượt hạn mức tối đa (3 ngày/tháng).', code: 'leave.quota_exceeded', traceId: 'test-quota-trace' } });
   });
   await page.goto('/officer?section=leaves');
-  const card = page.getByRole('region', { name: 'Hạn mức nghỉ phép của tôi' });
-  await expect(card).toContainText('0,5 ngày');
-  await expect(card).toContainText('Sắp hết hạn mức');
-  expect(calls[0].query).toBe('?year=2026&month=11');
+  await expect(page.getByRole('heading', { name: 'Nghỉ phép của tôi', exact: true })).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole('region', { name: 'Hạn mức nghỉ phép của tôi' })).toHaveCount(0);
+  expect(calls).toHaveLength(0);
 
   await page.getByRole('button', { name: 'Tạo đơn nghỉ phép' }).first().click();
   const form = page.getByRole('dialog', { name: 'Tạo đơn xin nghỉ', exact: true });
@@ -173,17 +173,24 @@ test('Cán bộ: thẻ Hạn mức của tôi, ước tính 0,5 ngày khi nghỉ
   await form.getByRole('radio', { name: /Ca sáng/ }).check();
   const preview = form.getByRole('region', { name: 'Hạn mức nghỉ phép dự kiến' });
   await expect(preview).toContainText('Số ngày nghỉ dự kiến tính vào hạn mức: 0,5 ngày');
+  await expect(preview).toContainText('Còn 0,5 ngày phép trong tháng.');
+  expect(calls[0]?.query).toBe('?year=2026&month=11');
 
   await form.getByRole('radio', { name: 'Nghỉ 1 ngày', exact: true }).check();
   await form.getByLabel('Ngày nghỉ', { exact: true }).fill('2026-11-09');
   await expect(preview).toContainText('Số ngày nghỉ dự kiến tính vào hạn mức: 1 ngày');
-  await expect(preview.getByRole('alert')).toContainText('có thể vượt hạn mức tháng 11/2026');
+  await expect(preview.getByRole('alert')).toContainText('Bạn xin nghỉ 1 ngày nhưng chỉ còn 0,5 ngày phép trong tháng 11/2026.');
   await form.getByLabel('Lý do nghỉ', { exact: true }).fill('Việc gia đình');
   await form.getByRole('button', { name: 'Tạo nháp Word', exact: true }).click();
-  await expect(form).toContainText('Tổng số ngày nghỉ tháng 11/2026 (2,5 ngày) vượt hạn mức tối đa (3 ngày/tháng).');
+  await expect(preview.getByRole('alert')).toHaveText('Bạn đã vượt hạn mức nghỉ phép tháng 11/2026.');
+  await expect(form.getByRole('alert')).toHaveCount(1);
+  await expect(form).not.toContainText('test-quota-trace');
   await expect(form.getByLabel('Lý do nghỉ', { exact: true })).toHaveValue('Việc gia đình');
   await expect(form.getByLabel('Lý do nghỉ', { exact: true })).toBeEnabled();
   await expect(page.getByRole('dialog', { name: 'Nháp đơn xin nghỉ' })).toHaveCount(0);
+  await form.getByLabel('Ngày nghỉ', { exact: true }).fill('2026-11-10');
+  await expect(preview).not.toContainText('Bạn đã vượt hạn mức nghỉ phép tháng 11/2026.');
+  await expect(form).not.toContainText('Tổng số ngày nghỉ tháng');
 });
 
 test('Lịch tháng: tối đa 2 ca/ngày khi đặt giờ, conflict DAILY_SHIFT_LIMIT_EXCEEDED hiện đúng cán bộ và ngày', async ({ page }) => {
@@ -227,4 +234,34 @@ test('Thống kê: approvedDays thập phân hiển thị 0,5 và 1,5, không l�
   await expect(summary.getByText('1,5', { exact: true })).toBeVisible({ timeout: 30_000 });
   const table = page.getByRole('table', { name: /Thống kê nghỉ phép theo cán bộ/ });
   await expect(table.getByRole('row', { name: /Cán bộ kiểm thử/ })).toContainText('0,5');
+});
+
+test('Tạo đơn qua hai năm dùng đúng số dư từng kỳ và phân biệt hết hạn mức tháng', async ({ page }) => {
+  const state = await mockWorkSchedules(page);
+  state.slots = [
+    { shiftId: ids.shift, officerId: ids.officer, startsAt: '2026-12-31T00:30:00+00:00', endsAt: '2026-12-31T04:30:00+00:00', shiftVersion: 1 },
+    { shiftId: ids.monthly, officerId: ids.officer, startsAt: '2027-01-01T00:30:00+00:00', endsAt: '2027-01-01T04:30:00+00:00', shiftVersion: 2 },
+  ];
+  const periods = new Set<string>();
+  await page.route('**/api/v1/staffing/leave-quotas/my?*', route => {
+    if (route.request().method() === 'OPTIONS') return authReply(route, { status: 204 });
+    const query = new URL(route.request().url()).searchParams;
+    const year = Number(query.get('year')), month = Number(query.get('month'));
+    periods.add(year + '/' + month);
+    return authReply(route, { json: balance({ year, month, monthlyRemainingDays: month === 11 ? 0 : 2, yearlyRemainingDays: year === 2027 ? 0 : 6 }) });
+  });
+  await page.goto('/officer?section=leaves');
+  await page.getByRole('button', { name: 'Tạo đơn nghỉ phép' }).first().click({ timeout: 30000 });
+  const form = page.getByRole('dialog', { name: 'Tạo đơn xin nghỉ', exact: true });
+  const preview = form.getByRole('region', { name: 'Hạn mức nghỉ phép dự kiến' });
+  await form.getByRole('radio', { name: 'Nghỉ nhiều ngày', exact: true }).check();
+  await form.getByLabel('Từ ngày', { exact: true }).fill('2026-12-31');
+  await form.getByLabel('Đến ngày', { exact: true }).fill('2027-01-01');
+  await expect(preview).toContainText('Số ngày nghỉ dự kiến tính vào hạn mức: 2 ngày');
+  await expect(preview.getByRole('alert')).toContainText('năm 2027');
+  expect(periods).toEqual(new Set(['2026/12', '2027/1']));
+  await form.getByRole('radio', { name: 'Nghỉ 1 ngày', exact: true }).check();
+  await form.getByLabel('Ngày nghỉ', { exact: true }).fill('2026-11-09');
+  await expect(preview.getByRole('alert')).toHaveText('Bạn đã hết hạn mức nghỉ phép tháng 11/2026.');
+  await expect(preview).toContainText('Chưa có ca làm ngày 09/11/2026.');
 });

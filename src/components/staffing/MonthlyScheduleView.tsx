@@ -16,7 +16,7 @@ import { MAX_WEEKLY_MINUTES, MIN_DAILY_MINUTES, clockMinutes, coveredWeeks, form
 import { validatePeriod, vietnamIso, vietnamLocal } from '@/lib/staffingValidation';
 import { OperationError, QueryState, StaffPeriod, fieldClass, useStaffAccess, useStaffDirectory, useStaffOperation, useStaffQuery } from './shared';
 import { ScheduleWeekPattern } from './ScheduleWeekPattern';
-import { DEFAULT_SHIFTS, defaultWorkingHours } from '@/lib/defaultStaffSchedule';
+import { DEFAULT_SHIFTS } from '@/lib/defaultStaffSchedule';
 
 import { loadMonthData, type MonthData } from './scheduleMonthData';
 import { BulkScheduleDialog } from './BulkScheduleDialog';
@@ -29,12 +29,16 @@ const firstMonth = () => `${scheduleYears()[0]}-01`, lastMonth = () => `${schedu
 const scheduleMonths = () => { const months: string[] = []; for (let m = currentMonth(); m <= lastMonth(); m = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 1)).toISOString().slice(0, 7)) months.push(m); return months; };
 const nextDate = (day: string) => new Date(Date.parse(day + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10);
 
-export function MonthlyScheduleView({ onRequestChange }: { onRequestChange: (slot: ScheduleSlot) => void }) {
+export function MonthlyScheduleView({ onRequestChange, initialDate }: { onRequestChange: (slot: ScheduleSlot) => void; initialDate?: string }) {
   const { manager, user, can } = useStaffAccess();
   const directory = useStaffDirectory(manager);
   const [bulk, setBulk] = useState(false), [bulkNotice, setBulkNotice] = useState('');
   const [officerId, setOfficer] = useState(manager ? '' : user!.id);
-  const [month, setMonth] = useState(currentMonth);
+  const [month, setMonth] = useState(() => {
+    const parsed = z.iso.date().safeParse(initialDate);
+    const requestedMonth = parsed.success ? parsed.data.slice(0, 7) : '';
+    return requestedMonth >= firstMonth() && requestedMonth <= lastMonth() ? requestedMonth : currentMonth();
+  });
   const [generation, setGeneration] = useState(0);
   const [confirmationTarget, setConfirmationTarget] = useState<HTMLDivElement | null>(null);
   const [dirty, setDirty] = useState(false), [busy, setBusy] = useState(false);
@@ -46,7 +50,7 @@ export function MonthlyScheduleView({ onRequestChange }: { onRequestChange: (slo
     const value = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + delta, 1)).toISOString().slice(0, 7);
     if (value >= firstMonth() && value <= lastMonth()) change(() => setMonth(value));
   };
-  return <div className="space-y-5">
+  return <div className={manager ? 'space-y-5' : 'space-y-3'}>
     <div className="schedule-controls">
       {manager && <label className="staff-field">1. Chọn cán bộ<select className={fieldClass} value={officerId} disabled={busy || directory.isPending || directory.isError} onChange={e => change(() => setOfficer(e.target.value))}><option value="">Chọn cán bộ cần xếp lịch</option>{officers.map(o => <option key={o.id} value={o.id}>{o.fullName || o.username}</option>)}</select></label>}
       <div className="staff-field"><span>{manager ? '2. Chọn tháng' : 'Tháng làm việc'}</span><div className="flex gap-2"><select aria-label="Tháng làm việc" className={fieldClass} value={month.slice(5, 7)} disabled={busy || !officerId} onChange={e => { const value = e.target.value; change(() => setMonth(month.slice(0, 5) + value)); }}>{Array.from({ length: 12 }, (_, i) => <option key={i} value={String(i + 1).padStart(2, '0')}>Tháng {i + 1}</option>)}</select><select aria-label="Năm làm việc" className={fieldClass} value={month.slice(0, 4)} disabled={busy || !officerId} onChange={e => { const value = e.target.value; change(() => setMonth(value + month.slice(4))); }}>{[...new Set([...scheduleYears(), Number(month.slice(0, 4))])].sort((a, b) => a - b).map(y => <option key={y} value={y}>{y}</option>)}</select></div></div>
@@ -171,12 +175,11 @@ function CalendarBoard({ initial, confirmationTarget, officerId, month, name, on
   }, count => setFillNotice(count ? `Đã điền giờ cho ${count} ngày trống. Kiểm tra trên lịch rồi lưu nháp hoặc công bố.` : 'Không có ngày trống phù hợp để điền. Kiểm tra giờ tuần hoặc lịch tháng nguồn.'), false, true);
   };
   const padding = (new Date(month + 'T12:00:00Z').getUTCDay() + 6) % 7;
-  return <div className="space-y-5">
-    {!manager && <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600"><strong className="text-slate-900">Khung giờ mặc định: </strong>{defaultWorkingHours} Lịch bên dưới là các ca đã được công bố.</p>}
+  return <div className="space-y-4">
     {stale && <div role="alert" className="staff-note"><p>Bản đang soạn trên hệ thống dựa trên lịch cũ. Bạn đang xem lịch chính thức; cần lập lại bản soạn trước khi sửa.</p><Button variant="outline" onClick={() => setResetDraft(true)}>Bắt đầu lại từ lịch chính thức</Button></div>}
     <div className="schedule-board">
       <div className="schedule-month-heading"><Button variant="outline" aria-label="Tháng trước" disabled={operation.busy || month.slice(0, 7) <= firstMonth()} onClick={() => move(-1)}>‹</Button><div><h3>Tháng {Number(month.slice(5, 7))} / {month.slice(0, 4)}</h3><p>{name(officerId)}</p></div><Button variant="outline" aria-label="Tháng sau" disabled={operation.busy || month.slice(0, 7) >= lastMonth()} onClick={() => move(1)}>›</Button></div>
-      <p className="px-4 py-3 text-sm text-slate-600">{manager ? 'Bấm ngày để đặt hoặc bỏ ca. Chỉ thay đổi ca chưa bắt đầu.' : 'Bấm ngày để xem giờ làm.'} Giờ Việt Nam, định dạng 24 giờ.</p>
+      {manager && <p className="px-4 py-3 text-sm text-slate-600">Bấm ngày để đặt hoặc bỏ ca. Chỉ thay đổi ca chưa bắt đầu. Giờ Việt Nam, định dạng 24 giờ.</p>}
       <div className="schedule-weekdays">{weekdays.map((day, i) => <div key={day}><span className="hidden sm:inline">{day}</span><span className="sm:hidden">{i === 6 ? 'CN' : `T${i + 2}`}</span></div>)}</div>
       <div className="schedule-grid" aria-label="Bảng lịch tháng">
         {Array.from({ length: padding }, (_, i) => <div key={`blank${i}`} className="schedule-blank" aria-hidden="true" />)}

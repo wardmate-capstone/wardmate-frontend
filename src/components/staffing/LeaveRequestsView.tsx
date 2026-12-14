@@ -151,13 +151,13 @@ function LeaveDetail({ id, name, onClose }: { id: string; name: (id: string) => 
   </Modal>;
 }
 
-export function LeaveRequestsView({ initialLeaveId, createActionTarget }: { initialLeaveId?: string; createActionTarget?: HTMLDivElement | null }) {
+export function LeaveRequestsView({ initialLeaveId, createActionTarget, showSubmitted }: { initialLeaveId?: string; showSubmitted?: boolean; createActionTarget?: HTMLDivElement | null }) {
   const { manager, officer, can, user } = useStaffAccess();
   const canRequestLeave = officer && can('workflow.leave.request');
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
   const [from, setFrom] = useState(today.slice(0, 7) + '-01');
   const [to, setTo] = useState(today.slice(0, 7) + '-' + new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0).getDate());
-  const [tab, setTab] = useState<'submitted' | 'drafts' | 'shifts'>(canRequestLeave && !initialLeaveId ? 'drafts' : 'submitted');
+  const [tab, setTab] = useState<'submitted' | 'drafts' | 'shifts'>(canRequestLeave && !initialLeaveId && !showSubmitted ? 'drafts' : 'submitted');
   const [createOpen, setCreateOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);

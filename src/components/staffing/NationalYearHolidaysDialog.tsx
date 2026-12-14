@@ -47,7 +47,7 @@ export function NationalYearHolidaysDialog({ currentYear, onClose, onSaved }: { 
   const ids = useId();
   // Từ tháng 10, ngày lễ năm hiện tại gần như đã qua: mặc định chọn năm sau.
   const [options, setOptions] = useState<NationalYearOptions>(() => ({ year: Number(vietnamToday().slice(5, 7)) >= 10 ? currentYear + 1 : currentYear, includeSubstituteDays: true, nationalDayAdjacentBefore: false }));
-  const [tab, setTab] = useState<Tab>('new');
+  const [tab, setTab] = useState<Tab>();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const submitLock = useRef(false);
@@ -74,10 +74,10 @@ export function NationalYearHolidaysDialog({ currentYear, onClose, onSaved }: { 
 
   const counts = { new: data?.newCount ?? 0, existing: data?.existingCount ?? 0, past: data?.pastCount ?? 0, all: data?.items.length ?? 0 };
   const tabs: Array<{ id: Tab; label: string }> = [
-    { id: 'new', label: 'Cần thêm' }, { id: 'existing', label: 'Đã có' },
-    ...(counts.past ? [{ id: 'past' as const, label: 'Đã qua' }] : []), { id: 'all', label: 'Tất cả' },
+    { id: 'all', label: 'Tất cả' }, { id: 'new', label: 'Cần thêm' },
+    { id: 'existing', label: 'Đã có' }, { id: 'past', label: 'Đã qua' },
   ];
-  const activeTab = tabs.some(t => t.id === tab) ? tab : 'new';
+  const activeTab = tab ?? (counts.new ? 'new' : 'all');
   const rows = data?.items.filter(item => activeTab === 'all' || itemState(item) === activeTab) ?? [];
 
   const ready = Boolean(data) && preview.isSuccess && !preview.isFetching && !preview.isError;
@@ -85,6 +85,7 @@ export function NationalYearHolidaysDialog({ currentYear, onClose, onSaved }: { 
   const change = (next: Partial<NationalYearOptions>) => {
     if (submitting) return;
     setError('');
+    setTab(undefined);
     setOptions(prev => ({ ...prev, ...next }));
   };
 
@@ -113,125 +114,102 @@ export function NationalYearHolidaysDialog({ currentYear, onClose, onSaved }: { 
     }
   };
 
-  const footerText = !data ? (preview.isError ? 'Chưa có bản xem trước hợp lệ.' : 'Đang lấy bản xem trước…')
-    : preview.isFetching ? 'Đang cập nhật bản xem trước…'
-    : counts.new ? <>Sẽ thêm <strong className="text-slate-900">{counts.new} ngày lễ</strong> vào lịch toàn quốc năm {data.year}.</>
-    : `Năm ${data.year} không còn ngày lễ cần thêm.`;
+  const noNewHolidays = ready && counts.new === 0;
 
   return <Modal open title="Tạo lịch nghỉ lễ cả năm"
-    description="Thêm ngày lễ theo quy định của Việt Nam vào lịch toàn quốc. Ngày đã có được giữ nguyên, ngày đã qua được bỏ qua."
-    className="sm:max-h-[92dvh] sm:max-w-[980px] lg:h-[min(780px,92dvh)]"
-    headerClassName="px-5 py-4 pr-16 sm:px-6" bodyClassName="p-0 lg:overflow-hidden" footerClassName="items-center justify-between gap-3 px-5 py-3 sm:px-6"
+    className="inset-auto left-2 right-2 top-1/2 max-h-[calc(100dvh-1rem)] -translate-y-1/2 rounded-xl sm:max-h-[90dvh] sm:max-w-2xl"
+    headerClassName="px-5 py-4 pr-16" bodyClassName="space-y-3 p-4 sm:p-5" footerClassName="items-center justify-between gap-2 px-5 py-3"
     onOpenChange={v => { if (!v && !submitting) onClose(); }}
-    footer={<>
-      <p className="hidden min-w-0 flex-1 text-sm text-slate-600 sm:block" aria-live="polite">{footerText}</p>
-      <div className="flex w-full shrink-0 justify-end gap-2 sm:w-auto">
+    footer={<><p role="status" className="mr-auto text-sm text-slate-600">{noNewHolidays ? 'Không còn ngày lễ cần thêm' : preview.isFetching ? 'Đang tải bản xem trước…' : ''}</p>
+      <div className="ml-auto flex flex-wrap justify-end gap-2">
         <Button variant="outline" size="small" disabled={submitting} onClick={onClose}>Hủy</Button>
-        <Button size="small" loading={submitting} disabled={!canSubmit} onClick={() => void submit()}>
-          {counts.new && data ? `Xác nhận thêm ${counts.new} ngày` : 'Xác nhận thêm'}
-        </Button>
+        <Button size="small" loading={submitting} disabled={!canSubmit} onClick={() => void submit()}>Xác nhận thêm</Button>
       </div>
     </>}>
-    <div className="grid min-h-0 lg:h-full lg:grid-cols-[300px_minmax(0,1fr)]">
-      {/* Khu vực A — Thiết lập */}
-      <section aria-labelledby={`${ids}-settings`} className="space-y-4 border-b border-slate-200 bg-slate-50/60 p-5 sm:px-6 lg:overflow-y-auto lg:border-b-0 lg:border-r">
-        <h3 id={`${ids}-settings`} className="text-sm font-bold uppercase tracking-wide text-slate-500">Thiết lập</h3>
-        <fieldset disabled={submitting} className="grid min-w-0 gap-4">
-          <div className="grid gap-1.5">
-            <label htmlFor={`${ids}-year`} className="text-sm font-semibold text-slate-800">Năm áp dụng</label>
-            <select id={`${ids}-year`} className={formSelectClass} value={options.year} aria-describedby={`${ids}-year-hint`} onChange={e => change({ year: Number(e.target.value) })}>
-              {[currentYear, currentYear + 1].map(y => <option key={y} value={y}>Năm {y}</option>)}
-            </select>
-            <p id={`${ids}-year-hint`} className="text-xs leading-5 text-slate-500">Hệ thống chỉ cho tạo lịch cho năm hiện tại hoặc năm sau.</p>
+    <fieldset aria-label="Thiết lập lịch nghỉ lễ" disabled={submitting} className="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-2">
+      <div className="grid min-w-0 content-end gap-1">
+        <label htmlFor={ids + "-year"} className="text-sm font-semibold text-slate-800">Năm áp dụng</label>
+        <select id={ids + "-year"} className={formSelectClass} value={options.year} aria-describedby={ids + "-rules"} onChange={e => change({ year: Number(e.target.value) })}>
+          {[currentYear, currentYear + 1].map(y => <option key={y} value={y}>Năm {y}</option>)}
+        </select>
+      </div>
+      <div className="grid min-w-0 content-end gap-1">
+        <label htmlFor={ids + "-adjacent"} className="text-sm font-semibold text-slate-800">Nghỉ liền kề Quốc khánh</label>
+        <select id={ids + "-adjacent"} className={formSelectClass} value={options.nationalDayAdjacentBefore ? "before" : "after"} aria-describedby={ids + "-rules"} onChange={e => change({ nationalDayAdjacentBefore: e.target.value === "before" })}>
+          <option value="after">03/09 · Sau 02/09</option><option value="before">01/09 · Trước 02/09</option>
+        </select>
+      </div>
+      <div className="col-span-2 flex items-center justify-between gap-2">
+        <label className="flex min-h-10 items-center gap-2 text-sm text-slate-800">
+          <input type="checkbox" className="size-4 shrink-0 accent-red-700" checked={options.includeSubstituteDays} aria-describedby={ids + "-rules"} onChange={e => change({ includeSubstituteDays: e.target.checked })} />
+          Nghỉ bù khi ngày lễ trùng cuối tuần
+        </label>
+        <details className="relative shrink-0">
+          <summary aria-label="Quy tắc tạo lịch nghỉ lễ" title="Chọn năm hiện tại hoặc năm sau. Ngày đã có được giữ nguyên, ngày đã qua được bỏ qua." className="grid size-8 cursor-pointer list-none place-items-center rounded-md text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-red-800 [&::-webkit-details-marker]:hidden"><Info size={19} aria-hidden="true" /></summary>
+          <p id={ids + "-rules"} className="absolute right-0 z-20 w-[min(17rem,75vw)] rounded-lg border border-slate-200 bg-white p-3 text-xs leading-5 text-slate-700 shadow-lg">Chọn năm hiện tại hoặc năm sau và ngày liền kề 02/09 theo thông báo của Chính phủ. Nghỉ bù vào ngày làm việc kế tiếp. Ngày đã có được giữ nguyên, ngày đã qua được bỏ qua. Khi thêm ngày lễ, hệ thống tính lại hạn tiền kiểm cho hồ sơ đang xử lý.</p>
+        </details>
+      </div>
+    </fieldset>
+
+    <section aria-label="Xem trước lịch nghỉ lễ" aria-busy={preview.isFetching} className="min-w-0 space-y-2">
+      {preview.isPending ? <p role="status" className="flex items-center gap-2 text-sm text-slate-600"><ArrowsClockwise size={18} className="motion-safe:animate-spin" aria-hidden="true" />Đang tải ngày lễ năm {options.year}…</p>
+        : preview.isError ? <ErrorAlert onRetry={() => void preview.refetch()}>{staffingError(preview.error)}</ErrorAlert>
+        : data && <>
+          {recreated.length > 0 && <p role="note" className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2 py-2 text-sm text-amber-950">
+            <WarningCircle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <span>{recreated.length} ngày từng bị hủy sẽ được thêm lại: {recreated.map(i => calendarDateText(i.date)).join(", ")}.</span>
+          </p>}
+          {yearly.isError && <p role="note" className="text-xs text-slate-600">Chưa kiểm tra được các ngày đã hủy của năm {options.year}.</p>}
+
+          <div role="tablist" aria-label="Lọc bản xem trước" className="flex flex-wrap gap-x-1 border-b border-slate-200">
+            {tabs.map((t, index) => <button key={t.id} type="button" role="tab" id={ids + "-tab-" + t.id} aria-selected={activeTab === t.id} aria-controls={ids + "-panel"} tabIndex={activeTab === t.id ? 0 : -1}
+              onClick={() => setTab(t.id)}
+              onKeyDown={event => {
+                const positions: Record<string, number> = { ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index + tabs.length - 1) % tabs.length, Home: 0, End: tabs.length - 1 };
+                if (!Object.hasOwn(positions, event.key)) return;
+                event.preventDefault();
+                const next = tabs[positions[event.key]].id;
+                setTab(next);
+                document.getElementById(ids + "-tab-" + next)?.focus();
+              }}
+              className={cn("-mb-px inline-flex items-center gap-1 border-b-2 px-2 py-2 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-red-800 sm:px-3 sm:text-sm",
+                activeTab === t.id ? "border-red-700 text-red-800" : "border-transparent text-slate-600 hover:text-slate-900")}>
+              {t.label}<span className={cn("rounded-full px-1.5 text-xs tabular-nums", activeTab === t.id ? "bg-red-50 text-red-800" : "bg-slate-100 text-slate-600")}>{counts[t.id]}</span>
+            </button>)}
           </div>
-          <div className="grid gap-1.5">
-            <label htmlFor={`${ids}-adjacent`} className="text-sm font-semibold text-slate-800">Nghỉ liền kề Quốc khánh</label>
-            <select id={`${ids}-adjacent`} className={formSelectClass} value={options.nationalDayAdjacentBefore ? 'before' : 'after'} aria-describedby={`${ids}-adjacent-hint`} onChange={e => change({ nationalDayAdjacentBefore: e.target.value === 'before' })}>
-              <option value="after">03/09 (sau ngày 02/09)</option><option value="before">01/09 (trước ngày 02/09)</option>
-            </select>
-            <p id={`${ids}-adjacent-hint`} className="text-xs leading-5 text-slate-500">Ngoài ngày 02/09 được nghỉ thêm một ngày liền kề. Chọn theo thông báo của Chính phủ năm đó.</p>
+          <div id={`${ids}-panel`} role="tabpanel" aria-labelledby={`${ids}-tab-${activeTab}`} tabIndex={0} className="rounded-lg border border-slate-200 focus-visible:ring-2 focus-visible:ring-red-800">
+            {rows.length === 0 ? <p className="px-4 py-4 text-center text-sm text-slate-500">
+              {activeTab === 'new' && !noNewHolidays ? 'Không có ngày cần thêm.' : 'Không có ngày nào trong mục này.'}
+            </p> : <table className="w-full text-xs sm:text-sm">
+              <caption className="sr-only">Ngày lễ năm {data.year}</caption>
+              <thead className="bg-slate-50 text-xs text-slate-600"><tr>
+                <th scope="col" className="px-2 py-2 text-left font-semibold sm:px-3">Ngày nghỉ</th>
+                <th scope="col" className="px-2 py-2 text-left font-semibold sm:px-3">Thứ</th>
+                <th scope="col" className="px-3 py-2 text-left font-semibold">Tên ngày lễ</th>
+                <th scope="col" className="px-2 py-2 text-right sm:px-3 font-semibold whitespace-nowrap">Trạng thái</th>
+              </tr></thead>
+              <tbody className="divide-y divide-slate-100">{rows.map(item => {
+                const state = itemState(item);
+                const renamed = state === 'existing' && item.existingReason && item.existingReason.trim() !== item.reason.trim();
+                const wasCancelled = state === 'new' && cancelledDates.has(item.date);
+                return <tr key={item.date} className={state === 'new' ? '' : 'text-slate-500'}>
+                  <td className="whitespace-nowrap px-3 py-2 align-top tabular-nums"><time dateTime={item.date} className={state === 'new' ? 'font-semibold text-slate-900' : ''}>{calendarDateText(item.date)}</time></td>
+                  <td className="px-2 py-2 align-top text-slate-600 sm:px-3">{calendarWeekdayText(item.date)}</td>
+                  <td className="px-2 py-2 align-top [overflow-wrap:anywhere] sm:px-3">
+                    <span className={state === 'new' ? 'text-slate-900' : ''}>{item.reason}</span>
+                    {item.isSubstitute && !item.reason.toLocaleLowerCase('vi').startsWith('nghỉ bù') && <span className="block text-xs text-slate-500">Nghỉ bù</span>}
+                    {renamed && <span className="mt-0.5 block text-xs text-slate-500">Đang lưu với tên: {item.existingReason}</span>}
+                    {wasCancelled && <span className="mt-0.5 block text-xs font-medium text-amber-800">Từng bị hủy, sẽ được thêm lại</span>}
+                  </td>
+                  <td className="px-3 py-2 text-right align-top">{state === 'new'
+                    ? <Badge variant={wasCancelled ? 'warning' : 'success'} className="whitespace-nowrap px-2 py-0.5 text-xs font-medium">Sẽ thêm</Badge>
+                    : <span className="text-xs font-medium text-slate-500">{state === 'existing' ? 'Đã có' : 'Đã qua'}</span>}</td>
+                </tr>;
+              })}</tbody>
+            </table>}
           </div>
-          <div className="grid gap-1.5">
-            <label className="flex items-start gap-2.5 text-sm font-semibold text-slate-800">
-              <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-red-700" checked={options.includeSubstituteDays} aria-describedby={`${ids}-substitute-hint`} onChange={e => change({ includeSubstituteDays: e.target.checked })} />
-              Nghỉ bù khi ngày lễ trùng Thứ Bảy, Chủ nhật
-            </label>
-            <p id={`${ids}-substitute-hint`} className="pl-6 text-xs leading-5 text-slate-500">Ngày lễ rơi vào cuối tuần được nghỉ bù vào ngày làm việc kế tiếp.</p>
-          </div>
-        </fieldset>
-        <p className="flex gap-2 rounded-lg border border-slate-200 bg-white p-3 text-xs leading-5 text-slate-600">
-          <Info size={16} className="mt-0.5 shrink-0 text-slate-400" aria-hidden="true" />
-          Ngày lễ được trừ khi tính hạn tiền kiểm; hồ sơ đang xử lý sẽ được cập nhật hạn sau khi thêm. Có thể hủy từng ngày sắp tới trên trang lịch.
-        </p>
-      </section>
-
-      {/* Khu vực B — Xem trước */}
-      <section aria-labelledby={`${ids}-preview`} aria-busy={preview.isFetching} className="flex min-h-0 min-w-0 flex-col gap-4 p-5 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 id={`${ids}-preview`} className="text-sm font-bold uppercase tracking-wide text-slate-500">Xem trước năm {options.year}</h3>
-          {preview.isFetching && data && <span role="status" className="flex items-center gap-1.5 text-xs text-slate-500"><ArrowsClockwise size={14} className="motion-safe:animate-spin" aria-hidden="true" />Đang cập nhật…</span>}
-        </div>
-
-        {preview.isPending ? <p role="status" className="flex items-center gap-2 text-sm text-slate-600"><ArrowsClockwise size={18} className="motion-safe:animate-spin" aria-hidden="true" />Đang lấy danh sách ngày lễ năm {options.year}…</p>
-          : preview.isError ? <ErrorAlert onRetry={() => void preview.refetch()}>{staffingError(preview.error)}</ErrorAlert>
-          : data && <>
-            <dl className="grid grid-cols-3 gap-2 sm:gap-3" aria-live="polite">
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5"><dt className="text-xs font-semibold text-emerald-800">Sẽ thêm mới</dt><dd className="text-2xl font-bold tabular-nums text-emerald-800">{counts.new}</dd></div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5"><dt className="text-xs font-semibold text-slate-600">Đã có</dt><dd className="text-2xl font-bold tabular-nums text-slate-700">{counts.existing}</dd></div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5"><dt className="text-xs font-semibold text-slate-600">Đã qua (bỏ qua)</dt><dd className="text-2xl font-bold tabular-nums text-slate-700">{counts.past}</dd></div>
-            </dl>
-            <p className="sr-only" aria-live="polite">{counts.new ? `${counts.new} ngày sẽ thêm` : 'Không có ngày cần thêm'}</p>
-
-            {recreated.length > 0 && <p role="note" className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-              <WarningCircle size={18} className="mt-0.5 shrink-0 text-amber-700" weight="fill" aria-hidden="true" />
-              <span>{recreated.length} ngày từng bị hủy sẽ được thêm lại: {recreated.map(i => calendarDateText(i.date)).join(', ')}. Hệ thống tạo lịch theo mẫu và không giữ trạng thái hủy trước đó; nếu không muốn nghỉ những ngày này, hãy hủy lại sau khi thêm.</span>
-            </p>}
-            {yearly.isError && <p role="note" className="text-xs text-slate-500">Chưa kiểm tra được các ngày đã hủy trước đó của năm {options.year}.</p>}
-
-            <div role="tablist" aria-label="Lọc bản xem trước" className="flex flex-wrap gap-1 border-b border-slate-200">
-              {tabs.map(t => <button key={t.id} type="button" role="tab" id={`${ids}-tab-${t.id}`} aria-selected={activeTab === t.id} aria-controls={`${ids}-panel`}
-                onClick={() => setTab(t.id)}
-                className={cn('-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800',
-                  activeTab === t.id ? 'border-red-700 text-red-800' : 'border-transparent text-slate-500 hover:text-slate-800')}>
-                {t.label}<span className={cn('rounded-full px-1.5 text-xs tabular-nums', activeTab === t.id ? 'bg-red-50 text-red-800' : 'bg-slate-100 text-slate-600')}>{counts[t.id]}</span>
-              </button>)}
-            </div>
-
-            <div id={`${ids}-panel`} role="tabpanel" aria-labelledby={`${ids}-tab-${activeTab}`} className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-slate-200">
-              {rows.length === 0 ? <p className="px-4 py-8 text-center text-sm text-slate-500">
-                {activeTab === 'new' ? `Không có ngày cần thêm cho năm ${data.year}: các ngày lễ đã có hoặc đã qua.` : 'Không có ngày nào trong mục này.'}
-              </p> : <table className="w-full text-sm">
-                <caption className="sr-only">Ngày lễ năm {data.year}</caption>
-                <thead className="sticky top-0 z-10 bg-slate-50 text-xs text-slate-500"><tr>
-                  <th scope="col" className="w-36 px-3 py-2 text-left font-semibold">Ngày</th>
-                  <th scope="col" className="px-3 py-2 text-left font-semibold">Tên ngày lễ</th>
-                  <th scope="col" className="hidden w-28 px-3 py-2 text-left font-semibold sm:table-cell">Loại</th>
-                  <th scope="col" className="w-28 px-3 py-2 text-right font-semibold">Trạng thái</th>
-                </tr></thead>
-                <tbody className="divide-y divide-slate-100">{rows.map(item => {
-                  const state = itemState(item);
-                  const renamed = state === 'existing' && item.existingReason && item.existingReason.trim() !== item.reason.trim();
-                  const wasCancelled = state === 'new' && cancelledDates.has(item.date);
-                  const kind = item.isSubstitute ? <Badge variant="warning" className="px-2 py-0.5 text-xs font-medium">Nghỉ bù</Badge> : <Badge variant="info" className="px-2 py-0.5 text-xs font-medium">Ngày lễ</Badge>;
-                  return <tr key={item.date} className={state === 'new' ? '' : 'text-slate-500'}>
-                    <td className="whitespace-nowrap px-3 py-2 align-top tabular-nums"><time dateTime={item.date} className={state === 'new' ? 'font-semibold text-slate-900' : ''}>{calendarDateText(item.date)}</time><span className="block text-xs text-slate-500">{calendarWeekdayText(item.date)}</span></td>
-                    <td className="px-3 py-2 align-top">
-                      <span className={state === 'new' ? 'text-slate-900' : ''}>{item.reason}</span>
-                      <span className="mt-1 block sm:hidden">{kind}</span>
-                      {renamed && <span className="mt-0.5 block text-xs text-slate-500">Đang lưu với tên: {item.existingReason}</span>}
-                      {wasCancelled && <span className="mt-0.5 block text-xs font-medium text-amber-800">Từng bị hủy, sẽ được thêm lại</span>}
-                    </td>
-                    <td className="hidden px-3 py-2 align-top sm:table-cell">{kind}</td>
-                    <td className="px-3 py-2 text-right align-top">{state === 'new'
-                      ? <Badge variant={wasCancelled ? 'warning' : 'success'} className="px-2 py-0.5 text-xs font-medium">Sẽ thêm</Badge>
-                      : <span className="text-xs font-medium text-slate-500">{state === 'existing' ? 'Đã có' : 'Đã qua'}</span>}</td>
-                  </tr>;
-                })}</tbody>
-              </table>}
-            </div>
-          </>}
-        {error && <ErrorAlert>{error}</ErrorAlert>}
-      </section>
-    </div>
+        </>}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
+    </section>
   </Modal>;
 }

@@ -171,11 +171,11 @@ async function openEditor(page: Page) {
   return editor;
 }
 
-test('Tạo đơn theo ngày: đổi chế độ, đếm ngày lịch, đặt lại và gửi đúng giờ Việt Nam', async ({ page }) => {
+test('Tạo đơn theo ngày: đổi chế độ, xem số ngày tính phép, đặt lại và gửi đúng giờ Việt Nam', async ({ page }) => {
   const state = await mockWorkSchedules(page);
   await createDraft(page, false);
   const form = page.getByRole('dialog', { name: 'Tạo đơn xin nghỉ', exact: true });
-  await expect(form.getByRole('status')).toContainText('Tổng thời gian: 1 ngày lịch');
+  await expect(form.getByRole('region', { name: 'Hạn mức nghỉ phép dự kiến' })).toBeVisible();
   await expect(form.locator('input[type="time"]')).toHaveCount(0);
   await form.getByRole('radio', { name: 'Nghỉ nhiều ngày', exact: true }).check();
   await form.getByLabel('Đến ngày', { exact: true }).fill('2026-11-06');
@@ -190,7 +190,7 @@ test('Tạo đơn theo ngày: đổi chế độ, đếm ngày lịch, đặt l�
   await form.getByLabel('Từ ngày', { exact: true }).fill('2026-11-07');
   await form.getByLabel('Đến ngày', { exact: true }).fill('2026-11-08');
   await form.getByLabel('Lý do nghỉ', { exact: true }).fill('Nghỉ giải quyết công việc cá nhân');
-  await expect(form.getByRole('status')).toContainText('Tổng thời gian: 2 ngày lịch');
+  await expect(form.getByRole('region', { name: 'Hạn mức nghỉ phép dự kiến' })).toBeVisible();
   await form.locator('form').evaluate(element => { element.parentElement!.scrollTop = 0; });
   await form.screenshot({ path: 'test-results/create-leave-dates-desktop.png' });
   await page.setViewportSize({ width: 390, height: 1000 });
@@ -294,9 +294,9 @@ test('Nháp sửa ngày trực tiếp: hướng dẫn theo bước, chặn bỏ 
   // Nghỉ trọn ngày 07/11 (lưu 07/11 00:00 → 08/11 00:00) hiển thị đúng một ngày, không lệch ngày.
   await expect(info.getByLabel('Từ ngày', { exact: true })).toHaveValue('07/11/2026');
   await expect(info.getByLabel('Đến ngày', { exact: true })).toHaveValue('07/11/2026');
-  await expect(info.getByRole('status')).toContainText('Tổng thời gian: 1 ngày lịch');
+  await expect(info.getByText(/Tổng thời gian:/)).toContainText('Tổng thời gian: 1 ngày lịch');
   await info.getByLabel('Đến ngày', { exact: true }).fill('2026-11-08');
-  await expect(info.getByRole('status')).toContainText('Tổng thời gian: 2 ngày lịch');
+  await expect(info.getByText(/Tổng thời gian:/)).toContainText('Tổng thời gian: 2 ngày lịch');
   await expect(draft.getByRole('button', { name: /Bước 2: Soạn đơn Word/ })).toBeDisabled();
   await expect(draft.getByRole('button', { name: 'Nộp cho quản lý' })).toHaveCount(0);
   await draft.getByRole('button', { name: 'Đóng hộp thoại', exact: true }).click();
@@ -817,7 +817,9 @@ test('Tạo đơn xin nghỉ: nghỉ theo ca chọn ca thực tế trong ngày, 
   await expect(shifts.getByRole('radio').nth(1)).toBeDisabled();
   await expect(shifts).toContainText('Đã có yêu cầu đang chờ duyệt');
   await shifts.getByRole('radio').nth(0).check();
-  await expect(form.getByRole('status').filter({ hasText: 'Thời lượng xin nghỉ' })).toContainText('4 giờ');
+  await expect(shifts.getByRole('radio').nth(0)).toBeChecked();
+  await expect(shifts.getByText('07:30 – 11:30 · 4 giờ', { exact: true })).toBeVisible();
+  await expect(form.getByRole('region', { name: 'Hạn mức nghỉ phép dự kiến' })).toContainText('0,5 ngày');
   await expect(submit).toBeDisabled();
   await form.getByLabel('Lý do xin nghỉ').fill('Có việc gia đình buổi sáng');
   await submit.dblclick();

@@ -111,6 +111,27 @@ export const staffingErrorCode = (error: unknown) => errorData(error).code;
 /** Vượt hạn mức nghỉ phép ở mọi luồng (đơn nghỉ, nháp Word, nghỉ theo ca, duyệt). */
 export const isQuotaExceeded = (error: unknown) => ['staffing.quota_exceeded', 'leave.quota_exceeded', 'schedule.quota_exceeded'].includes(staffingErrorCode(error) ?? '');
 
+export function leaveQuotaWarning(error: unknown): string {
+  if (!isQuotaExceeded(error)) return '';
+  const title = errorData(error).data?.title;
+  const period = typeof title === 'string' ? title.match(/^Tổng số ngày nghỉ (tháng \d{2}\/\d{4}|năm \d{4})/)?.[1] : undefined;
+  return period ? `Bạn đã vượt hạn mức nghỉ phép ${period}.` : 'Bạn đã vượt hạn mức nghỉ phép.';
+}
+
+/** Nội dung dành cho form nghỉ phép, dùng mã để chọn câu tiếng Việt. */
+export function leaveFormError(error: unknown): string {
+  if (!axios.isAxiosError(error)) return staffingError(error);
+  const { status, code } = errorData(error);
+  if (status === 403 || status === 404) return staffingError(error);
+  if (code && Object.hasOwn(messages, code)) return messages[code];
+  if (status === undefined) return 'Chưa kết nối được máy chủ. Vui lòng kiểm tra kết nối và thử lại.';
+  if (status >= 500) return 'Dịch vụ tạm thời gặp sự cố. Vui lòng kiểm tra trạng thái đơn trước khi thử lại.';
+  if (status === 400 || status === 422) return 'Thông tin nghỉ chưa hợp lệ. Vui lòng kiểm tra thời gian và lý do nghỉ.';
+  if (status === 409) return 'Dữ liệu đã thay đổi. Vui lòng tải lại trước khi thao tác tiếp.';
+  if (status === 401) return 'Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.';
+  return 'Chưa thực hiện được thao tác. Vui lòng thử lại.';
+}
+
 /**
  * 409 schedule.conflicts chỉ gồm vi phạm 8 giờ/ngày hoặc 48 giờ/tuần: BE chưa lưu gì, dữ liệu gửi đi bị từ chối
  * vì nội dung lịch. Manager được sửa và gửi lại ngay, không cần tải lại lịch như các xung đột cũ.

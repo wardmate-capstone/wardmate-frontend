@@ -8,7 +8,7 @@ import { addCalendarDays, vietnamToday } from '@/lib/calendarRules';
 import { DEFAULT_SHIFTS } from '@/lib/defaultStaffSchedule';
 import { vietnamIso } from '@/lib/staffingValidation';
 import { shiftChangeStatuses, workScheduleApi, type ScheduleSlot, type ShiftChange, type ShiftChangeStatus } from '@/lib/api/workSchedules';
-import { isQuotaExceeded, staffingError, staffingErrorCode } from '@/lib/api/staffingError';
+import { isQuotaExceeded, leaveFormError, leaveQuotaWarning, staffingError, staffingErrorCode } from '@/lib/api/staffingError';
 import { LeaveQuotaPreview, OfficerQuotaInline } from './LeaveQuotaPanels';
 import { calendarDate, scheduleDay, scheduleTime } from '@/lib/scheduleCalendar';
 import { formatMinutes, periodMinutes } from '@/lib/scheduleHours';
@@ -51,13 +51,21 @@ function shiftLeaveError(error: unknown, action: 'request' | 'decide'): string |
 
 /** Cán bộ xin nghỉ cho một ca của chính mình chưa bắt đầu. Chỉ gửi shiftId, version thật của ca và lý do. */
 export function RequestShiftChange({ slot, onClose }: { slot: ScheduleSlot; onClose: () => void }) {
+  const [quotaWarning, setQuotaWarning] = useState('');
   return <ActionForm title="Xin nghỉ theo ca" description="Gửi yêu cầu nghỉ cho ca làm việc đã được phân công." submitLabel="Gửi yêu cầu"
     fields={[{ name: 'reason', label: 'Lý do xin nghỉ', type: 'textarea', max: 2000, placeholder: 'Ví dụ: Có việc gia đình' }]}
     validate={() => Date.parse(slot.startsAt) <= Date.now() ? 'Ca làm việc đã bắt đầu nên không thể xin nghỉ. Vui lòng đóng hộp thoại và tải lại lịch.' : undefined}
-    submit={v => workScheduleApi.requestChange({ shiftId: slot.shiftId, expectedVersion: slot.shiftVersion, reason: v.reason })}
-    describeError={e => shiftLeaveError(e, 'request')} onClose={onClose}>
+    submit={v => {
+      setQuotaWarning('');
+      return workScheduleApi.requestChange({ shiftId: slot.shiftId, expectedVersion: slot.shiftVersion, reason: v.reason });
+    }}
+    describeError={e => {
+      const warning = leaveQuotaWarning(e);
+      setQuotaWarning(warning);
+      return warning ? '' : shiftLeaveError(e, 'request') ?? leaveFormError(e);
+    }} onClose={onClose}>
     <ShiftLeaveSummary start={slot.startsAt} end={slot.endsAt} />
-    <LeaveQuotaPreview startsAt={slot.startsAt} endsAt={slot.endsAt} />
+    <LeaveQuotaPreview startsAt={slot.startsAt} endsAt={slot.endsAt} serverWarning={quotaWarning} />
     <p role="note" className="flex gap-2 rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm leading-6 text-blue-900"><Info size={18} className="mt-0.5 shrink-0" aria-hidden="true" />Ca làm việc chỉ được hủy sau khi yêu cầu được quản lý phê duyệt. Bạn có thể hủy yêu cầu khi đang chờ duyệt.</p>
   </ActionForm>;
 }
@@ -83,6 +91,7 @@ export function useShiftLeaveRequest({ enabled, onSent, onClose }: { enabled: bo
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [quotaWarning, setQuotaWarning] = useState('');
   const lock = useRef(false);
   const validDay = /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= today;
   const active = enabled && validDay;
@@ -114,7 +123,7 @@ export function useShiftLeaveRequest({ enabled, onSent, onClose }: { enabled: bo
     if (!chosen || chosen.shift.version === undefined) { setError('Chọn một ca làm việc còn có thể xin nghỉ.'); return; }
     if (!reason.trim()) { setError('Vui lòng nhập lý do xin nghỉ.'); return; }
     if (Date.parse(chosen.shift.startsAtUtc) <= Date.now()) { setError('Ca làm việc đã bắt đầu nên không thể xin nghỉ. Vui lòng chọn ca khác.'); return; }
-    lock.current = true; setBusy(true); setError('');
+    lock.current = true; setBusy(true); setError(''); setQuotaWarning('');
     try {
       await workScheduleApi.requestChange({ shiftId: chosen.shift.id, expectedVersion: chosen.shift.version, reason: reason.trim() });
       await Promise.all(['staffing', 'workflow'].map(key => client.invalidateQueries({ queryKey: [key] })));
@@ -124,24 +133,26 @@ export function useShiftLeaveRequest({ enabled, onSent, onClose }: { enabled: bo
       // Giữ ngày, ca và lý do đã nhập; làm mới danh sách ca để hiện trạng thái mới. Không tự gửi lại với version mới.
       const status = axios.isAxiosError(e) ? e.response?.status : undefined;
       if (status === undefined || status === 404 || status === 409 || status >= 500) await Promise.all(['staffing', 'workflow'].map(key => client.invalidateQueries({ queryKey: [key] })));
-      setError(shiftLeaveError(e, 'request')?.replace(' vui lòng đóng hộp thoại và kiểm tra lại.', ' vui lòng kiểm tra lại ca bên trên.') ?? staffingError(e));
+      const warning = leaveQuotaWarning(e);
+      setQuotaWarning(warning);
+      if (!warning) setError(shiftLeaveError(e, 'request')?.replace(' vui lòng đóng hộp thoại và kiểm tra lại.', ' vui lòng kiểm tra lại ca bên trên.') ?? leaveFormError(e));
     } finally { lock.current = false; setBusy(false); }
   };
 
-  const body = <div className="space-y-5">
+  const body = <div className="space-y-3">
     <label className="staff-field sm:max-w-xs">Ngày nghỉ<DateField className={fieldClass} value={day} min={today} disabled={busy}
-      onChange={e => { setDay(e.target.value); setShiftId(''); setError(''); }} /></label>
+      onChange={e => { setDay(e.target.value); setShiftId(''); setError(''); setQuotaWarning(''); }} /></label>
     <fieldset className="space-y-3" disabled={busy}>
       <legend className="text-sm font-semibold text-slate-900">Chọn ca làm việc</legend>
       {!day ? <p className="text-sm text-slate-500">Chọn ngày để xem các ca đã được phân công cho bạn.</p>
         : !validDay ? <p role="alert" className="text-sm text-red-800">Chọn ngày nghỉ từ hôm nay trở đi.</p>
         : loading ? <div role="status" aria-label="Đang tải ca làm việc" className="grid gap-3 sm:grid-cols-2">{[0, 1].map(i => <div key={i} className="h-24 animate-pulse rounded-xl bg-slate-100" />)}</div>
-        : loadError ? <div role="alert" className="space-y-2 rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-900"><p>{staffingError(loadError.error)}</p><Button size="small" variant="outline" onClick={() => void Promise.all([shifts.refetch(), leaves.refetch(), pending.refetch()])}>Thử lại</Button></div>
+        : loadError ? <div role="alert" className="space-y-2 rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-900"><p>Chưa tải được ca làm hoặc yêu cầu nghỉ. Vui lòng thử lại.</p><Button size="small" variant="outline" onClick={() => void Promise.all([shifts.refetch(), leaves.refetch(), pending.refetch()])}>Thử lại</Button></div>
         : !options.length ? <p role="status" className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-700">Bạn không có ca làm việc trong ngày này. Vui lòng chọn ngày khác.</p>
         : <div role="radiogroup" aria-label={`Ca làm việc ngày ${calendarDate(day)}`} className="grid gap-3 sm:grid-cols-2">{options.map(option => {
           const selected = option.shift.id === shiftId && !option.blocked;
-          return <label key={option.shift.id} className={`flex min-h-24 items-start gap-3 rounded-xl border p-4 text-sm transition-colors ${option.blocked ? 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-500' : selected ? 'cursor-pointer border-red-700 bg-red-50/40 ring-1 ring-red-700' : 'cursor-pointer border-slate-200 bg-white hover:border-slate-300'}`}>
-            <input type="radio" name="shift-leave-shift" value={option.shift.id} checked={selected} disabled={Boolean(option.blocked)} onChange={() => { setShiftId(option.shift.id); setError(''); }} className="mt-1 size-4 shrink-0 accent-red-700" />
+          return <label key={option.shift.id} className={`flex min-h-16 items-start gap-2 rounded-xl border p-2.5 text-sm transition-colors ${option.blocked ? 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-500' : selected ? 'cursor-pointer border-red-700 bg-red-50/40 ring-1 ring-red-700' : 'cursor-pointer border-slate-200 bg-white hover:border-slate-300'}`}>
+            <input type="radio" name="shift-leave-shift" value={option.shift.id} checked={selected} disabled={Boolean(option.blocked)} onChange={() => { setShiftId(option.shift.id); setError(''); setQuotaWarning(''); }} className="mt-1 size-4 shrink-0 accent-red-700" />
             <span className="grid min-w-0 gap-1">
               <span className="font-semibold text-slate-900">{option.label}</span>
               <span className="tabular-nums text-slate-800">{scheduleTime(option.shift.startsAtUtc)} – {scheduleTime(option.shift.endsAtUtc)}{scheduleDay(option.shift.endsAtUtc) !== day ? ' (+1 ngày)' : ''} · {formatMinutes(option.minutes)}</span>
@@ -150,9 +161,8 @@ export function useShiftLeaveRequest({ enabled, onSent, onClose }: { enabled: bo
           </label>;
         })}</div>}
     </fieldset>
-    {chosen && <p role="status" className="rounded-xl bg-slate-50 p-3 text-sm text-slate-900">Thời lượng xin nghỉ: <strong className="tabular-nums">{formatMinutes(chosen.minutes)}</strong> ({chosen.label}, {calendarDate(day)})</p>}
-    {chosen && <LeaveQuotaPreview startsAt={chosen.shift.startsAtUtc} endsAt={chosen.shift.endsAtUtc} />}
-    <label className="staff-field">Lý do xin nghỉ<textarea rows={3} maxLength={2000} value={reason} disabled={busy} placeholder="Ví dụ: Có việc gia đình buổi sáng" className={fieldClass} onChange={e => { setReason(e.target.value); setError(''); }} /><span className="justify-self-end text-xs font-normal tabular-nums text-slate-500">{reason.length}/2000 ký tự</span></label>
+    {chosen && <LeaveQuotaPreview startsAt={chosen.shift.startsAtUtc} endsAt={chosen.shift.endsAtUtc} serverWarning={quotaWarning} />}
+    <label className="staff-field">Lý do xin nghỉ<textarea rows={2} maxLength={2000} value={reason} disabled={busy} placeholder="Ví dụ: Có việc gia đình buổi sáng" className={fieldClass} onChange={e => { setReason(e.target.value); setError(''); }} /><span className="justify-self-end text-xs font-normal tabular-nums text-slate-500">{reason.length}/2000 ký tự</span></label>
     {error && <p role="alert" className="whitespace-pre-line text-sm text-red-800">{error}</p>}
   </div>;
   const footer = <><Button variant="ghost" className="border border-slate-200 hover:text-slate-900" disabled={busy} onClick={onClose}>Đóng</Button>

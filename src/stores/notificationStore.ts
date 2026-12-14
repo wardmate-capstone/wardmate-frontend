@@ -24,6 +24,7 @@ function mergeById(incoming: NotificationDto[], current: NotificationDto[]) {
 
 interface NotificationStore {
   items: NotificationDto[];
+  recipientId: string | null;
   unreadCount: number;
   status: NotificationConnectionStatus;
   connection: HubConnection | null;
@@ -60,6 +61,7 @@ function disposeActiveConnection() {
 
 export const useNotificationStore = create<NotificationStore>((set, get) => ({
   items: [],
+  recipientId: null,
   unreadCount: 0,
   status: 'offline',
   connection: null,
@@ -86,7 +88,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
     activeUserId = userId;
     // Callback trễ của kết nối đã bị thay thế không được ghi vào store của tài khoản mới.
     const isDisposed = () => activeConnection !== connection;
-    set({ connection, status: 'connecting', items: [], unreadCount: 0 });
+    set({ connection, recipientId: userId, status: 'connecting', items: [], unreadCount: 0 });
 
     const loadInitialData = async () => {
       const [list, count] = await Promise.all([
@@ -193,6 +195,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
     disposeActiveConnection();
     set({
       connection: null,
+      recipientId: null,
       status: 'offline',
       items: [],
       unreadCount: 0,

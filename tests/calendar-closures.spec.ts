@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { authReply, mockWorkspaceAuth } from './fixtures/auth';
+import { mockWorkSchedules } from './fixtures/workSchedules';
 
 // Mock HTTP theo hợp đồng BE CalendarClosuresController/CalendarContracts.cs; không gọi BE thật.
 const id = (n: number) => `33333333-3333-4333-8333-${String(n).padStart(12, '0')}`;
@@ -176,7 +177,7 @@ test('IT Admin: tạo lịch nghỉ lễ cả năm — tab Cần thêm, nghỉ b
   const year = dialog.getByLabel('Năm áp dụng');
   await expect(year).toHaveValue('2027');
   await expect(dialog.getByRole('tab', { name: /Cần thêm/ })).toHaveAttribute('aria-selected', 'true');
-  const confirm = dialog.getByRole('button', { name: 'Xác nhận thêm 3 ngày', exact: true });
+  const confirm = dialog.getByRole('button', { name: 'Xác nhận thêm', exact: true });
   await expect(confirm).toBeEnabled();
   const panel = dialog.getByRole('tabpanel');
   await expect(panel.getByRole('row')).toHaveCount(4); // tiêu đề + 3 ngày
@@ -192,21 +193,24 @@ test('IT Admin: tạo lịch nghỉ lễ cả năm — tab Cần thêm, nghỉ b
   // Năm 2026: mọi ngày đã có/đã qua → không có gì để thêm, nút xác nhận khóa; có tab "Đã qua".
   await year.selectOption('2026');
   await expect(dialog.getByRole('tab', { name: /Đã qua/ })).toBeVisible();
-  await expect(panel).toContainText('Không có ngày cần thêm cho năm 2026');
+  await expect(dialog.getByRole('tab', { name: /Tất cả/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(panel.getByRole('row')).toHaveCount(preview2026.length + 1);
+  await expect(dialog.getByText('Không còn ngày lễ cần thêm', { exact: true })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Xác nhận thêm', exact: true })).toBeDisabled();
   await year.selectOption('2027');
 
-  // Bỏ nghỉ bù → xem trước lại theo tùy chọn mới, số ngày trên nút đổi theo.
-  await dialog.getByLabel('Nghỉ bù khi ngày lễ trùng Thứ Bảy, Chủ nhật').uncheck();
-  await expect(dialog.getByRole('button', { name: 'Xác nhận thêm 2 ngày', exact: true })).toBeEnabled();
+  // Bỏ nghỉ bù → xem trước lại theo tùy chọn mới, số ngày trong tab đổi theo.
+  await dialog.getByLabel('Nghỉ bù khi ngày lễ trùng cuối tuần').uncheck();
+  await expect(dialog.getByRole('button', { name: 'Xác nhận thêm', exact: true })).toBeEnabled();
+  await expect(dialog.getByRole('tab', { name: /Cần thêm/ })).toContainText('2');
   expect(calls.preview.some(q => q.includes('year=2027') && q.includes('includeSubstituteDays=false'))).toBe(true);
-  await dialog.getByLabel('Nghỉ bù khi ngày lễ trùng Thứ Bảy, Chủ nhật').check();
+  await dialog.getByLabel('Nghỉ bù khi ngày lễ trùng cuối tuần').check();
   for (const width of [1366, 390]) {
     await page.setViewportSize({ width, height: width > 1000 ? 768 : 844 });
     await expect(confirm).toBeInViewport();
     const box = await dialog.boundingBox();
     expect(box!.width).toBeLessThanOrEqual(width);
-    if (width > 1000) expect(box!.width).toBeGreaterThanOrEqual(900);
+    if (width > 1000) expect(box!.width).toBeLessThanOrEqual(672);
     await page.screenshot({ path: test.info().outputPath(`yearly-holidays-dialog-${width}.png`) });
   }
   await page.setViewportSize({ width: 1366, height: 768 });
@@ -239,11 +243,11 @@ test('IT Admin: lỗi khi tạo lịch giữ cấu hình, đọc lại xem trư�
   await page.goto('/admin?section=closures');
   await page.getByRole('button', { name: 'Tạo lịch nghỉ lễ cả năm', exact: true }).click({ timeout: 30000 });
   const dialog = page.getByRole('dialog', { name: 'Tạo lịch nghỉ lễ cả năm', exact: true });
-  await dialog.getByLabel('Nghỉ bù khi ngày lễ trùng Thứ Bảy, Chủ nhật').uncheck();
-  const confirm = dialog.getByRole('button', { name: 'Xác nhận thêm 2 ngày', exact: true });
+  await dialog.getByLabel('Nghỉ bù khi ngày lễ trùng cuối tuần').uncheck();
+  const confirm = dialog.getByRole('button', { name: 'Xác nhận thêm', exact: true });
   await confirm.click();
   await expect(dialog.getByRole('alert')).toContainText('Chỉ được đồng bộ lịch nghỉ cho năm 2026 hoặc 2027.');
-  await expect(dialog.getByLabel('Nghỉ bù khi ngày lễ trùng Thứ Bảy, Chủ nhật')).not.toBeChecked();
+  await expect(dialog.getByLabel('Nghỉ bù khi ngày lễ trùng cuối tuần')).not.toBeChecked();
 
   const previewsBefore = calls.preview.length;
   await confirm.click();
@@ -262,7 +266,7 @@ test('IT Admin: xem trước lỗi hoặc đang tải thì không cho xác nhậ
   await page.clock.setFixedTime(new Date('2026-11-18T02:00:00Z'));
   await mockWorkspaceAuth(page, ['IT_ADMIN'], ['iam.profile.read', 'workflow.calendar.manage']);
   let fail = true;
-  let release: () => void = () => undefined;
+  let release: (() => void) | undefined;
   await page.route('**/api/v1/staffing/closures/national/yearly/preview*', async route => {
     if (fail) return authReply(route, { status: 500, json: {} });
     await new Promise<void>(r => { release = r; });
@@ -276,8 +280,94 @@ test('IT Admin: xem trước lỗi hoặc đang tải thì không cho xác nhậ
   await expect(dialog.getByRole('button', { name: /^Xác nhận thêm/ })).toBeDisabled();
   fail = false;
   await dialog.getByRole('button', { name: /Thử lại/ }).click();
-  await expect(dialog.getByText('Đang lấy danh sách ngày lễ năm 2027…')).toBeVisible();
+  await expect(dialog.getByText('Đang tải ngày lễ năm 2027…')).toBeVisible();
   await expect(dialog.getByRole('button', { name: /^Xác nhận thêm/ })).toBeDisabled();
-  release();
-  await expect(dialog.getByRole('button', { name: 'Xác nhận thêm 3 ngày', exact: true })).toBeEnabled();
+  await expect.poll(() => Boolean(release)).toBe(true);
+  release?.();
+  await expect(dialog.getByRole('button', { name: 'Xác nhận thêm', exact: true })).toBeEnabled();
+});
+
+test('Ticker Manager hiển thị ngày nghỉ hiệu lực và hồ sơ quá hạn, giữ chuông trên điện thoại', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-18T02:00:00Z'));
+  await mockWorkspaceAuth(page, ['MANAGER'], ['iam.profile.read', 'workflow.staffing.read', 'workflow.assign.manage', 'workflow.dispatch.read', 'workflow.queue.read']);
+  await page.route('**/api/v1/users/me', route => authReply(route, { json: { id: id(901), username: 'manager.test', email: 'test@example.test', roles: ['MANAGER'], permissions: ['iam.profile.read', 'workflow.staffing.read', 'workflow.assign.manage', 'workflow.dispatch.read', 'workflow.queue.read'], wardId: id(5) } }));
+  await page.route('**/api/v1/manager/applications/assignment-summary', route => authReply(route, { json: { overdue: 3, unassignedSubmitted: 4, officers: [] } }));
+  await mockCalendar(page, { range: () => [
+    closure(1, '2026-11-20', null, null, { reason: 'Ngày nghỉ hiệu lực' }),
+    closure(2, '2026-11-20', 'P01', 'Phường', { reason: 'Tên khác cùng ngày' }),
+    closure(3, '2026-11-21', null, null, { cancelled: true, reason: 'Ngày nghỉ đã hủy' }),
+  ] });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1240, height: 850 });
+  await page.goto('/manager?section=closures');
+  const ticker = page.getByRole('navigation', { name: 'Thông báo nghiệp vụ' });
+  await expect(ticker.getByRole('link', { name: /Ngày nghỉ hiệu lực/ })).toHaveCount(1, { timeout: 30000 });
+  await expect(ticker.getByRole('link', { name: /Ngày nghỉ đã hủy|Tên khác cùng ngày/ })).toHaveCount(0);
+  await expect(ticker.getByRole('link', { name: /4 hồ sơ chờ điều phối/ })).toHaveAttribute('href', '/manager?section=dispatch');
+  await expect(ticker.getByRole('button', { name: /Tạm dừng/ })).toHaveCount(0);
+  await ticker.getByRole('link', { name: /3 hồ sơ quá hạn/ }).click();
+  await expect(page).toHaveURL(/section=applications&overdue=true/);
+  await expect(page.getByRole('button', { name: /Quá hạn tiền kiểm/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(ticker).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Thông báo/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('Ticker cán bộ chạy liên tục với một ngày nghỉ và mở đúng tháng khi trang lịch ngày nghỉ đã ẩn', async ({ page }) => {
+  await mockWorkSchedules(page);
+  await page.clock.setFixedTime(new Date('2026-12-14T02:00:00Z'));
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 1280, height: 850 });
+  let yearlyRequests = 0;
+  await page.route('**/api/v1/staffing/closures/yearly*', route => { yearlyRequests++; return authReply(route, { json: yearly(2026, []) }); });
+  await page.route('**/api/v1/staffing/closures?*', route => authReply(route, { json: [
+    closure(21, '2027-01-01', 'P01', 'Phường', { reason: 'Nghỉ tết dương lịch' }),
+    closure(22, '2027-01-01', null, null, { reason: 'Tết Dương lịch 2027' }),
+  ] }));
+  await page.goto('/officer?section=closures');
+  await expect(page).toHaveURL(/section=shifts&view=month/, { timeout: 30000 });
+  await expect(page.getByRole('button', { name: 'Lịch ngày nghỉ', exact: true })).toHaveCount(0);
+  expect(yearlyRequests).toBe(0);
+  const ticker = page.getByRole('navigation', { name: 'Thông báo nghiệp vụ' });
+  const holiday = ticker.getByRole('link', { name: /Tết Dương lịch 2027/ });
+  await expect(ticker.getByRole('link')).toHaveCount(1);
+  await expect(holiday).toHaveAttribute('href', '/officer?section=shifts&view=month&date=2027-01-01');
+  const track = ticker.locator('.header-announcement-track');
+  const animationState = () => track.evaluate(element => {
+    const { animationName, animationPlayState } = getComputedStyle(element);
+    return animationName === 'none' ? 'none' : animationPlayState;
+  });
+  await expect.poll(animationState).toBe('running');
+  const geometry = await track.evaluate(element => {
+    const css = getComputedStyle(element);
+    const width = element.firstElementChild!.getBoundingClientRect().width;
+    const duration = Number.parseFloat(css.animationDuration);
+    return { speed: width / duration, iterations: css.animationIterationCount, timing: css.animationTimingFunction, copies: element.children.length, width, viewportWidth: element.parentElement!.clientWidth };
+  });
+  expect(geometry.speed).toBeCloseTo(50, 1);
+  expect(geometry.iterations).toBe('infinite');
+  expect(geometry.timing).toBe('linear');
+  expect(geometry.copies).toBe(2);
+  expect(geometry.width).toBeGreaterThanOrEqual(geometry.viewportWidth - 1);
+  await ticker.hover();
+  await expect.poll(animationState).toBe('paused');
+  await page.mouse.move(0, 100);
+  await expect.poll(animationState).toBe('running');
+  await holiday.focus();
+  await expect(holiday).toBeFocused();
+  await expect.poll(animationState).toBe('paused');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(animationState).toBe('none');
+  await expect(ticker.getByRole('button', { name: /Tạm dừng/ })).toHaveCount(0);
+  await holiday.click();
+  await expect(page.getByRole('combobox', { name: 'Tháng làm việc' })).toHaveValue('01');
+  await expect(page.getByRole('combobox', { name: 'Năm làm việc' })).toHaveValue('2027');
+  await page.setViewportSize({ width: 768, height: 850 });
+  await expect(ticker).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 390, height: 850 });
+  await expect(ticker).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Thông báo/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

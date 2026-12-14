@@ -66,12 +66,13 @@ export function useOfficerActivity(input: OfficerActivityInput = {}, enabled = t
   });
 }
 
-export function useAssignmentSummary() {
+export function useAssignmentSummary(enabled = true, refetchInterval?: number) {
   const userId = useAuthStore((state) => state.user?.id);
   return useQuery({
     queryKey: ['workflow', 'manager', 'assignment-summary', userId],
     queryFn: ({ signal }) => workflowApi.getAssignmentSummary(signal),
-    enabled: Boolean(userId),
+    enabled: enabled && Boolean(userId),
+    refetchInterval,
   });
 }
 

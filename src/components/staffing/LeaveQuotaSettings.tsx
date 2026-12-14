@@ -67,12 +67,8 @@ export function GlobalLeaveQuotaView() {
   const current = query.data;
   const decreased = Boolean(current && pending && (pending.monthly < current.maxMonthlyDays || pending.yearly < current.maxYearlyDays));
   const changeYear = (value: number) => { operation.reset(); setPending(null); setYear(value); };
-  return <section className="admin-card min-w-0 space-y-5 p-4 sm:p-6" aria-labelledby="global-quota-heading">
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div className="max-w-2xl space-y-1"><h2 id="global-quota-heading" className="text-lg font-bold">Hạn mức nghỉ phép toàn hệ thống</h2>
-        <p className="text-sm text-slate-600">Đây là <strong>mức trần</strong> theo năm. Quản lý phường chỉ được đặt hạn mức của phường bằng hoặc thấp hơn mức này; hạn mức áp dụng cho cán bộ là mức thấp hơn giữa hạn mức phường và mức trần.</p></div>
-      <div className="flex flex-wrap items-end gap-2"><YearSelect year={year} onChange={changeYear} disabled={operation.busy} /><RefreshButton label="Làm mới hạn mức" loading={query.isFetching} onClick={() => { operation.reset(); void query.refetch(); }} /></div>
-    </div>
+  return <section className="admin-card min-w-0 space-y-4 p-4 sm:p-6" aria-label="Cấu hình hạn mức nghỉ phép">
+    <div className="flex flex-wrap items-end gap-2"><YearSelect year={year} onChange={changeYear} disabled={operation.busy} /><RefreshButton label="Làm mới hạn mức" loading={query.isFetching} onClick={() => { operation.reset(); void query.refetch(); }} /></div>
     {query.isPending ? <div aria-busy="true" aria-label="Đang tải hạn mức" className="space-y-3"><Skeleton className="h-20 rounded-xl" /><Skeleton className="h-28 rounded-xl" /></div>
       : query.isError ? <ErrorAlert onRetry={() => void query.refetch()}>{staffingError(query.error)}</ErrorAlert>
       : <>
