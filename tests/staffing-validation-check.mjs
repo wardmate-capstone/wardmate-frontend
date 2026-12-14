@@ -17,7 +17,6 @@ try {
   const { staffingFormSchema, validStaffingRange, validatePeriod, vietnamIso } = await server.ssrLoadModule('/src/lib/staffingValidation.ts');
   const hours = await server.ssrLoadModule('/src/lib/scheduleHours.ts');
   const { scheduleConflictText, scheduleHoursRuleText } = await server.ssrLoadModule('/src/lib/api/staffingError.ts');
-  const { defaultStaffSchedule } = await server.ssrLoadModule('/src/lib/defaultStaffSchedule.ts');
   const { closureInputSchema, closureReasonSchema, calendarClosuresApi } = await server.ssrLoadModule('/src/lib/api/calendarClosures.ts');
   const { api } = await server.ssrLoadModule('/src/lib/api/index.ts');
   const { vietnamToday, addCalendarDays } = await server.ssrLoadModule('/src/lib/calendarRules.ts');
@@ -56,36 +55,6 @@ try {
   check('default daily minutes', DEFAULT_DAILY_MINUTES, 480);
   check('default weekly minutes', DEFAULT_WEEKLY_MINUTES, 2400);
   check('default hours text has no 16:30', defaultWorkingHours.includes('16:30'), false);
-  const full = defaultStaffSchedule('2026-12-01', [officerId], [], [], [], { now });
-  const fullDay = full.filter(s => s.startsAt.startsWith('2026-12-08')).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-  check('default day has exactly two shifts', fullDay.length, 2);
-  check('default morning shift', `${fullDay[0].startsAt}|${fullDay[0].endsAt}`, `${vn('2026-12-08', '07:30')}|${vn('2026-12-08', '11:30')}`);
-  check('default afternoon shift', `${fullDay[1].startsAt}|${fullDay[1].endsAt}`, `${vn('2026-12-08', '13:00')}|${vn('2026-12-08', '17:00')}`);
-  check('default shifts have distinct ids', fullDay[0].shiftId !== fullDay[1].shiftId, true);
-  check('default day total 8h (lunch excluded)', fullDay.reduce((sum, s) => sum + hours.periodMinutes(s), 0), 480);
-  check('no default shift in lunch break', full.some(s => Date.parse(s.startsAt) < Date.parse(vn(s.startsAt.slice(0, 10), '13:00')) && Date.parse(s.endsAt) > Date.parse(vn(s.startsAt.slice(0, 10), '11:30'))), false);
-  check('full default week has 10 shifts', full.filter(s => hours.weekStartOf(s.startsAt.slice(0, 10)) === '2026-12-07').length, 10);
-  check('full default week is 40h', hours.weekMinutes(full, '2026-12-07'), 2400);
-  check('no weekend default shifts', full.some(s => [0, 6].includes(new Date(Date.parse(s.startsAt) + 7 * 3600000).getUTCDay())), false);
-  check('second fill adds no duplicates', defaultStaffSchedule('2026-12-01', [officerId], full, [], [], { now }).length, 0);
-  // Nghỉ phép trùng một ca (kể cả 1 giờ) → ngày còn 4 giờ < 8 giờ nên để trống cả ngày; không cắt ca.
-  const leaveDay = '2026-12-10';
-  const generated = defaultStaffSchedule('2026-12-01', [officerId], [], [{ officerId, startsAtUtc: vn(leaveDay, '07:30'), endsAtUtc: vn(leaveDay, '12:00') }, { officerId, startsAtUtc: vn('2026-12-11', '14:00'), endsAtUtc: vn('2026-12-11', '15:00') }], [], { now });
-  check('default schedule skips day below 8h after leave', generated.some(s => s.startsAt.startsWith('2026-12-10')), false);
-  check('default schedule skips day with short afternoon leave', generated.some(s => s.startsAt.startsWith('2026-12-11')), false);
-  check('default schedule keeps full days', generated.some(s => s.startsAt === vn('2026-12-09', '07:30')), true);
-  // Lịch mặc định không vượt 48 giờ/tuần: tuần 07–13/12 đã có ca Thứ Bảy 10 giờ → Thứ Hai–Năm (42 giờ) được tạo, Thứ Sáu (50 giờ) bị bỏ.
-  const saturday = { shiftId: 'sat', shiftVersion: 1, officerId, ...shift('2026-12-12', '07:00', '17:00') };
-  const capped = defaultStaffSchedule('2026-12-01', [officerId], [saturday], [], [], { now });
-  check('default schedule keeps Thursday under 48h', capped.some(s => s.startsAt === vn('2026-12-10', '13:00')), true);
-  check('default schedule skips Friday over 48h', capped.some(s => s.startsAt.startsWith('2026-12-11')), false);
-  check('default schedule weekly total within 48h', hours.weekMinutes([saturday, ...capped], '2026-12-07'), 42 * 60);
-  // Saturday 8h + 40h mặc định = đúng 48 giờ → vẫn tạo đủ.
-  const exact = defaultStaffSchedule('2026-12-01', [officerId], [{ ...saturday, ...shift('2026-12-12', '07:00', '15:00') }], [], [], { now });
-  check('default schedule allows exactly 48h', exact.filter(s => hours.weekStartOf(s.startsAt.slice(0, 10)) === '2026-12-07').length, 10);
-  // Tuần giao thoa 30/11–06/12: ca tháng trước 17 giờ + 3 × 8 = 41 giờ; thêm Thứ Sáu 04/12 thành 49 giờ nên bỏ.
-  const carried = defaultStaffSchedule('2026-12-01', [officerId], [], [], [], { now, carry: [{ shiftId: 'carry', shiftVersion: 1, officerId, ...shift('2026-11-30', '05:00', '22:00') }] });
-  check('default schedule counts carry shifts in week', carried.some(s => s.startsAt === vn('2026-12-03', '13:00')) && !carried.some(s => s.startsAt.startsWith('2026-12-04')), true);
   const period = (start, end, shift = false) => validatePeriod({ startsAt: start, endsAt: end }, shift, now);
   check('valid future shift', period('2026-11-02T08:00', '2026-11-02T16:30', true), undefined);
   check('24-hour shift allowed', period('2026-11-02T08:00', '2026-11-03T08:00', true), undefined);

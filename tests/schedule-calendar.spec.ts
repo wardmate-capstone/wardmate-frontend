@@ -30,65 +30,204 @@ async function publishCalendar(page: Page) {
   return dialog;
 }
 
-test('Xếp lịch hàng loạt: điền ca mặc định cho tất cả cán bộ vào ngày trống, lưu nháp, không tự công bố', async ({ page }) => {
+type BulkRequest = {
+  year: number; month: number; shifts: { start: string; end: string }[]; daysOfWeek: number[];
+  applyToAllOfficers: boolean; officerIds: string[]; saveDraft: boolean;
+  expectedVersion: number; baseFingerprint: string | null;
+};
+
+async function mockBulkAssign(page: Page) {
   const state = await mockWorkSchedules(page, true);
-  // Cán bộ 1 đã có ca ngày 10/11 → giữ nguyên, không điền thêm ngày đó.
-  state.slots.push({ shiftId: '12121212-1212-4121-8121-121212121212', officerId: ids.officer, startsAt: '2026-11-10T00:00:00+00:00', endsAt: '2026-11-10T10:00:00+00:00', shiftVersion: 1 });
+  const calls: BulkRequest[] = [];
+  const behavior = { changeOnSave: false, unavailableOnSave: false, noSlots: false, conflictOnPreview: false };
+  await page.route('**/api/v1/staffing/schedules/bulk-assign', async route => {
+    if (route.request().method() === 'OPTIONS') return authReply(route, { status: 204 });
+    const body = route.request().postDataJSON() as BulkRequest;
+    calls.push(body);
+    const month = body.year + '-' + String(body.month).padStart(2, '0') + '-01';
+    const revision = (version: number, slots: typeof state.slots) => ({
+      id: ids.monthly, month, status: 'DRAFT', version, baseFingerprint: state.fingerprint,
+      actorId: ids.manager, reason: 'Xếp lịch hàng loạt', publishedAtUtc: null, slots,
+    });
+    if (body.saveDraft && behavior.changeOnSave) {
+      behavior.changeOnSave = false;
+      state.fingerprint = 'B'.repeat(64);
+      state.draft = revision(4, state.slots);
+      return authReply(route, { status: 409, json: { code: 'schedule.changed' } });
+    }
+    if (body.saveDraft && behavior.unavailableOnSave) {
+      behavior.unavailableOnSave = false;
+      return authReply(route, { status: 503, json: { code: 'schedule.iam_unavailable' } });
+    }
+    if (!body.saveDraft && behavior.conflictOnPreview) {
+      return authReply(route, { status: 409, json: { code: 'schedule.conflicts', errors: ['SHIFT_OVERLAP'] } });
+    }
+    const officerIds = body.applyToAllOfficers ? [ids.officer, ids.officer2] : body.officerIds;
+    const officerSummaries = officerIds.map(officerId => {
+      const addedDays = behavior.noSlots ? 0 : body.month === 12 ? 3 : officerId === ids.officer ? 15 : 16;
+      return { officerId, fullName: officerId === ids.officer ? 'Cán bộ kiểm thử' : 'Cán bộ thứ hai',
+        addedDays, addedShifts: addedDays * 2, skippedDays: 0, statusText: addedDays ? 'Có thể xếp theo kết quả máy chủ' : 'Không thêm ca' };
+    });
+    const added = [
+      { shiftId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', officerId: officerIds[0], startsAt: '2026-11-09T00:30:00+00:00', endsAt: '2026-11-09T04:30:00+00:00', shiftVersion: 0 },
+      { shiftId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', officerId: officerIds[0], startsAt: '2026-11-09T06:00:00+00:00', endsAt: '2026-11-09T10:00:00+00:00', shiftVersion: 0 },
+    ];
+    const currentVersion = Number(state.draft?.version ?? 0);
+    if (body.saveDraft) {
+      expect(body.expectedVersion).toBe(currentVersion);
+      expect(body.baseFingerprint).toBe(state.fingerprint);
+      state.draft = revision(currentVersion + 1, [...state.slots, ...added]);
+    }
+    return authReply(route, { json: { month, baseFingerprint: state.fingerprint,
+      currentDraftVersion: body.saveDraft ? currentVersion + 1 : currentVersion,
+      totalAddedDays: officerSummaries.reduce((sum, officer) => sum + officer.addedDays, 0),
+      totalAddedShifts: officerSummaries.reduce((sum, officer) => sum + officer.addedShifts, 0),
+      officerSummaries, slots: body.saveDraft ? state.draft?.slots : [], closures: [], draft: body.saveDraft ? state.draft : null } });
+  });
+  return { state, calls, behavior };
+}
+
+async function openBulkDialog(page: Page) {
   await page.goto('/manager?section=shifts&view=month');
   await page.getByRole('button', { name: 'Xếp lịch hàng loạt', exact: true }).click({ timeout: 30000 });
-  const dialog = page.getByRole('dialog', { name: 'Xếp lịch hàng loạt', exact: true });
-  await expect(dialog).toContainText('Tự động xếp ca làm việc cho các cán bộ được chọn.');
-  await expect(dialog).toContainText('Ca sáng: 07:30–11:30');
-  await expect(dialog).toContainText('Ca chiều: 13:00–17:00');
-  // Không còn nút "Xem trước" và khối "Quy tắc xếp lịch": tick cán bộ là bảng dự kiến tự tính.
-  await expect(dialog.getByRole('button', { name: 'Xem trước', exact: true })).toHaveCount(0);
-  await expect(dialog.getByText('Quy tắc xếp lịch', { exact: true })).toHaveCount(0);
-  const officers = dialog.getByRole('group', { name: /Cán bộ áp dụng/ });
-  await expect(officers).toContainText('Cán bộ áp dụng (2/2)');
+  return page.getByRole('dialog', { name: 'Xếp lịch hàng loạt', exact: true });
+}
+
+test('Xếp lịch hàng loạt: cấu hình trong modal, preview theo API và lưu đúng bản nháp', async ({ page }) => {
+  const { state, calls } = await mockBulkAssign(page);
+  const dialog = await openBulkDialog(page);
   const save = dialog.getByRole('button', { name: 'Lưu bản nháp', exact: true });
-  await expect(dialog).toContainText('2 cán bộ · 62 ca làm việc');
-  // Bỏ chọn tất cả → không có bảng, không lưu được; chọn 1 người → tự tính riêng người đó.
+  await expect(dialog).toContainText('31 ngày · 62 ca làm việc');
+  expect(calls[0]).toEqual({ year: 2026, month: 11, shifts: [{ start: '07:30:00', end: '11:30:00' }, { start: '13:00:00', end: '17:00:00' }],
+    daysOfWeek: [1, 2, 3, 4, 5], applyToAllOfficers: true, officerIds: [], saveDraft: false, expectedVersion: 0, baseFingerprint: null });
+  await expect(dialog.getByRole('table')).toContainText('Có thể xếp theo kết quả máy chủ');
+
+  await dialog.getByRole('button', { name: 'Sửa ngày, giờ', exact: true }).click();
+  const editor = dialog.locator('#bulk-hours-editor');
+  const apply = editor.getByRole('button', { name: 'Áp dụng', exact: true });
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(save).toBeInViewport();
+  expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(save).toBeDisabled();
+  const afternoon = editor.getByRole('group', { name: 'Ca chiều' });
+  await afternoon.getByLabel('Bắt đầu').fill('11:00');
+  await expect(editor.getByText('Hai ca không được chồng giờ.')).toBeVisible();
+  await expect(apply).toBeDisabled();
+  await afternoon.getByLabel('Bắt đầu').fill('16:00');
+  await expect(editor.getByText('Tổng hai ca phải đủ ít nhất 8 giờ.')).toBeVisible();
+  await afternoon.getByLabel('Kết thúc').fill('15:30');
+  await expect(editor.getByText('Giờ kết thúc phải sau giờ bắt đầu.')).toBeVisible();
+  await editor.getByRole('button', { name: 'Khôi phục mặc định' }).click();
+  await expect(afternoon.getByLabel('Bắt đầu')).toHaveValue('13:00');
+  for (const day of ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu']) await editor.getByRole('button', { name: day, exact: true }).click();
+  await expect(editor.getByText('Chọn ít nhất một ngày làm việc.')).toBeVisible();
+  await expect(apply).toBeDisabled();
+  await editor.getByRole('button', { name: 'Chủ nhật' }).click();
+  await editor.getByRole('button', { name: 'Thứ Bảy' }).click();
+  await afternoon.getByLabel('Bắt đầu').fill('13:30');
+  await afternoon.getByLabel('Kết thúc').fill('17:30');
+  expect(calls).toHaveLength(1);
+  await expect(editor.getByRole('status')).toContainText('8 giờ / ngày');
+  await apply.click();
+  await expect(editor).toHaveCount(0);
+  await expect.poll(() => calls.at(-1)).toMatchObject({ daysOfWeek: [6, 0], shifts: [{ start: '07:30:00', end: '11:30:00' }, { start: '13:30:00', end: '17:30:00' }], saveDraft: false });
+
+  const officers = dialog.getByRole('group', { name: /Cán bộ áp dụng/ });
   await officers.getByLabel('Chọn tất cả').uncheck();
-  await expect(officers).toContainText('Cán bộ áp dụng (0/2)');
-  await expect(dialog.getByRole('table')).toHaveCount(0);
+  await expect(dialog.getByText('Chọn ít nhất một cán bộ.')).toBeVisible();
   await expect(save).toBeDisabled();
   await officers.getByLabel('Cán bộ thứ hai').check();
-  await expect(dialog).toContainText('1 cán bộ · 32 ca làm việc');
-  // Đổi tháng: tự tính lại theo tháng mới; đổi lại rồi chọn tất cả.
-  const monthSelect = dialog.getByLabel('Tháng xếp lịch');
-  await monthSelect.selectOption('2026-12');
-  await expect(dialog).toContainText('Tháng 12/2026');
-  await monthSelect.selectOption('2026-11');
-  await officers.getByLabel('Chọn tất cả').check();
-  await expect(officers).toContainText('Cán bộ áp dụng (2/2)');
-  // 06/11 09:00: ngày 06/11 đã bắt đầu → bỏ; còn 16 ngày Thứ Hai–Thứ Sáu (9–30/11), cán bộ 1 bỏ ngày 10/11.
-  await expect(dialog).toContainText('2 cán bộ · 62 ca làm việc');
-  const table = dialog.getByRole('table', { name: 'Số ca dự kiến thêm theo cán bộ' });
-  await expect(table.getByRole('columnheader')).toHaveText(['Cán bộ', 'Số ngày', 'Số ca']);
-  await expect(table.getByRole('row', { name: /Cán bộ kiểm thử/ })).toContainText('15');
-  await expect(table.getByRole('row', { name: /Cán bộ thứ hai/ })).toContainText('32');
-  await expect(save).toBeEnabled();
+  await expect(dialog).toContainText('16 ngày · 32 ca làm việc');
+  await dialog.getByLabel('Tháng xếp lịch').selectOption('2026-12');
+  await expect(dialog).toContainText('3 ngày · 6 ca làm việc');
+  await dialog.getByLabel('Tháng xếp lịch').selectOption('2026-11');
+  await expect(dialog).toContainText('16 ngày · 32 ca làm việc');
+  await page.setViewportSize({ width: 390, height: 844 });
   await expect(save).toBeInViewport();
-  const box = await dialog.boundingBox();
-  expect(box!.width).toBeGreaterThanOrEqual(640);
-  expect(box!.width).toBeLessThanOrEqual(720);
-  expect(state.requests.some(r => r.method !== 'GET')).toBe(false);
+  expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await save.dblclick();
+  await expect(dialog).toHaveCount(0);
+  expect(calls.filter(call => call.saveDraft)).toEqual([{ ...calls.at(-2), saveDraft: true, baseFingerprint: state.fingerprint }]);
+  expect(calls.at(-1)).toMatchObject({ applyToAllOfficers: false, officerIds: [ids.officer2], expectedVersion: 0, daysOfWeek: [6, 0] });
+  expect(state.requests.some(request => request.method === 'PUT' || request.path.endsWith('/publish'))).toBe(false);
+  await expect(page.getByText('Đã lưu bản nháp: thêm 32 ca cho 1 cán bộ tháng 11/2026.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: '1. Chọn cán bộ', exact: true })).toHaveValue(ids.officer2);
+  await expect(page.getByRole('button', { name: 'Ngày 09/11/2026, 2 ca', exact: true })).toBeVisible({ timeout: 15000 });
+});
+
+test('Xếp lịch hàng loạt: làm mới phiên bản khi 409 và chờ xác nhận lại sau lỗi 503', async ({ page }) => {
+  const { behavior, calls } = await mockBulkAssign(page);
+  behavior.changeOnSave = true;
+  behavior.unavailableOnSave = true;
+  const dialog = await openBulkDialog(page);
+  const save = dialog.getByRole('button', { name: 'Lưu bản nháp', exact: true });
+  await save.click();
+  await expect(dialog.getByRole('alert')).toContainText('Lịch tháng vừa thay đổi');
+  await expect(save).toBeEnabled();
+  expect(calls.filter(call => call.saveDraft)).toHaveLength(1);
+  expect(calls.at(-1)?.saveDraft).toBe(false);
+  await save.click();
+  await expect(dialog.getByRole('alert')).toContainText('Kết nối dịch vụ tạm thời gián đoạn');
+  await expect(save).toBeDisabled();
+  expect(calls.at(-1)).toMatchObject({ saveDraft: true, expectedVersion: 4, baseFingerprint: 'B'.repeat(64) });
+  await dialog.getByRole('button', { name: 'Tải lại xem trước' }).click();
+  await expect(save).toBeEnabled();
+  expect(calls.filter(call => call.saveDraft)).toHaveLength(2);
   await save.click();
   await expect(dialog).toHaveCount(0);
-  const draft = state.requests.find(r => r.method === 'PUT' && r.path.endsWith('/schedules/2026-11-01/draft'))!.body as { slots: { officerId: string; startsAt: string; endsAt: string }[]; reason: string; expectedVersion: number };
-  expect(draft.slots).toHaveLength(64);
-  expect(draft.expectedVersion).toBe(0);
-  expect(draft.reason).toBe('Xếp lịch hàng loạt tháng 11/2026 cho 2 cán bộ');
-  expect(draft.slots.filter(s => s.startsAt.startsWith('2026-11-10') && s.officerId === ids.officer)).toHaveLength(1);
-  const perDay = new Map<string, number>();
-  draft.slots.forEach(s => { const key = `${s.officerId}:${new Date(Date.parse(s.startsAt) + 7 * 3600000).toISOString().slice(0, 10)}`; perDay.set(key, (perDay.get(key) ?? 0) + 1); });
-  expect(Math.max(...perDay.values())).toBeLessThanOrEqual(2);
-  expect(draft.slots.every(s => ![0, 6].includes(new Date(Date.parse(s.startsAt) + 7 * 3600000).getUTCDay()) || s.startsAt.startsWith('2026-11-07'))).toBe(true);
-  expect(state.requests.some(r => r.path.endsWith('/publish'))).toBe(false);
-  await expect(page.getByText('Đã lưu bản nháp: thêm 62 ca cho 2 cán bộ tháng 11/2026.', { exact: false })).toBeVisible();
-  await expect(page.getByRole('combobox', { name: '1. Chọn cán bộ', exact: true })).toHaveValue(ids.officer);
-  await expect(page.getByRole('button', { name: 'Ngày 09/11/2026, 2 ca', exact: true })).toBeVisible({ timeout: 15000 });
-  await expect(page.getByRole('button', { name: 'Xác nhận công bố lịch', exact: true })).toBeEnabled();
+  expect(calls.filter(call => call.saveDraft)).toHaveLength(3);
+});
+
+test('Xếp lịch hàng loạt: chặn kết quả rỗng và đưa về lịch tháng khi có xung đột', async ({ page }) => {
+  const { state, calls, behavior } = await mockBulkAssign(page);
+  behavior.noSlots = true;
+  const dialog = await openBulkDialog(page);
+  await expect(dialog).toContainText('Không có ngày trống phù hợp để thêm ca.');
+  await expect(dialog.getByRole('button', { name: 'Lưu bản nháp' })).toBeDisabled();
+  behavior.conflictOnPreview = true;
+  await dialog.getByLabel('Tháng xếp lịch').selectOption('2026-12');
+  await expect(dialog.getByRole('alert')).toContainText('Lịch tháng có ca xung đột.');
+  await dialog.getByRole('button', { name: 'Mở lịch tháng để xử lý' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByLabel('Tháng làm việc')).toHaveValue('12');
+  await expect.poll(() => state.requests.some(request => request.method === 'GET' && request.path.endsWith('/schedules/2026-12-01'))).toBe(true);
+  expect(calls.some(call => call.saveDraft)).toBe(false);
+});
+
+test('Xếp lịch hàng loạt: bỏ preview đến muộn khi đổi tháng và chống gọi trùng cấu hình', async ({ page }) => {
+  const { calls } = await mockBulkAssign(page);
+  let releaseDecember: (() => void) | undefined;
+  await page.route('**/api/v1/staffing/schedules/bulk-assign', async route => {
+    if (route.request().method() === 'POST' && route.request().postDataJSON().month === 12) {
+      await new Promise<void>(resolve => { releaseDecember = resolve; });
+      const request = route.request().postDataJSON() as BulkRequest;
+      const summary = { officerId: ids.officer, fullName: 'Cán bộ kiểm thử', addedDays: 3, addedShifts: 6, skippedDays: 0, statusText: 'Kết quả tháng trước' };
+      await authReply(route, { json: { month: request.year + '-12-01', baseFingerprint: 'C'.repeat(64), currentDraftVersion: 9,
+        totalAddedDays: 3, totalAddedShifts: 6, officerSummaries: [summary], slots: [], closures: [], draft: null } }).catch(() => undefined);
+    } else await route.fallback();
+  });
+  const dialog = await openBulkDialog(page);
+  const save = dialog.getByRole('button', { name: 'Lưu bản nháp' });
+  await expect(dialog).toContainText('31 ngày · 62 ca làm việc');
+  await dialog.getByLabel('Tháng xếp lịch').selectOption('2026-12');
+  try {
+    await expect.poll(() => Boolean(releaseDecember)).toBe(true);
+    await expect(save).toBeDisabled();
+    await expect(dialog).not.toContainText('31 ngày · 62 ca làm việc');
+    await dialog.getByLabel('Tháng xếp lịch').selectOption('2026-11');
+    const officers = dialog.getByRole('group', { name: /Cán bộ áp dụng/ });
+    await officers.getByLabel('Chọn tất cả').uncheck();
+    await officers.getByLabel('Cán bộ thứ hai').check();
+    await expect(dialog).toContainText('16 ngày · 32 ca làm việc');
+  } finally {
+    releaseDecember?.();
+  }
+  await expect(save).toBeEnabled();
+  await expect(dialog).not.toContainText('Kết quả tháng trước');
+  expect(calls.filter(call => call.month === 11 && !call.applyToAllOfficers)).toHaveLength(1);
+  expect(calls.at(-1)).toMatchObject({ month: 11, officerIds: [ids.officer2], saveDraft: false });
 });
 
 test('Chọn cán bộ trước tháng; sửa giờ và công bố giữ đủ lịch người khác', async ({ page }) => {

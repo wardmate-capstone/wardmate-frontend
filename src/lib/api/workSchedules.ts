@@ -35,6 +35,22 @@ const revisionSchema = z.object({ id: guid, month: date, status: z.enum(['DRAFT'
   actorId: guid, reason: z.string(), publishedAtUtc: time.nullable(), slots: z.array(slotSchema) })
   .refine(r => r.status === 'BASELINE' || r.baseFingerprint.length === 64, 'Phiên bản lịch thiếu dấu xác minh.');
 export type ScheduleRevision = z.infer<typeof revisionSchema>;
+export const MAX_MONTHLY_SCHEDULE_SLOTS = 2000;
+const shiftClock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const bulkShift = z.object({ start: shiftClock, end: shiftClock });
+const bulkScheduleSchema = z.object({
+  year: z.number().int().min(2000).max(2099), month: z.number().int().min(1).max(12),
+  shifts: z.tuple([bulkShift, bulkShift]), daysOfWeek: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+  applyToAllOfficers: z.boolean(), officerIds: z.array(guid),
+}).refine(input => input.applyToAllOfficers ? input.officerIds.length === 0 : input.officerIds.length > 0);
+export type BulkScheduleInput = z.infer<typeof bulkScheduleSchema>;
+const bulkScheduleResult = z.object({
+  month: monthSchema, baseFingerprint: hash, currentDraftVersion: natural,
+  totalAddedDays: natural, totalAddedShifts: natural,
+  officerSummaries: z.array(z.object({ officerId: guid, fullName: z.string().nullish(), addedDays: natural, addedShifts: natural, skippedDays: natural, statusText: z.string().nullish() })),
+  draft: revisionSchema.nullable(),
+});
+type BulkScheduleAction = { saveDraft: false; signal?: AbortSignal } | { saveDraft: true; expectedVersion: number; baseFingerprint: string };
 const monthlySchema = z.object({ month: date, slots: z.array(slotSchema), baseFingerprint: hash, draft: revisionSchema.nullable(),
   leaves: z.array(z.object({ id: guid, officerId: guid, startsAtUtc: time, endsAtUtc: time })),
   closures: z.array(z.object({ id: guid, closureDate: date, wardCode: z.string().nullable() })),
@@ -137,8 +153,32 @@ export const workScheduleApi = {
     const result = await read(`/schedules/${monthSchema.parse(month)}/preview`, z.object({ month: date, slots: z.array(slotSchema), closures: z.array(date), conflicts: z.array(z.string()), baseFingerprint: hash }), signal, copyFrom ? { copyFrom: monthSchema.parse(copyFrom) } : undefined);
     if (result.month !== month) throw new Error('Bản xem trước không khớp tháng đã chọn.'); return result;
   },
+  bulkAssign: async (input: BulkScheduleInput, action: BulkScheduleAction) => {
+    const config = bulkScheduleSchema.parse(input);
+    const expectedVersion = action.saveDraft ? natural.parse(action.expectedVersion) : 0;
+    const baseFingerprint = action.saveDraft ? hash.parse(action.baseFingerprint) : null;
+    // Workflow binds these clocks as .NET TimeOnly (OpenAPI format: time).
+    const shifts = config.shifts.map(({ start, end }) => ({ start: start + ':00', end: end + ':00' }));
+    const response = await api.post(path('/schedules/bulk-assign'), { ...config, shifts, saveDraft: action.saveDraft, expectedVersion, baseFingerprint },
+      { signal: action.saveDraft ? undefined : action.signal });
+    const parsed = bulkScheduleResult.safeParse(response.data);
+    if (!parsed.success) throw new Error('Máy chủ trả về dữ liệu xếp lịch không hợp lệ.');
+    const result = parsed.data;
+    const month = String(config.year) + '-' + String(config.month).padStart(2, '0') + '-01';
+    if (result.month !== month) throw new Error('Kết quả xếp lịch không khớp tháng đang chọn.');
+    if (action.saveDraft) {
+      const draft = result.draft;
+      if (!draft || draft.month !== month || draft.status !== 'DRAFT' || draft.version <= expectedVersion ||
+        draft.version !== result.currentDraftVersion || draft.baseFingerprint !== result.baseFingerprint || result.baseFingerprint !== baseFingerprint) {
+        throw new Error('Máy chủ chưa xác nhận đúng bản nháp. Hãy đọc lại bản xem trước.');
+      }
+    } else if (result.draft !== null) {
+      throw new Error('Kết quả xem trước không đúng chế độ yêu cầu.');
+    }
+    return result;
+  },
   saveMonth: async (month: string, input: { expectedVersion: number; baseFingerprint: string; slots: ScheduleSlot[]; reason: string }) => {
-    const result = await write('put', `/schedules/${monthSchema.parse(month)}/draft`, z.object({ expectedVersion: natural, baseFingerprint: hash, slots: z.array(slotSchema).max(500), reason }).parse(input), revisionSchema);
+    const result = await write('put', `/schedules/${monthSchema.parse(month)}/draft`, z.object({ expectedVersion: natural, baseFingerprint: hash, slots: z.array(slotSchema).max(MAX_MONTHLY_SCHEDULE_SLOTS), reason }).parse(input), revisionSchema);
     if (result.month !== month || result.status !== 'DRAFT' || result.version !== input.expectedVersion + 1 || result.baseFingerprint !== input.baseFingerprint) throw new Error('Máy chủ chưa xác nhận đúng bản nháp tháng. Vui lòng đọc lại lịch.'); return result;
   },
   publish: async (month: string, input: { revisionId: string; expectedVersion: number; allowClosure: boolean; reason: string }) => {

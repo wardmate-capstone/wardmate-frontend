@@ -8,7 +8,7 @@ import { z } from 'zod';
 import axios from 'axios';
 import { Button, Modal } from '@/components/ui';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
-import { workScheduleApi, type ScheduleRevision, type ScheduleSlot } from '@/lib/api/workSchedules';
+import { MAX_MONTHLY_SCHEDULE_SLOTS, workScheduleApi, type ScheduleRevision, type ScheduleSlot } from '@/lib/api/workSchedules';
 import { isHoursOnlyConflict, scheduleConflictText } from '@/lib/api/staffingError';
 import { addCalendarDays } from '@/lib/calendarRules';
 import { calendarDate, calendarDays, replaceScheduleDays, sameSchedule, scheduleDay, scheduleTime } from '@/lib/scheduleCalendar';
@@ -61,7 +61,12 @@ export function MonthlyScheduleView({ onRequestChange, initialDate }: { onReques
     {manager && <QueryState query={directory} />}
     {bulkNotice && <p aria-live="polite" className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">{bulkNotice}</p>}
     {!officerId ? <div className="staff-state"><p className="font-semibold">Chọn cán bộ để xem và xếp lịch tháng.</p><p>Bấm ngày để đặt giờ. Ngày có ca cần tổng tối thiểu 8 giờ; mỗi tuần (Thứ Hai–Chủ nhật) tối đa 48 giờ.</p></div> : <CalendarLoader key={`${officerId}:${month}:${generation}`} officerId={officerId} confirmationTarget={confirmationTarget} month={month + '-01'} name={name} onDirty={setDirty} onBusy={setBusy} onRequestChange={onRequestChange} onPublished={() => { setDirty(false); setBusy(false); setGeneration(g => g + 1); }} move={move} />}
-    {bulk && <BulkScheduleDialog initialMonth={month} months={scheduleMonths()} officers={officers.map(o => ({ id: o.id, label: o.fullName || o.username }))} name={name} onClose={() => setBulk(false)}
+    {bulk && <BulkScheduleDialog initialMonth={month} months={scheduleMonths()} officers={officers.map(o => ({ id: o.id, label: o.fullName || o.username }))} onClose={() => setBulk(false)}
+      onReviewMonth={(targetMonth, targetOfficer) => {
+        setBulk(false); setMonth(targetMonth.slice(0, 7));
+        if (targetOfficer) setOfficer(targetOfficer);
+        setGeneration(g => g + 1);
+      }}
       onSaved={result => { setBulk(false); setMonth(result.month.slice(0, 7)); if (!officerId && result.firstOfficerId) setOfficer(result.firstOfficerId); setGeneration(g => g + 1);
         setBulkNotice(`Đã lưu bản nháp: thêm ${result.shifts} ca cho ${result.officers} cán bộ tháng ${Number(result.month.slice(5, 7))}/${result.month.slice(0, 4)}. Chọn từng cán bộ để kiểm tra, sau đó bấm "Xác nhận công bố lịch" để áp dụng.`); }} />}
     {guard.confirmation}
@@ -315,7 +320,7 @@ function DayEditor({ day, rows, official, all, data, officerId, name, onSave, on
     const personal = merged.filter(s => s.officerId === officerId).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
     if (personal.some((s, i) => i > 0 && Date.parse(s.startsAt) < Date.parse(personal[i - 1].endsAt))) { form.setError('root', { message: 'Các ca làm bị trùng giờ. Kiểm tra cả ca qua ngày hôm sau.' }); return; }
     if (result.some(s => data.leaves.some(l => l.officerId === officerId && Date.parse(l.startsAtUtc) < Date.parse(s.endsAt) && Date.parse(l.endsAtUtc) > Date.parse(s.startsAt)))) { form.setError('root', { message: 'Giờ làm trùng với thời gian nghỉ phép đã duyệt.' }); return; }
-    if (merged.filter(s => scheduleDay(s.startsAt).slice(0, 7) === day.slice(0, 7)).length > 500) { form.setError('root', { message: 'Lịch phường vượt quá 500 ca trong tháng.' }); return; }
+    if (merged.filter(s => scheduleDay(s.startsAt).slice(0, 7) === day.slice(0, 7)).length > MAX_MONTHLY_SCHEDULE_SLOTS) { form.setError('root', { message: 'Lịch phường vượt quá ' + MAX_MONTHLY_SCHEDULE_SLOTS.toLocaleString('vi-VN') + ' ca trong tháng.' }); return; }
     if (result.length > MAX_DAILY_SHIFTS && !sameSchedule(official, result)) { form.setError('root', { message: `Ngày ${calendarDate(day)} có ${result.length} ca. Mỗi cán bộ chỉ được xếp tối đa ${MAX_DAILY_SHIFTS} ca làm việc mỗi ngày; hãy bỏ bớt ca.` }); return; }
     const hours = hoursIssue(result);
     if (hours) { form.setError('root', { message: hours }); return; }
