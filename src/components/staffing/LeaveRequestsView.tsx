@@ -13,9 +13,9 @@ import { LeaveTemplatesDialog } from './LeaveTemplatesDialog';
 import { PersonalLeaveListToolbar, PersonalLeaveTable } from './PersonalLeaveList';
 import { ShiftChangesView } from './ShiftChangesView';
 import { LeaveQuotaPreview, useLeaveQuotaAssessment } from './LeaveQuotaPanels';
-import { DEFAULT_DAILY_MINUTES } from '@/lib/defaultStaffSchedule';
+import { loadApprovedShiftChanges } from '@/lib/leaveDayEstimate';
 import { leaveActionError } from '@/lib/api/staffingError';
-import { ActionForm, dateText, fieldClass, QueryState, StaffStatus, statusText, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
+import { ActionForm, dateText, fieldClass, QueryState, searchStaffName, StaffStatus, statusText, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
 import { useClientPagination } from '@/hooks/useClientPagination';
 
 const decisionCopy: Record<string, { title: string; description: string; submit: string }> = {
@@ -25,7 +25,6 @@ const decisionCopy: Record<string, { title: string; description: string; submit:
 };
 const timelineText: Record<string, string> = { APPROVED: 'Đã phê duyệt', REJECTED: 'Đã từ chối', CANCELLED: 'Đã hủy', PENDING: 'Chờ duyệt' };
 const leaveStatuses: Leave['status'][] = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'];
-const searchName = (value: string) => value.toLocaleLowerCase('vi-VN').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').trim();
 const submittedAt = (leave: Leave) => Date.parse(leave.createdAtUtc ?? '') || 0;
 const decisionSuccess: Record<string, string> = { APPROVED: 'Đã duyệt đơn nghỉ phép.', REJECTED: 'Đã từ chối đơn nghỉ phép.', CANCELLED: 'Đã hủy đơn nghỉ phép.' };
 const initialsOf = (value: string) => value.trim().split(/\s+/).filter(Boolean).slice(-2).map(w => w[0]?.toUpperCase()).join('') || 'CB';
@@ -44,8 +43,8 @@ function LeaveDetail({ id, name, onClose }: { id: string; name: (id: string) => 
   const shifts = useStaffQuery(['shift-impact', id], signal => workScheduleApi.shiftImpact(id, signal), manage && query.isSuccess);
   // Nghỉ theo ca đã duyệt là một OfficerLeave không kèm Word; BE gắn leaveId lên yêu cầu nghỉ theo ca APPROVED. Chỉ khi tìm thấy liên kết này mới gọi là "Nghỉ theo ca".
   const noDocx = query.data?.hasSubmittedDocx === false;
-  const sources = useStaffQuery(['leave-shift-source'], signal => workScheduleApi.changes(1, 'APPROVED', signal), query.isSuccess && noDocx);
-  const shiftSource = noDocx ? sources.data?.items.find(c => c.leaveId?.toLowerCase() === id.toLowerCase()) : undefined;
+  const sources = useStaffQuery(['leave-shift-source'], loadApprovedShiftChanges, query.isSuccess && noDocx);
+  const shiftSource = noDocx ? sources.data?.find(c => c.leaveId?.toLowerCase() === id.toLowerCase()) : undefined;
   const [assign, setAssign] = useState<DispatchApplication>();
   const [word, setWord] = useState(false);
   const [decision, setDecision] = useState<{ leave: Leave; value: string }>();
@@ -80,7 +79,7 @@ function LeaveDetail({ id, name, onClose }: { id: string; name: (id: string) => 
 
   return <Modal open title="Chi tiết nghỉ phép" headerAside={headerAside} footer={footer}
     className="sm:max-h-[90dvh] sm:max-w-[42rem]" bodyClassName="space-y-3 p-4 sm:p-5" headerClassName="px-4 py-3 pr-16" footerClassName="px-4 py-3" onOpenChange={v => !v && onClose()}>
-    <QueryState query={query} />
+    <QueryState describeError={leaveActionError} query={query} />
     {shown && item && <>
       <div className="flex items-center gap-3">
         <UserAvatar initials={initialsOf(officerName)} className="size-10 rounded-full bg-red-50 text-sm font-semibold text-red-800" />
@@ -121,12 +120,12 @@ function LeaveDetail({ id, name, onClose }: { id: string; name: (id: string) => 
         : noDocx && !shiftSource && !sources.isPending && <p className="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-600">Đơn này không kèm tệp Word.</p>}
 
       {manage && item.status === 'PENDING' && <LeaveQuotaPreview assessment={approvalQuota} />}
-      {manage && <><section className="space-y-3"><h3 className="text-sm font-semibold text-slate-950">Ca bị ảnh hưởng</h3><p className="text-sm text-slate-600">Giữ nguyên ca gốc; thời gian nghỉ chỉ ảnh hưởng phần giao nhau.</p><QueryState query={shifts} empty={!shifts.data?.length} />{!shifts.isError && shifts.data?.map(row => <div key={row.shiftId} className="rounded-lg border border-slate-200 p-3 text-sm"><p>Ca gốc: {dateText(row.shiftStartsAtUtc)} — {dateText(row.shiftEndsAtUtc)}</p><p className="mt-2 font-semibold">Phần nghỉ: {dateText(row.overlapStartsAtUtc)} — {dateText(row.overlapEndsAtUtc)}</p></div>)}</section>
-        <section className="space-y-3"><h3 className="text-sm font-semibold text-slate-950">Hồ sơ cần xem xét bàn giao</h3><p className="text-sm text-slate-600">Hồ sơ cán bộ đang giữ, không phải dự báo theo ngày nghỉ. Duyệt nghỉ không tự chuyển hồ sơ.</p><QueryState query={impact} empty={!impact.data?.length} />{!impact.isError && impact.data?.map(app => <div key={app.id} className="rounded-lg border border-slate-200 p-3"><p className="break-words text-sm">{app.applicationCode || app.id} · {app.procedureTitle}</p>{can('workflow.dispatch.write') && <Button variant="outline" className="mt-3" onClick={() => setAssign(app)}>Bàn giao hồ sơ</Button>}</div>)}</section></>}
+      {manage && <><section className="space-y-3"><h3 className="text-sm font-semibold text-slate-950">Ca bị ảnh hưởng</h3><p className="text-sm text-slate-600">Giữ nguyên ca gốc; thời gian nghỉ chỉ ảnh hưởng phần giao nhau.</p><QueryState describeError={leaveActionError} query={shifts} empty={!shifts.data?.length} />{!shifts.isError && shifts.data?.map(row => <div key={row.shiftId} className="rounded-lg border border-slate-200 p-3 text-sm"><p>Ca gốc: {dateText(row.shiftStartsAtUtc)} — {dateText(row.shiftEndsAtUtc)}</p><p className="mt-2 font-semibold">Phần nghỉ: {dateText(row.overlapStartsAtUtc)} — {dateText(row.overlapEndsAtUtc)}</p></div>)}</section>
+        <section className="space-y-3"><h3 className="text-sm font-semibold text-slate-950">Hồ sơ cần xem xét bàn giao</h3><p className="text-sm text-slate-600">Hồ sơ cán bộ đang giữ, không phải dự báo theo ngày nghỉ. Duyệt nghỉ không tự chuyển hồ sơ.</p><QueryState describeError={leaveActionError} query={impact} empty={!impact.data?.length} />{!impact.isError && impact.data?.map(app => <div key={app.id} className="rounded-lg border border-slate-200 p-3"><p className="break-words text-sm">{app.applicationCode || app.id} · {app.procedureTitle}</p>{can('workflow.dispatch.write') && <Button variant="outline" className="mt-3" onClick={() => setAssign(app)}>Bàn giao hồ sơ</Button>}</div>)}</section></>}
 
       <section aria-labelledby={`leave-history-${id}`} className="space-y-3">
         <h3 id={`leave-history-${id}`} className="text-sm font-semibold text-slate-950">Tiến trình xử lý</h3>
-        <QueryState query={history} />
+        <QueryState describeError={leaveActionError} query={history} />
         {history.isSuccess && <ol className="relative space-y-4 border-l border-slate-200 pl-5">
           {item.createdAtUtc && <li className="relative">
             <span aria-hidden="true" className="absolute -left-[1.6rem] top-1 size-3 rounded-full border-2 border-white bg-slate-400 ring-1 ring-slate-300" />
@@ -198,7 +197,7 @@ export function LeaveRequestsView({ initialLeaveId, createActionTarget, initialT
   const officerOptions = [...new Set([...(directory.data ?? []).filter(person => person.roles.includes('FRONT_DESK_OFFICER')).map(person => person.id), ...orders.map(item => item.officerId)])]
     .sort((a, b) => name(a).localeCompare(name(b), 'vi'));
   const visibleOrders = manager ? orders.filter(item => (!officerFilter || item.officerId === officerFilter)
-    && (!statusFilter || item.status === statusFilter) && searchName(name(item.officerId)).includes(searchName(search)))
+    && (!statusFilter || item.status === statusFilter) && searchStaffName(name(item.officerId)).includes(searchStaffName(search)))
     .sort((a, b) => Number(b.status === 'PENDING') - Number(a.status === 'PENDING') || submittedAt(b) - submittedAt(a) || a.id.localeCompare(b.id)) : orders;
   const leavePager = useClientPagination(visibleOrders, 10, JSON.stringify([from, to, search, officerFilter, statusFilter]));
   const leavePagination = leavePager.paged && <Pagination className="staff-pager" page={leavePager.page} total={leavePager.total} pageSize={leavePager.pageSize} onPageChange={leavePager.setPage} unit="đơn" label="Phân trang đơn nghỉ phép" />;
@@ -227,7 +226,7 @@ export function LeaveRequestsView({ initialLeaveId, createActionTarget, initialT
     return <section className="admin-card min-w-0 space-y-5 p-4 sm:p-6" aria-label="Danh sách đơn nghỉ phép">
       {canRequestLeave && createActionTarget && createPortal(createAction, createActionTarget)}
       {canRequestLeave && tab === 'drafts' && !draftsReady && switcher}
-      {canRequestLeave && <QueryState query={capabilities} />}
+      {canRequestLeave && <QueryState describeError={leaveActionError} query={capabilities} />}
       {tab === 'drafts' && draftsReady && capabilities.data && <LeaveDraftsView capabilities={capabilities.data}
         createOpen={createOpen} createAction={createAction} switcher={switcher} templateAction={templateAction} onCreateClose={() => setCreateOpen(false)}
         onSubmitted={id => { setTab('submitted'); setSelected(id); }} onShiftLeaveSent={() => setTab('shifts')} />}
@@ -244,7 +243,7 @@ export function LeaveRequestsView({ initialLeaveId, createActionTarget, initialT
           <p className="staff-hint mt-2">Thời gian theo giờ Việt Nam. Xem tối đa 93 ngày.</p>
         </div>
         {!valid ? <p role="alert" className="text-sm text-red-800">Chọn khoảng ngày tăng dần, tối đa 93 ngày.</p> : <>
-          <QueryState query={query} />
+          <QueryState describeError={leaveActionError} query={query} />
           {query.isSuccess && (query.data.length > 0
             ? <><PersonalLeaveTable kind="submitted" items={leavePager.pageItems} onSelect={setSelected} />{leavePagination}</>
             : !query.isFetching && <EmptyState icon={ClipboardText} title="Chưa có đơn đã gửi"
@@ -254,7 +253,7 @@ export function LeaveRequestsView({ initialLeaveId, createActionTarget, initialT
       {detail}
       {templateOpen && (template.isSuccess
         ? <WordViewer title="Mẫu đơn nghỉ phép đang áp dụng" load={signal => workScheduleApi.templateDocx(template.data.versionId, template.data.sha256, signal)} onClose={() => setTemplateOpen(false)} />
-        : <Modal open title="Mẫu đơn nghỉ phép đang áp dụng" onOpenChange={v => !v && setTemplateOpen(false)}><QueryState query={template} /></Modal>)}
+        : <Modal open title="Mẫu đơn nghỉ phép đang áp dụng" onOpenChange={v => !v && setTemplateOpen(false)}><QueryState describeError={leaveActionError} query={template} /></Modal>)}
     </section>;
   }
 
@@ -270,7 +269,7 @@ export function LeaveRequestsView({ initialLeaveId, createActionTarget, initialT
     </div></div>
     {manager && directory.isError && <p className="text-sm text-slate-600">Chưa tải được tên cán bộ. Bấm Làm mới để thử lại.</p>}
     {!valid ? <p role="alert" className="text-sm text-red-800">Chọn khoảng ngày tăng dần, tối đa 93 ngày.</p> : <>
-      <QueryState query={query} />
+      <QueryState describeError={leaveActionError} query={query} />
       {query.data && !query.isError && (visibleOrders.length ? <section className="admin-card min-w-0 overflow-hidden">
         <div className="overflow-x-auto" role="region" aria-label="Danh sách đơn nghỉ phép" tabIndex={0}>
           <table className="w-full min-w-[48rem] text-left text-sm">
@@ -285,7 +284,7 @@ export function LeaveRequestsView({ initialLeaveId, createActionTarget, initialT
               const scheduled = start >= rangeFrom && end <= rangeTo && !shiftQuery.isError ? shiftQuery.data?.filter(shift =>
                 !shift.cancelledAtUtc && shift.officerId.toLowerCase() === item.officerId.toLowerCase()).reduce((sum, shift) =>
                 sum + Math.max(0, Math.min(end, Date.parse(shift.endsAtUtc)) - Math.max(start, Date.parse(shift.startsAtUtc))) / 60000, 0) : undefined;
-              const minutes = period?.kind === 'timed' ? period.minutes : scheduled || (period?.kind === 'single-day' ? DEFAULT_DAILY_MINUTES : undefined);
+              const minutes = period?.kind === 'timed' ? period.minutes : scheduled || undefined;
               return <tr key={item.id} className="hover:bg-slate-50">
                 <th className="max-w-44 break-words px-4 py-3 font-semibold" scope="row">{name(item.officerId)}</th>
                 <td className="whitespace-nowrap px-4 py-3 tabular-nums">{date || '—'}</td>

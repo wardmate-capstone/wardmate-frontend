@@ -1,5 +1,14 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-LEAVE-REVIEW-FIX-1215 — Sửa luồng nghỉ phép Officer và Manager | 2026-12-15 22:56 UTC+07 (Asia/Saigon)
+
+- Tab yêu cầu theo ca của Quản lý dùng bảng 10 dòng/trang, ưu tiên đang chờ, có bộ lọc cán bộ, trạng thái, ngày và tìm tên. Hộp thoại chi tiết giữ thông tin ca, lý do, quyết định và liên kết đến đơn nghỉ có lịch sử, hồ sơ bàn giao. Mã ở `ShiftChangesView.tsx`, `StaffingView.tsx`, `LeaveRequestsView.tsx` và `shared.tsx` trong `src/components/staffing`.
+- `LeaveStatisticsView.tsx` và `LeaveDaysTable.tsx` dùng số đơn, số ngày đã duyệt do API thống kê trả về và tính riêng giờ làm được nghỉ từ danh sách ca. `MonthlyScheduleView.tsx` đọc thông tin nghỉ từ phản hồi mới, giữ bản soạn lịch của Quản lý.
+- Các biểu mẫu ở `LeaveDraftsView.tsx`, `ShiftChangesView.tsx`, `LeaveQuotaPanels.tsx` và bộ đọc `src/lib/leaveDayEstimate.ts` kiểm tra trùng theo ca, đọc hết trang chờ, cập nhật lại hạn mức mà giữ nội dung. `LeaveQuotaSettings.tsx`, `LeaveTemplatesDialog.tsx`, `src/lib/api/staffingError.ts` và `workSchedules.ts` rút gọn thông báo, giữ kiểm tra ID và bỏ mã tra cứu khỏi lỗi hiển thị của luồng nghỉ phép.
+- Dùng GET `/api/v1/staffing/leaves/statistics`, `/leaves`, `/shifts`, `/shift-change-requests?page&pageSize&status`, `/leave-quotas/{my|ward}?year&month` và `/schedules/{month}` hiện có. Giữ request body, mã phản hồi, DTO, ProblemDetails, token và các POST quyết định từ trước. Backend và dữ liệu thực giữ nguyên.
+- `npm run build` và `npm run lint` đạt. Vite còn cảnh báo annotation thư viện và kích thước chunk. Playwright trên Edge với HTTP mô phỏng chạy 91 ca ở ba file. Lượt đầy đủ có 88 ca đạt lần đầu, 2 ca đạt khi chạy lại, 1 ca lỗi do tên biến cũ trong test 22/12. Đã sửa test và chạy riêng đạt, tổng cộng 91/91 ca được xác minh qua hai lượt. Runner phải dừng ở bước thoát sau khi in kết quả từng ca.
+- Phát hiện backend ghi trong `docs/BE_LEAVE_REVIEW_2026-12-15.md`. Ca hồi quy trong `tests/work-schedules.spec.ts`, `tests/holiday-quota.spec.ts` và `tests/fixtures/workSchedules.ts` bao gồm yêu cầu trùng nằm ở trang sau, lịch nhận đơn nghỉ mới với cùng phiên bản lịch, và tải lại hạn mức mà giữ lý do đã nhập. Chưa kiểm chứng dữ liệu thật ngày 22/12 hay triển khai.
+
 ## FE-MANAGER-LEAVE-STATS-CLEANUP-1215 — Gọn màn Thống kê nghỉ phép của Quản lý | 2026-12-15 22:27 UTC+07 (Asia/Saigon)
 
 - `src/components/staffing/LeaveStatisticsView.tsx` bỏ ghi chú số yêu cầu theo ca có đơn liên kết đã hủy, dải số đơn chờ/từ chối/hủy và bảng Chi tiết theo cán bộ trên màn Quản lý. Bộ lọc cán bộ, thẻ tổng hợp và bảng ngày nghỉ vẫn có trên màn này. `tests/work-schedules.spec.ts` và `tests/holiday-quota.spec.ts` cập nhật kiểm tra bố cục.

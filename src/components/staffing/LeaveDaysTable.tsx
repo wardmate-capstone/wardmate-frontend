@@ -18,8 +18,7 @@ const localTime = (stamp: number) => vietnamLocal(new Date(stamp).toISOString())
 const utcStamp = (value: string) => Date.parse(/(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : `${value}Z`);
 
 type Interval = { start: number; end: number };
-type LeaveInterval = Interval & { id: string };
-type LeaveDay = { date: string; officerId: string; leaves: LeaveInterval[]; shifts: Interval[] };
+type LeaveDay = { date: string; officerId: string; leaves: Interval[]; shifts: Interval[] };
 
 function interval(startUtc: string, endUtc: string): Interval {
   const start = utcStamp(startUtc), end = utcStamp(endUtc);
@@ -87,7 +86,7 @@ export async function loadLeaveDays(year: number, month: number | undefined, off
   }));
   const days = new Map<string, LeaveDay>();
 
-  function addToDays(item: Interval & { officerId: string }, leaveId?: string) {
+  function addToDays(item: Interval & { officerId: string }, kind: 'leaves' | 'shifts') {
     const start = Math.max(from, item.start);
     const end = Math.min(to, item.end);
     if (end <= start) return;
@@ -99,15 +98,14 @@ export async function loadLeaveDays(year: number, month: number | undefined, off
       const key = `${date}/${id}`;
       const day = days.get(key) ?? { date, officerId: id, leaves: [], shifts: [] };
       const slice = { start: Math.max(start, dayStart), end: Math.min(end, nextStart) };
-      if (leaveId) day.leaves.push({ id: leaveId, ...slice });
-      else day.shifts.push(slice);
+      day[kind].push(slice);
       days.set(key, day);
       date = nextDate;
       dayStart = nextStart;
     }
   }
-  for (const [id, leave] of approved) addToDays(leave, id);
-  for (const shift of shifts.values()) addToDays(shift);
+  for (const leave of approved.values()) addToDays(leave, 'leaves');
+  for (const shift of shifts.values()) addToDays(shift, 'shifts');
   const rows = [...days.values()]
     .filter(day => day.leaves.length)
     .sort((a, b) => b.date.localeCompare(a.date) || a.officerId.localeCompare(b.officerId))
@@ -119,27 +117,21 @@ export async function loadLeaveDays(year: number, month: number | undefined, off
       const covered = day.shifts.map(shift => leave.map(({ start, end }) => ({
         start: Math.max(start, shift.start), end: Math.min(end, shift.end),
       })).filter(({ start, end }) => end > start));
-      const coveredCount = covered.filter(parts => parts.length).length;
       const intervals = day.shifts.length ? mergeOverlaps(covered.flat()) : wholeDay ? [] : leave;
-      const days = day.shifts.length < 2 ? 1 : coveredCount === 0 ? 0 : coveredCount < day.shifts.length ? 0.5 : 1;
       const fullDay = wholeDay || (day.shifts.length > 1 && day.shifts.every((shift, index) =>
         covered[index].some(({ start, end }) => start === shift.start && end === shift.end)));
       const times = intervals.map(({ start, end }) => ({ start: localTime(start).slice(11), end: end === nextStart ? '24:00' : localTime(end).slice(11) }));
       const labels = !intervals.length ? [day.shifts.length ? 'Ngoài giờ làm' : 'Chưa có lịch ca'] : fullDay ? ['Cả ngày']
         : times.map(({ start, end }) => DEFAULT_SHIFTS.find(shift => shift.start === start && shift.end === end)?.label ?? 'Theo giờ');
       const minutes = intervals.reduce((total, { start, end }) => total + (end - start) / 60000, 0);
-      return { date: day.date, officerId: day.officerId, leaveIds: day.leaves.map(item => item.id), days, shifts: labels,
+      return { date: day.date, officerId: day.officerId, shifts: labels,
         times: times.map(({ start, end }) => `${start} – ${end}`), minutes, missingSchedule: wholeDay && !day.shifts.length };
     });
   return { rows, cancelledShiftLeaves, unverifiedShiftLeaves };
 }
 
-export function summarizeLeaveDays(rows: Awaited<ReturnType<typeof loadLeaveDays>>['rows']) {
-  return {
-    approvedRequests: new Set(rows.flatMap(row => row.leaveIds)).size,
-    approvedDays: rows.reduce((sum, row) => sum + row.days, 0),
-    approvedHours: rows.reduce((sum, row) => sum + row.minutes, 0) / 60,
-  };
+export function sumLeaveHours(rows: Awaited<ReturnType<typeof loadLeaveDays>>['rows']) {
+  return rows.reduce((sum, row) => sum + row.minutes, 0) / 60;
 }
 
 type LeaveDaysQuery = {
@@ -151,17 +143,18 @@ type LeaveDaysQuery = {
   refetch: () => unknown;
 };
 
-export function LeaveDaysTable({ query, period, showSummary, officerName }: {
+export function LeaveDaysTable({ query, period, showSummary, officerName, approvedDays }: {
   query: LeaveDaysQuery;
   period: string;
   showSummary: boolean;
   officerName?: (id: string) => string;
+  approvedDays?: number;
 }) {
   const [page, setPage] = useState(1);
   const rows = query.data?.rows ?? [];
   const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / pageSize)));
   const visible = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  const { approvedHours, approvedDays } = summarizeLeaveDays(rows);
+  const approvedHours = sumLeaveHours(rows);
   const count = officerName ? 'ngày nghỉ theo cán bộ' : 'ngày nghỉ';
   const columns = [...(officerName ? ['Cán bộ'] : []), 'Ngày nghỉ', 'Ca nghỉ', 'Thời gian nghỉ', 'Số giờ nghỉ', 'Trạng thái'];
   const grid = 'md:table-row max-md:grid max-md:grid-cols-2 max-md:gap-3 max-md:p-3';
@@ -173,7 +166,7 @@ export function LeaveDaysTable({ query, period, showSummary, officerName }: {
       {showSummary && !query.isPending && !query.isError && <span className="text-sm text-slate-600">{amount(rows.length)} {count}</span>}
     </div>
     {showSummary && <p className="text-sm text-slate-600">Chi tiết nghỉ phép đã duyệt trong {period}.</p>}
-    {query.isPending || query.isError ? <QueryState query={query} />
+    {query.isPending || query.isError ? <QueryState query={query} describeError={() => 'Chưa tải được danh sách ngày nghỉ.'} />
       : !rows.length ? <EmptyState title="Chưa có ngày nghỉ đã duyệt trong kỳ này." />
       : <>
         <table aria-labelledby="leave-days-heading" role="table" className="block w-full text-left text-sm text-slate-800 md:table">
@@ -204,7 +197,7 @@ export function LeaveDaysTable({ query, period, showSummary, officerName }: {
         </table>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg bg-slate-50 px-3 py-3 text-sm font-semibold text-slate-950">
           <span>Tổng thời gian nghỉ</span>
-          <span className="tabular-nums">{amount(approvedHours)} giờ · {amount(approvedDays)} ngày nghỉ</span>
+          <span className="tabular-nums">{amount(approvedHours)} giờ{approvedDays !== undefined ? ` · ${amount(approvedDays)} ngày nghỉ` : ''}</span>
         </div>
         {rows.length > pageSize && <Pagination page={currentPage} total={rows.length} pageSize={pageSize} onPageChange={setPage}
           unit={count} label="Phân trang danh sách ngày nghỉ" />}

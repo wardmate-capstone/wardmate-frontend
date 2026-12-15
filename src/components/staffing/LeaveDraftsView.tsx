@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import axios from 'axios';
-import { ArrowClockwise, CalendarBlank, CalendarDots, Check, CheckCircle, Clock, FileDoc, FileText, PencilSimple, Trash, Warning } from '@phosphor-icons/react';
+import { ArrowClockwise, CalendarBlank, CalendarDots, Check, CheckCircle, Clock, FileDoc, FileText, PencilSimple, Trash } from '@phosphor-icons/react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -11,7 +11,7 @@ import { calendarDate } from '@/lib/scheduleCalendar';
 import { describeLeavePeriod, leaveKindLabel, leavePeriodText } from '@/lib/leavePeriod';
 import { staffingApi } from '@/lib/api/staffing';
 import { workScheduleApi, type LeaveCapabilities, type LeaveDraft } from '@/lib/api/workSchedules';
-import { leaveFormError, leaveQuotaWarning, staffingError } from '@/lib/api/staffingError';
+import { leaveFormError, leaveQuotaWarning } from '@/lib/api/staffingError';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { leaveMetadataSchema, vietnamIso, vietnamLocal } from '@/lib/staffingValidation';
 import { OperationError, Pager, QueryState, dateText, fieldClass, useStaffAccess, useStaffOperation, useStaffQuery, validatePeriod } from './shared';
@@ -25,7 +25,7 @@ const createLeaveDialogClass = 'inset-auto left-2 right-2 top-1/2 max-h-[calc(10
 const wordDialogClass = 'sm:inset-0 sm:left-0 sm:top-0 sm:max-w-none sm:w-full sm:max-h-dvh sm:translate-x-0 sm:translate-y-0';
 export function WordViewer({ title, load, onClose }: { title: string; load: (signal: AbortSignal) => Promise<{ blob: Blob; fileName: string }>; onClose: () => void }) {
   const { user } = useStaffAccess();
-  return <Modal open onOpenChange={v => !v && onClose()} title="Trình đọc Word" className={wordDialogClass}><Suspense fallback={<p role="status">Đang mở trình đọc Word…</p>}><DocxEditor sourceKey={title} title={title} readOnly author={user?.username || 'Cán bộ'} load={load} onClose={onClose} errorMessage={staffingError} /></Suspense></Modal>;
+  return <Modal open onOpenChange={v => !v && onClose()} title="Trình đọc Word" className={wordDialogClass}><Suspense fallback={<p role="status">Đang mở trình đọc Word…</p>}><DocxEditor sourceKey={title} title={title} readOnly author={user?.username || 'Cán bộ'} load={load} onClose={onClose} errorMessage={leaveFormError} /></Suspense></Modal>;
 }
 type Metadata = { startsAt: string; endsAt: string; reason: string };
 const fullDayPeriod = (from: string, to: string) => ({
@@ -55,7 +55,7 @@ const leaveKinds: { value: LeaveKind; label: string; Icon: typeof Clock }[] = [
 ];
 function CreateLeave({ capabilities, onClose, onCreated, onSubmitted, onShiftLeaveSent }: { capabilities: LeaveCapabilities; onClose: () => void; onCreated: (id: string) => void; onSubmitted: (id: string) => void; onShiftLeaveSent: () => void }) {
   const [word, setWord] = useState(capabilities.wordRequired || capabilities.templateConfigured);
-  const operation = useStaffOperation(undefined, leaveFormError, 'Đã gửi yêu cầu nghỉ phép.');
+  const operation = useStaffOperation(undefined, leaveFormError, false);
   const template = useStaffQuery(['leave-template'], signal => workScheduleApi.template(signal), word && capabilities.templateConfigured);
   const request = useRef<{ body: Metadata & { templateVersionId?: string }; key: string; word: boolean } | null>(null);
   const [quotaWarning, setQuotaWarning] = useState('');
@@ -67,13 +67,16 @@ function CreateLeave({ capabilities, onClose, onCreated, onSubmitted, onShiftLea
   const locked = submitting || operation.busy || Boolean(request.current);
   // Nghỉ theo ca dùng luồng shift-change-requests (ShiftChangesView); nghỉ 1 ngày / nhiều ngày giữ nguyên luồng đơn nghỉ và Word.
   const [kind, setKind] = useState<LeaveKind>('single');
-  const checkCalendar = kind !== 'shift' && days > 0 && days <= 93;
+  const overdue = days > 0 && Date.parse(`${addCalendarDays(to, 1)}T00:00:00+07:00`) <= Date.now();
+  const checkCalendar = kind !== 'shift' && days > 0 && days <= 93 && !overdue;
   const quota = useLeaveQuotaAssessment(checkCalendar ? isoPeriod(fullDayPeriod(from, to)) : {}, undefined, true);
   const calendar = useLeaveCalendar(from, to, checkCalendar);
   const holiday = calendar.ready ? calendar.closureThrough() : undefined;
   const calendarErrorId = useId();
   const shiftLeave = useShiftLeaveRequest({ enabled: kind === 'shift', onSent: onShiftLeaveSent, onClose });
   const kindLocked = locked || shiftLeave.busy;
+  const duplicate = !word && quota.overlapsLeave;
+  const blocked = Boolean(quota.warning || quotaWarning || duplicate || overdue);
   const clearQuotaWarning = () => {
     if (!quotaWarning) return;
     setQuotaWarning('');
@@ -81,7 +84,7 @@ function CreateLeave({ capabilities, onClose, onCreated, onSubmitted, onShiftLea
   };
   const chooseKind = (value: LeaveKind) => { clearQuotaWarning(); setKind(value); if (value !== 'shift') form.setValue('range', value); };
   const submit = form.handleSubmit(async values => {
-    if (!request.current && (quota.warning || quotaWarning)) return;
+    if (!request.current && blocked) return;
     if (word && (!capabilities.templateConfigured || !template.data || template.isError)) return;
     const lastDay = values.range === 'single' ? values.from : values.to;
     if (values.from !== from || lastDay !== to || !await calendar.verify()) return;
@@ -114,7 +117,11 @@ function CreateLeave({ capabilities, onClose, onCreated, onSubmitted, onShiftLea
         setQuotaWarning(leaveQuotaWarning(error));
         throw error;
       }
-    }, result => result.draft ? onCreated(result.id) : onSubmitted(result.id), sent.word);
+    }, result => {
+      toast.success(result.draft ? 'Đã tạo nháp Word.' : 'Đã gửi yêu cầu nghỉ phép.');
+      if (result.draft) onCreated(result.id);
+      else onSubmitted(result.id);
+    }, sent.word);
   });
   const kindPicker = <fieldset className="mb-3" disabled={kindLocked}>
     <legend className="mb-1.5 text-sm font-semibold text-slate-900">Hình thức nghỉ</legend>
@@ -128,7 +135,7 @@ function CreateLeave({ capabilities, onClose, onCreated, onSubmitted, onShiftLea
   if (kind === 'shift') return <Modal open title="Tạo đơn xin nghỉ" className={createLeaveDialogClass} headerClassName="px-5 py-4 pr-16" bodyClassName="p-4 sm:p-5" footerClassName="px-5 py-3" onOpenChange={v => !v && !shiftLeave.busy && onClose()} footer={shiftLeave.footer}>
     {kindPicker}{shiftLeave.body}
   </Modal>;
-  return <Modal open title="Tạo đơn xin nghỉ" className={createLeaveDialogClass} headerClassName="px-5 py-4 pr-16" bodyClassName="p-4 sm:p-5" footerClassName="px-5 py-3" onOpenChange={v => !v && !submitting && !operation.busy && onClose()} footer={<><Button variant="ghost" className="border border-slate-200 hover:text-slate-900" disabled={locked} onClick={() => { form.reset(); operation.reset(); clearQuotaWarning(); setTemplateChanged(false); setKind('single'); setWord(capabilities.wordRequired || capabilities.templateConfigured); }}>Đặt lại</Button><Button disabled={submitting || operation.busy || Boolean(!request.current && (quota.warning || quotaWarning)) || (checkCalendar && !calendar.ready) || Boolean(holiday) || (word && (!template.data || template.isError || !capabilities.templateConfigured)) || (!word && operation.review)} onClick={() => void submit()}>{operation.busy ? 'Đang lưu…' : request.current && operation.review && word ? 'Gửi lại cùng yêu cầu' : word ? 'Tạo nháp Word' : 'Gửi đơn không kèm Word'}</Button></>}>
+  return <Modal open title="Tạo đơn xin nghỉ" className={createLeaveDialogClass} headerClassName="px-5 py-4 pr-16" bodyClassName="p-4 sm:p-5" footerClassName="px-5 py-3" onOpenChange={v => !v && !submitting && !operation.busy && onClose()} footer={<><Button variant="ghost" className="border border-slate-200 hover:text-slate-900" disabled={locked} onClick={() => { form.reset(); operation.reset(); clearQuotaWarning(); setTemplateChanged(false); setKind('single'); setWord(capabilities.wordRequired || capabilities.templateConfigured); }}>Đặt lại</Button><Button disabled={submitting || operation.busy || (!request.current && blocked) || (checkCalendar && !calendar.ready) || Boolean(holiday) || (word && (!template.data || template.isError || !capabilities.templateConfigured)) || (!word && operation.review)} onClick={() => void submit()}>{operation.busy ? 'Đang lưu…' : request.current && operation.review && word ? 'Gửi lại cùng yêu cầu' : word ? 'Tạo nháp Word' : 'Gửi đơn không kèm Word'}</Button></>}>
     {kindPicker}
     {word && !capabilities.templateConfigured && <p role="alert" className="mb-4 text-red-800">Chưa có mẫu đơn Word. Vui lòng liên hệ quản trị viên.</p>}
     {word && capabilities.templateConfigured && (template.isPending
@@ -140,11 +147,13 @@ function CreateLeave({ capabilities, onClose, onCreated, onSubmitted, onShiftLea
         {range === 'multiple' && <label className="staff-field">Đến ngày<DateField className={fieldClass} {...form.register('to', { onChange: clearQuotaWarning })} aria-invalid={Boolean(form.formState.errors.to || holiday)} aria-describedby={form.formState.errors.to ? 'create-leave-to-error' : holiday ? calendarErrorId : undefined} /></label>}
       </div>
       <LeaveCalendarNotice calendar={calendar} closure={holiday} id={calendarErrorId} />
-      {!!days && days <= 93 && !holiday && !calendar.unavailable && <LeaveQuotaPreview assessment={quota} serverWarning={quotaWarning} />}
+      {overdue ? <p role="alert" className="text-sm text-red-800">Đã quá hạn gửi đơn nghỉ phép.</p>
+        : !!days && days <= 93 && !holiday && !calendar.unavailable && <LeaveQuotaPreview assessment={quota} serverWarning={quotaWarning} onQuotaReload={clearQuotaWarning} />}
       <label className="staff-field">Lý do nghỉ<textarea rows={2} maxLength={2000} placeholder="Ví dụ: Giải quyết công việc cá nhân…" className={fieldClass} {...form.register('reason')} aria-invalid={Boolean(form.formState.errors.reason)} aria-describedby={form.formState.errors.reason ? 'create-leave-reason-error' : undefined} /></label>
       <label className="flex min-h-9 items-start gap-2 text-sm"><input type="checkbox" checked={word} disabled={capabilities.wordRequired || locked} onChange={e => setWord(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-red-700" /><span>Soạn đơn Word trực tiếp{capabilities.wordRequired && <span className="block text-xs text-slate-500">Đơn nghỉ cần kèm mẫu Word.</span>}</span></label>
     </fieldset>{Object.entries(form.formState.errors).map(([name, error]) => <p id={`create-leave-${name}-error`} key={name} role="alert" className="text-sm text-red-800">{error.message}</p>)}</form>
-    {templateChanged ? <p role="alert" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">Mẫu Word vừa thay đổi. Nội dung đã nhập vẫn còn. Chọn Tạo nháp Word để dùng mẫu hiện hành.</p> : !quotaWarning && <OperationError operation={operation} />}
+    {duplicate && !quota.warning && !quotaWarning && <p role="alert" className="text-sm text-red-800">Khoảng nghỉ trùng với đơn đã gửi.</p>}
+    {templateChanged ? <p role="alert" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">Mẫu Word vừa thay đổi. Nội dung đã nhập vẫn còn. Chọn Tạo nháp Word để dùng mẫu hiện hành.</p> : !quotaWarning && <OperationError compact operation={operation} />}
     {request.current && operation.error && <p className="mt-3 text-sm text-slate-600">Kiểm tra danh sách nháp/đơn nếu đóng cửa sổ này. Khi gửi lại, hệ thống dùng đúng nội dung của lần gửi trước.</p>}
   </Modal>;
 }
@@ -194,7 +203,7 @@ function DraftStepper({ step, done, reachable, onSelect }: { step: DraftStep; do
 }
 
 /** Bước 1: form riêng, gắn vào nút "Lưu và tiếp tục" ở footer qua `formId`. Chỉ gọi API khi có thay đổi. */
-function DraftInfoStep({ formId, draft, disabled, onDirtyChange, onBlocked, onSave, quotaFailure }: { formId: string; draft: LeaveDraft; disabled: boolean; onDirtyChange: (dirty: boolean) => void; onBlocked: (value: boolean) => void; onSave: (values: InfoValues, dirty: boolean) => void; quotaFailure?: { startsAt?: string; endsAt?: string; message: string } }) {
+function DraftInfoStep({ formId, draft, disabled, onDirtyChange, onBlocked, onSave, quotaFailure, onQuotaReload }: { formId: string; draft: LeaveDraft; disabled: boolean; onDirtyChange: (dirty: boolean) => void; onBlocked: (value: boolean) => void; onSave: (values: InfoValues, dirty: boolean) => void; onQuotaReload: () => void; quotaFailure?: { startsAt?: string; endsAt?: string; message: string } }) {
   const form = useForm<InfoValues>({ defaultValues: infoDefaults(draft) });
   const [issues, setIssues] = useState<InfoIssues>({});
   const values = { ...infoDefaults(draft), ...useWatch({ control: form.control }) } as InfoValues;
@@ -228,7 +237,7 @@ function DraftInfoStep({ formId, draft, disabled, onDirtyChange, onBlocked, onSa
     <div role="status" className="space-y-1 rounded-xl bg-slate-50 p-3 text-sm">{values.mode === 'days'
       ? days ? <><p className="font-semibold text-slate-900">Tổng thời gian: {days} ngày lịch ({calendarDate(values.from)} – {calendarDate(values.to)})</p><p className="text-xs text-slate-500">Nghỉ trọn các ngày đã chọn, theo giờ Việt Nam. Tính cả ngày bắt đầu và kết thúc, chưa loại trừ cuối tuần hoặc ngày lễ.</p></> : <p className="text-slate-600">Chọn ngày bắt đầu và ngày kết thúc nghỉ.</p>
       : <p className="text-slate-600">Thời gian theo giờ Việt Nam, định dạng 24 giờ.</p>}</div>
-    {(values.mode === 'hours' || days > 0) && <LeaveQuotaPreview assessment={quota} serverWarning={serverWarning} showHours />}
+    {(values.mode === 'hours' || days > 0) && <LeaveQuotaPreview assessment={quota} serverWarning={serverWarning} onQuotaReload={onQuotaReload} showHours />}
     <label className="staff-field">Lý do nghỉ<textarea rows={3} maxLength={2000} className={fieldClass} {...form.register('reason')} aria-invalid={Boolean(issues.reason)} /><span className="justify-self-end text-xs font-normal tabular-nums text-slate-500">{values.reason.length}/2000 ký tự</span></label>
     {issues.reason && <p role="alert" className="text-sm text-red-800">{issues.reason}</p>}
   </fieldset></form>;
@@ -249,7 +258,7 @@ function DraftWorkspace({ id, capabilities, onClose, onSubmitted }: { id: string
   const [savedRevision, setSavedRevision] = useState<string>();
   const [savedMetadataVersion, setSavedMetadataVersion] = useState<number>();
   const [editorDraft, setEditorDraft] = useState<LeaveDraft>();
-  const operation = useStaffOperation();
+  const operation = useStaffOperation(undefined, leaveFormError, false);
   const infoOp = useStaffOperation(undefined, leaveFormError);
   const [submitQuotaWarning, setSubmitQuotaWarning] = useState('');
   const [infoBlocked, setInfoBlocked] = useState(false);
@@ -258,6 +267,8 @@ function DraftWorkspace({ id, capabilities, onClose, onSubmitted }: { id: string
   const submitRequest = useRef<{ draft: LeaveDraft; key: string } | null>(null);
   const item = query.data;
   const submitQuota = useLeaveQuotaAssessment(item && !item.submittedLeaveId ? { startsAt: item.startsAtUtc, endsAt: item.endsAtUtc } : {}, undefined, true);
+  const overdue = Boolean(item && Date.parse(item.endsAtUtc) <= Date.now());
+  const submitBlocked = Boolean(submitQuota.warning || submitQuotaWarning || submitQuota.overlapsLeave || overdue);
   const update = (draft: LeaveDraft) => { client.setQueriesData({ queryKey: ['staffing', user?.id], predicate: q => q.queryKey.includes('leave-draft') && q.queryKey.includes(id) }, draft); };
   const replay = Boolean(submitRequest.current && operation.review);
   const busy = operation.busy || infoOp.busy;
@@ -269,7 +280,7 @@ function DraftWorkspace({ id, capabilities, onClose, onSubmitted }: { id: string
   const done = (s: DraftStep) => s === 1 ? infoValid && !infoDirty : s === 2 ? wordReady && !infoDirty : false;
   const reachable = (s: DraftStep) => !busy && (s === 1 || (s === 2 ? infoValid && !infoDirty : wordReady && !infoDirty));
   const submit = () => {
-    if (!item || (!replay && (!wordReady || submitQuota.warning || submitQuotaWarning))) return;
+    if (!item || (!replay && (!wordReady || submitBlocked))) return;
     submitRequest.current ??= { draft: item, key: crypto.randomUUID() };
     const sent = submitRequest.current;
     setSubmitQuotaWarning('');
@@ -326,13 +337,13 @@ function DraftWorkspace({ id, capabilities, onClose, onSubmitted }: { id: string
       {step > 1 && <Button variant="ghost" className="border border-slate-200 hover:text-slate-900" disabled={busy} onClick={() => setStep((step - 1) as DraftStep)}>Quay lại</Button>}
       {step === 1 && <Button type="submit" form={formId} disabled={busy || query.isFetching || infoOp.review || infoBlocked}>{infoOp.busy ? 'Đang lưu…' : 'Lưu và tiếp tục'}</Button>}
       {step === 2 && <Button disabled={!wordReady || busy || infoDirty} onClick={() => setStep(3)}>Tiếp tục</Button>}
-      {step === 3 && <Button disabled={infoDirty || busy || query.isFetching || (operation.review && !replay) || (!replay && (!wordReady || Boolean(submitQuota.warning || submitQuotaWarning)))} onClick={submit}>{operation.busy ? 'Đang nộp…' : replay ? 'Kiểm tra / gửi lại lần nộp trước' : 'Nộp cho quản lý'}</Button>}
+      {step === 3 && <Button disabled={infoDirty || busy || query.isFetching || (operation.review && !replay) || (!replay && (!wordReady || submitBlocked))} onClick={submit}>{operation.busy ? 'Đang nộp…' : replay ? 'Kiểm tra / gửi lại lần nộp trước' : 'Nộp cho quản lý'}</Button>}
     </>;
 
   return <Modal open title="Nháp đơn xin nghỉ" description="Hoàn thành thông tin để gửi đơn đến quản lý." footer={editor ? undefined : footer}
     className={editor ? wordDialogClass : 'sm:max-h-[90dvh] sm:max-w-[52rem]'} bodyClassName={editor ? undefined : 'pt-0'} onOpenChange={v => !v && guard.requestClose(onClose)}>
     {!editor && <>
-      <QueryState query={query} />
+      <QueryState query={query} describeError={leaveFormError} />
       {!query.isError && item && (submitted ? <div className="space-y-4 pt-6">
         <p role="status" className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-900"><CheckCircle size={20} aria-hidden="true" />Đơn đã được nộp cho quản lý. Bạn không thể sửa đơn này.</p>
         <dl className="grid gap-3 rounded-xl border border-slate-200 p-4 text-sm sm:grid-cols-2"><div className="sm:col-span-2"><dt className="text-slate-500">Thời gian nghỉ</dt><dd className="font-semibold tabular-nums">{leavePeriodText(item.startsAtUtc, item.endsAtUtc)}</dd></div><div className="sm:col-span-2"><dt className="text-slate-500">Lý do</dt><dd className="whitespace-pre-wrap break-words">{item.reason}</dd></div></dl>
@@ -347,8 +358,8 @@ function DraftWorkspace({ id, capabilities, onClose, onSubmitted }: { id: string
         </div>
         {step === 1 && <section aria-label="Bước 1: Thông tin nghỉ" className="space-y-4">
           <h3 className="text-base font-semibold text-slate-900">Thông tin nghỉ phép</h3>
-          <DraftInfoStep key={`${item.metadataVersion}-${infoReset}`} formId={formId} draft={item} disabled={busy || infoOp.review || query.isFetching} onDirtyChange={setInfoDirty} onBlocked={setInfoBlocked} onSave={saveInfo} quotaFailure={infoQuotaFailure} />
-          {!infoQuotaFailure && <OperationError operation={infoOp} />}
+          <DraftInfoStep key={`${item.metadataVersion}-${infoReset}`} formId={formId} draft={item} disabled={busy || infoOp.review || query.isFetching} onDirtyChange={setInfoDirty} onBlocked={setInfoBlocked} onSave={saveInfo} quotaFailure={infoQuotaFailure} onQuotaReload={() => { setInfoQuotaFailure(undefined); infoOp.reset(); }} />
+          {!infoQuotaFailure && <OperationError compact operation={infoOp} />}
         </section>}
         {step === 2 && <section aria-label="Bước 2: Soạn đơn Word" className="space-y-4">
           <h3 className="text-base font-semibold text-slate-900">Soạn đơn Word</h3>
@@ -367,21 +378,23 @@ function DraftWorkspace({ id, capabilities, onClose, onSubmitted }: { id: string
             </dl>
           </section>
           {documentCard(true)}
-          <LeaveQuotaPreview assessment={submitQuota} serverWarning={submitQuotaWarning} showHours />
-          {!submitQuotaWarning && <OperationError operation={operation} />}
+          {overdue ? <p role="alert" className="text-sm text-red-800">Đã quá hạn gửi đơn nghỉ phép.</p>
+            : <LeaveQuotaPreview assessment={submitQuota} serverWarning={submitQuotaWarning} onQuotaReload={() => { setSubmitQuotaWarning(''); operation.reset(); }} showHours />}
+          {!overdue && submitQuota.overlapsLeave && !submitQuota.warning && !submitQuotaWarning && <p role="alert" className="text-sm text-red-800">Khoảng nghỉ trùng với đơn đã gửi.</p>}
+          {!submitQuotaWarning && <OperationError compact operation={operation} />}
         </section>}
-        {step !== 3 && !submitQuotaWarning && operation.error && <OperationError operation={operation} />}
+        {step !== 3 && !submitQuotaWarning && operation.error && <OperationError compact operation={operation} />}
       </div>)}
     </>}
-    {editor && editorDraft && <Suspense fallback={<p role="status">Đang mở trình soạn Word…</p>}><DocxEditor sourceKey={`leave-${id}`} title="Đơn xin nghỉ" author={user?.username || 'Cán bộ'} subtitle="Bấm Lưu và đóng khi soạn xong, sau đó kiểm tra và nộp đơn ở bước 3" saveLabel="Lưu nháp Word" savedLabel="Đã lưu nháp, chưa nộp" saveAndCloseLabel="Lưu và đóng" errorMessage={staffingError}
+    {editor && editorDraft && <Suspense fallback={<p role="status">Đang mở trình soạn Word…</p>}><DocxEditor sourceKey={`leave-${id}`} title="Đơn xin nghỉ" author={user?.username || 'Cán bộ'} subtitle="Bấm Lưu và đóng khi soạn xong, sau đó kiểm tra và nộp đơn ở bước 3" saveLabel="Lưu nháp Word" savedLabel="Đã lưu nháp, chưa nộp" saveAndCloseLabel="Lưu và đóng" errorMessage={leaveFormError}
       referenceData={[{ label: 'Thời gian nghỉ', value: leavePeriodText(editorDraft.startsAtUtc, editorDraft.endsAtUtc) }, { label: 'Lý do ngắn', value: editorDraft.reason }]}
       load={async signal => { const latest = await workScheduleApi.draft(id, signal); if (latest.version !== editorDraft.version || latest.submittedLeaveId) throw new Error('Nháp đã thay đổi. Quay lại và tải lại trạng thái trước khi soạn.'); return workScheduleApi.draftDocx(id, signal); }}
       onSave={async file => {
-        try { const result = await workScheduleApi.saveDocx(editorDraft, file, capabilities.maxDocxBytes); update(result); setEditorDraft(result); setSavedRevision(result.documentRevisionId ?? undefined); setSavedMetadataVersion(result.metadataVersion); setInfoChanged(false); setSaveError(''); toast.success('Đã lưu nháp Word. Bạn chưa nộp đơn.'); }
-        catch (error) { setSavedRevision(undefined); setSaveError(staffingError(error)); throw error; }
+        try { const result = await workScheduleApi.saveDocx(editorDraft, file, capabilities.maxDocxBytes); update(result); setEditorDraft(result); setSavedRevision(result.documentRevisionId ?? undefined); setSavedMetadataVersion(result.metadataVersion); setInfoChanged(false); setSaveError(''); toast.success('Đã lưu nháp Word.'); }
+        catch (error) { setSavedRevision(undefined); setSaveError(leaveFormError(error)); throw error; }
       }} onClose={() => { setEditor(false); void query.refetch(); }} /></Suspense>}
     {guard.confirmation}
-    {confirm && item && <Modal open title="Xóa nháp đơn nghỉ?" onOpenChange={v => !v && !operation.busy && setConfirm(false)} footer={<><Button variant="outline" disabled={operation.busy} onClick={() => setConfirm(false)}>Quay lại</Button><Button className="bg-red-800 hover:bg-red-900" disabled={operation.busy} onClick={() => void operation.run(() => workScheduleApi.deleteDraft(id, item.version), onClose)}>{operation.busy ? 'Đang xử lý…' : 'Xóa nháp'}</Button></>}><p>Nháp chưa nộp và nội dung Word riêng sẽ không còn trong danh sách. Thao tác này không ảnh hưởng đơn đã nộp.</p><OperationError operation={operation} /></Modal>}
+    {confirm && item && <Modal open title="Xóa nháp đơn nghỉ?" onOpenChange={v => !v && !operation.busy && setConfirm(false)} footer={<><Button variant="outline" disabled={operation.busy} onClick={() => setConfirm(false)}>Quay lại</Button><Button className="bg-red-800 hover:bg-red-900" disabled={operation.busy} onClick={() => void operation.run(() => workScheduleApi.deleteDraft(id, item.version), () => { toast.success('Đã xóa nháp Word.'); onClose(); })}>{operation.busy ? 'Đang xử lý…' : 'Xóa nháp'}</Button></>}><p>Nháp chưa nộp và nội dung Word riêng sẽ không còn trong danh sách. Thao tác này không ảnh hưởng đơn đã nộp.</p><OperationError compact operation={operation} /></Modal>}
   </Modal>;
 }
 
@@ -401,7 +414,7 @@ export function LeaveDraftsView({ capabilities, createOpen, createAction, switch
   const query = useStaffQuery(['leave-drafts', page], signal => workScheduleApi.drafts(page, signal));
   return <div className="min-w-0 space-y-4">
     <PersonalLeaveListToolbar title="Đơn đang soạn" switcher={switcher} templateAction={templateAction} fetching={query.isFetching} onRefresh={() => void query.refetch()} />
-    <QueryState query={query} />
+    <QueryState query={query} describeError={leaveFormError} />
     {query.isSuccess && (query.data.items.length > 0
       ? <PersonalLeaveTable kind="drafts" items={query.data.items} onSelect={setSelected} />
       : !query.isFetching && <EmptyState icon={FileText} title="Chưa có đơn đang soạn"

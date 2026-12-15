@@ -48,6 +48,7 @@ function LeaveWorkspace({ initialTab }: { initialTab: LeaveTab }) {
   const [tab, setTab] = useState<LeaveTab>(
     (initialTab === 'quotas' && !canQuota) || (initialTab === 'changes' && !manager) ? 'requests' : initialTab,
   );
+  const [leaveId, setLeaveId] = useState<string>();
   // LeaveRequestsView tự là .staff-workspace; bọc thống kê cùng lớp để giữ style, tránh lồng hai vùng.
   return <div className="min-w-0 space-y-5">
     <div className="staff-tabs" role="group" aria-label="Chế độ nghỉ phép">
@@ -55,12 +56,12 @@ function LeaveWorkspace({ initialTab }: { initialTab: LeaveTab }) {
         ['requests', 'Đơn nghỉ phép'], ['statistics', 'Thống kê nghỉ phép'],
         ['quotas', 'Hạn mức nghỉ phép'], ['changes', 'Yêu cầu nghỉ theo ca'],
       ] as const).filter(([value]) => (value !== 'quotas' || canQuota) && (value !== 'changes' || manager))
-        .map(([value, label]) => <Button key={value} variant={tab === value ? 'primary' : 'outline'} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</Button>)}
+        .map(([value, label]) => <Button key={value} variant={tab === value ? 'primary' : 'outline'} aria-pressed={tab === value} onClick={() => { if (value !== tab) { setLeaveId(undefined); setTab(value); } }}>{label}</Button>)}
     </div>
-    {tab === 'requests' && <LeaveRequestsView />}
+    {tab === 'requests' && <LeaveRequestsView initialLeaveId={leaveId} />}
     {tab === 'quotas' && <WardLeaveQuotaView />}
     {tab === 'statistics' && <section className="staff-workspace"><LeaveStatisticsView /></section>}
-    {tab === 'changes' && manager && <section className="staff-workspace"><ShiftChangesView /></section>}
+    {tab === 'changes' && manager && <section className="staff-workspace"><ShiftChangesView onOpenLeave={id => { setLeaveId(id); setTab('requests'); }} /></section>}
   </div>;
 }
 

@@ -3,7 +3,7 @@ import axios from 'axios';
 import { DownloadSimple, FileDoc } from '@phosphor-icons/react';
 import { Button, Modal } from '@/components/ui';
 import { downloadBlob } from '@/lib/api/documentForms';
-import { staffingError } from '@/lib/api/staffingError';
+import { leaveFormError } from '@/lib/api/staffingError';
 import { leaveTemplateFileError, MAX_LEAVE_TEMPLATE_BYTES, workScheduleApi } from '@/lib/api/workSchedules';
 import { dateText, QueryState, StaffStatus, useStaffOperation, useStaffQuery } from './shared';
 
@@ -20,7 +20,7 @@ export function LeaveTemplatesDialog({ onClose }: { onClose: () => void }) {
   const history = useStaffQuery(['ward-leave-templates'], workScheduleApi.wardTemplates);
   const current = useStaffQuery(['leave-template'], workScheduleApi.template);
   const capabilities = useStaffQuery(['capabilities'], workScheduleApi.capabilities);
-  const operation = useStaffOperation();
+  const operation = useStaffOperation(undefined, leaveFormError, 'Đã cập nhật mẫu đơn nghỉ phép.');
   const [file, setFile] = useState<File>();
   const [fileError, setFileError] = useState('');
   const [downloadError, setDownloadError] = useState('');
@@ -45,7 +45,7 @@ export function LeaveTemplatesDialog({ onClose }: { onClose: () => void }) {
       const result = await workScheduleApi.templateDocx(id, hash, request.signal);
       if (!request.signal.aborted) downloadBlob(result.blob, fileName?.replace(/[\\/:*?"<>|]/g, '_') || result.fileName);
     } catch (error) {
-      if (!request.signal.aborted) setDownloadError(staffingError(error));
+      if (!request.signal.aborted) setDownloadError(leaveFormError(error));
     } finally {
       downloadRequest.current = undefined;
       if (!request.signal.aborted) setDownloading(undefined);
@@ -62,7 +62,7 @@ export function LeaveTemplatesDialog({ onClose }: { onClose: () => void }) {
       <div className="space-y-6">
         <section aria-labelledby="leave-template-current" className="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
           <h3 id="leave-template-current" className="text-sm font-semibold text-slate-700">Mẫu hiện hành của phường</h3>
-          {emptyTemplate(current.error) ? <p role="status" className="mt-2 text-sm text-slate-700">Phường chưa có mẫu đơn nghỉ phép để sử dụng.</p> : <QueryState query={current} />}
+          {emptyTemplate(current.error) ? <p role="status" className="mt-2 text-sm text-slate-700">Phường chưa có mẫu đơn nghỉ phép để sử dụng.</p> : <QueryState query={current} describeError={leaveFormError} />}
           {active && (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
               <div className="flex min-w-0 items-start gap-3">
@@ -117,7 +117,7 @@ export function LeaveTemplatesDialog({ onClose }: { onClose: () => void }) {
 
         <section aria-labelledby="leave-template-history" className="space-y-3">
           <h3 id="leave-template-history" className="font-semibold text-slate-950">Lịch sử mẫu của phường</h3>
-          <QueryState query={history} />
+          <QueryState query={history} describeError={leaveFormError} />
           {history.isSuccess && !history.data.length && <p role="status" className="text-sm text-slate-600">Phường chưa tải mẫu Word nào lên.</p>}
           {history.isSuccess && history.data.length > 0 && <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200">
             {history.data.map(item => (

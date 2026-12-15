@@ -1,5 +1,6 @@
 import { Warning } from '@phosphor-icons/react';
-import { Skeleton } from '@/components/ui';
+import { useState } from 'react';
+import { Button, Skeleton } from '@/components/ui';
 import { formatDays, leaveQuotasApi } from '@/lib/api/leaveQuotas';
 import { addCalendarDays } from '@/lib/calendarRules';
 import { estimateLeaveDays, loadLeaveQuotaSchedule } from '@/lib/leaveDayEstimate';
@@ -78,13 +79,22 @@ export function useLeaveQuotaAssessment({ startsAt, endsAt }: QuotaPeriod, decid
     sum + Math.max(0, Math.min(end, Date.parse(shift.endsAt)) - Math.max(start, Date.parse(shift.startsAt))) / 60000, 0) : 0;
   const reserved = !warning && approval && [...monthly, ...yearly].some(row =>
     row.limit !== null && row.remaining === 0 && row.pending > 0);
-  return { valid, estimate, monthly, yearly, warning, reserved, scheduledMinutes, loading: valid && (schedule.isFetching || balances.isFetching),
+  const overlapsLeave = scheduleReady && Boolean(schedule.data?.activeLeaves.some(leave =>
+    Date.parse(leave.startsAt) < end && Date.parse(leave.endsAt) > start));
+  const refresh = async () => {
+    const results = await Promise.all([schedule.refetch(), balances.refetch()]);
+    return results.every(result => result.isSuccess);
+  };
+  return { valid, estimate, monthly, yearly, warning, reserved, scheduledMinutes, approval, overlapsLeave, scheduleReady, scheduleUnavailable: schedule.isError,
+    pendingShiftIds: scheduleReady ? schedule.data?.pendingShiftIds : undefined, refresh,
+    loading: valid && (schedule.isPending || balances.isPending || schedule.isFetching || balances.isFetching),
     unavailable: schedule.isError || balances.isError || (ready && rows.length < months.length) };
 }
 
-export function LeaveQuotaPreview({ assessment, serverWarning, showHours = false }: {
-  assessment: ReturnType<typeof useLeaveQuotaAssessment>; serverWarning?: string; showHours?: boolean;
+export function LeaveQuotaPreview({ assessment, serverWarning, onQuotaReload, showHours = false }: {
+  assessment: ReturnType<typeof useLeaveQuotaAssessment>; serverWarning?: string; onQuotaReload?: () => void; showHours?: boolean;
 }) {
+  const [reloadFailed, setReloadFailed] = useState(false);
   if (!assessment.valid) return null;
   const { estimate, monthly, yearly, warning, reserved, loading, unavailable } = assessment;
   const message = serverWarning || warning;
@@ -95,10 +105,13 @@ export function LeaveQuotaPreview({ assessment, serverWarning, showHours = false
     {[...monthly, ...yearly].filter(row => row.limit !== null).map(row => <div key={row.label} className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs tabular-nums text-slate-600">
       <span className="font-semibold text-slate-800">{row.label}</span><span>Hạn mức {days(row.limit!)}</span>
       <span>Đã duyệt {days(row.approved)}</span><span>Chờ {days(row.pending)}</span>
-      {row.remaining !== null && <span className="font-medium text-slate-800">Bạn còn {days(row.remaining)} phép trong {row.label.startsWith('Tháng') ? 'tháng' : 'năm'}.</span>}
+      {row.remaining !== null && <span className="font-medium text-slate-800">{assessment.approval ? `Còn ${days(row.remaining)}` : `Bạn còn ${days(row.remaining)} phép trong ${row.label.startsWith('Tháng') ? 'tháng' : 'năm'}.`}</span>}
     </div>)}
     {reserved && !message && <p className="text-slate-600">Phần đang chờ chưa trừ vào hạn mức khi duyệt đơn này.</p>}
     {message && <p role="alert" className="flex items-center gap-2 text-red-800"><Warning size={16} className="shrink-0" aria-hidden="true" />{message}</p>}
+    {message && onQuotaReload && <Button type="button" size="small" variant="outline" disabled={loading}
+      onClick={() => void assessment.refresh().then(ok => { setReloadFailed(!ok); if (ok) onQuotaReload(); })}>Kiểm tra lại hạn mức</Button>}
+    {reloadFailed && !loading && <p role="status" className="text-slate-600">Chưa tải lại được hạn mức.</p>}
   </section>;
 }
 

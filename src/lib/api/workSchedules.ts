@@ -14,8 +14,13 @@ const reason = z.string().trim().min(1, 'Vui lòng nhập lý do.').max(2000, 'L
 const period = { startsAt: time, endsAt: time, reason };
 const page = <T extends z.ZodType>(item: T) => z.object({ items: z.array(item), page: z.number().int().positive(), pageSize: z.number().int().positive(), total: natural });
 const path = (suffix: string) => servicePath(serviceUrls.workflow, '/api/v1/staffing' + suffix);
+export class ScheduleResponseMismatchError extends Error {
+  constructor() {
+    super('Phản hồi không khớp dữ liệu yêu cầu. Vui lòng tải lại.');
+  }
+}
 function sameId<T extends { id: string }>(value: T, id: string): T {
-  if (value.id.toLowerCase() !== id.toLowerCase()) throw new Error('Phản hồi không khớp dữ liệu yêu cầu. Vui lòng tải lại.');
+  if (value.id.toLowerCase() !== id.toLowerCase()) throw new ScheduleResponseMismatchError();
   return value;
 }
 async function read<T extends z.ZodType>(suffix: string, schema: T, signal?: AbortSignal, params?: Record<string, unknown>): Promise<z.infer<T>> {

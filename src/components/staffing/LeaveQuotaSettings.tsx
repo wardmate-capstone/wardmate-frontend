@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { Warning } from '@phosphor-icons/react';
 import { Badge, Button, EmptyState, ErrorAlert, Modal, Pagination, RefreshButton, SearchInput, Skeleton, TableSkeleton } from '@/components/ui';
 import { formatDays, leaveQuotasApi, quotaIssues, type LeaveQuotaPolicy, type OfficerQuotaBalance } from '@/lib/api/leaveQuotas';
-import { staffingError } from '@/lib/api/staffingError';
+import { leaveFormError } from '@/lib/api/staffingError';
 import { formatDateTime } from '@/lib/dateFormat';
 import { matchesSearch } from '@/lib/utils';
 import { OperationError, fieldClass, useStaffAccess, useStaffOperation, useStaffQuery } from './shared';
@@ -62,7 +62,7 @@ export function GlobalLeaveQuotaView() {
   const [year, setYear] = useState(vietnamPeriodNow().year);
   const [pending, setPending] = useState<QuotaValues | null>(null);
   const query = useStaffQuery(['leave-quota', 'global', year], signal => leaveQuotasApi.global({ year }, signal), allowed);
-  const operation = useStaffOperation();
+  const operation = useStaffOperation(undefined, leaveFormError);
   if (!allowed) return <p role="alert">Bạn không có quyền cấu hình hạn mức nghỉ phép toàn hệ thống.</p>;
   const current = query.data;
   const decreased = Boolean(current && pending && (pending.monthly < current.maxMonthlyDays || pending.yearly < current.maxYearlyDays));
@@ -70,7 +70,7 @@ export function GlobalLeaveQuotaView() {
   return <section className="admin-card min-w-0 space-y-4 p-4 sm:p-6" aria-label="Cấu hình hạn mức nghỉ phép">
     <div className="flex flex-wrap items-end gap-2"><YearSelect year={year} onChange={changeYear} disabled={operation.busy} /><RefreshButton label="Làm mới hạn mức" loading={query.isFetching} onClick={() => { operation.reset(); void query.refetch(); }} /></div>
     {query.isPending ? <div aria-busy="true" aria-label="Đang tải hạn mức" className="space-y-3"><Skeleton className="h-20 rounded-xl" /><Skeleton className="h-28 rounded-xl" /></div>
-      : query.isError ? <ErrorAlert onRetry={() => void query.refetch()}>{staffingError(query.error)}</ErrorAlert>
+      : query.isError ? <ErrorAlert onRetry={() => void query.refetch()}>{leaveFormError(query.error)}</ErrorAlert>
       : <>
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
           <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold text-slate-900">Năm {year}</h3>{current ? <Badge variant="success">Đã thiết lập</Badge> : <Badge variant="warning">Chưa thiết lập</Badge>}</div>
@@ -81,7 +81,7 @@ export function GlobalLeaveQuotaView() {
           <QuotaForm key={`${year}:${current?.updatedAtUtc ?? 'none'}`} initial={current ? { monthly: current.maxMonthlyDays, yearly: current.maxYearlyDays } : undefined}
             disabled={operation.review || query.isFetching} busy={operation.busy} submitLabel={current ? 'Lưu thay đổi' : 'Thiết lập hạn mức'} onSubmit={setPending} />
         </div>
-        <OperationError operation={operation} />
+        <OperationError compact operation={operation} />
       </>}
     {pending && <Modal open title={`Lưu hạn mức nghỉ phép năm ${year}?`} description="Mức trần áp dụng cho toàn bộ phường trong năm đã chọn." onOpenChange={v => !v && !operation.busy && setPending(null)}
       footer={<><Button variant="outline" disabled={operation.busy} onClick={() => setPending(null)}>Quay lại</Button><Button disabled={operation.busy || operation.review} onClick={() => void operation.run(() => leaveQuotasApi.saveGlobal({ year, maxMonthlyDays: pending.monthly, maxYearlyDays: pending.yearly }), () => setPending(null))}>{operation.busy ? 'Đang lưu…' : 'Xác nhận lưu'}</Button></>}>
@@ -91,7 +91,7 @@ export function GlobalLeaveQuotaView() {
           <div><dt className="text-slate-500">Tối đa mỗi năm</dt><dd className="font-semibold tabular-nums">{current ? `${daysText(current.maxYearlyDays)} → ` : ''}{daysText(pending.yearly)}</dd></div>
         </dl>
         {decreased && <p role="alert" className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-950"><Warning size={18} className="mt-0.5 shrink-0" aria-hidden="true" />Bạn đang giảm mức trần. Phường nào đã đặt hạn mức cao hơn sẽ tự áp dụng mức trần mới; cán bộ có thể còn ít ngày nghỉ hơn hoặc bị từ chối đơn mới. Đơn đã duyệt không bị thay đổi.</p>}
-        <OperationError operation={operation} />
+        <OperationError compact operation={operation} />
       </div>
     </Modal>}
   </section>;
@@ -120,7 +120,7 @@ export function WardLeaveQuotaView() {
   const [editing, setEditing] = useState(false);
   const canManage = can('workflow.staffing.manage');
   const query = useStaffQuery(['leave-quota', 'ward', year, month], signal => leaveQuotasApi.ward({ year, month }, signal), canManage);
-  const operation = useStaffOperation();
+  const operation = useStaffOperation(undefined, leaveFormError);
   if (!canManage) return <p role="alert">Bạn không có quyền xem hạn mức nghỉ phép của phường.</p>;
   const data = query.data;
   const global = data?.globalPolicy ?? null, ward = data?.wardPolicy ?? null;
@@ -154,7 +154,7 @@ export function WardLeaveQuotaView() {
     </div></div>
 
     {query.isPending ? <div aria-busy="true" aria-label="Đang tải hạn mức" className="space-y-4"><Skeleton className="h-28 rounded-xl" /><Skeleton className="h-48 rounded-xl" /></div>
-      : query.isError ? <ErrorAlert onRetry={() => void query.refetch()}>{staffingError(query.error)}</ErrorAlert>
+      : query.isError ? <ErrorAlert onRetry={() => void query.refetch()}>{leaveFormError(query.error)}</ErrorAlert>
       : data && <>
         <section aria-labelledby="ward-quota-heading" className="admin-card space-y-4 p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -172,7 +172,7 @@ export function WardLeaveQuotaView() {
               submitLabel={ward ? 'Lưu hạn mức phường' : 'Thiết lập hạn mức phường'} onCancel={ward ? () => { operation.reset(); setEditing(false); } : undefined}
               onSubmit={values => void operation.run(() => leaveQuotasApi.saveWard({ year, monthlyDays: values.monthly, yearlyDays: values.yearly }), () => setEditing(false))} />
           </div>}
-          <OperationError operation={operation} />
+          <OperationError compact operation={operation} />
         </section>
 
         <section aria-labelledby="ward-quota-officers" className="admin-card min-w-0 overflow-hidden">

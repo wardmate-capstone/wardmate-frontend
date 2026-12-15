@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { workflowError } from './workflow';
+import { ScheduleResponseMismatchError } from './workSchedules';
 
 const messages: Record<string, string> = {
   'leave.version_conflict': 'Đơn đã thay đổi. Đọc lại phiên bản mới trước khi lưu hoặc nộp.',
@@ -120,11 +121,14 @@ export function leaveQuotaWarning(error: unknown): string {
 }
 
 export function leaveActionError(error: unknown): string {
+  if (error instanceof ScheduleResponseMismatchError) return error.message;
   const { status, code } = errorData(error);
   const quota = leaveQuotaWarning(error);
   if (quota) return quota;
   if (code === 'schedule.changed' || code === 'staffing.version_or_status') return 'Đơn hoặc ca làm đã thay đổi. Hãy tải lại.';
   if (code === 'leave.no_scheduled_shift' || code === 'staffing.no_scheduled_shift') return 'Khoảng nghỉ có ngày chưa được xếp ca.';
+  if (code === 'leave.overlap' || code === 'staffing.overlap') return 'Khoảng nghỉ trùng với đơn đã gửi.';
+  if (status === 401) return 'Phiên đã hết hạn. Vui lòng đăng nhập lại.';
   if (status === 403) return 'Bạn không có quyền thực hiện thao tác này.';
   if (status === 404) return 'Không tìm thấy đơn nghỉ.';
   if (status === 400 || status === 422) return 'Kiểm tra lại thời gian và lý do nghỉ.';
@@ -136,15 +140,14 @@ export function leaveActionError(error: unknown): string {
 export function leaveFormError(error: unknown): string {
   const quota = leaveQuotaWarning(error);
   if (quota) return quota;
-  if (!axios.isAxiosError(error)) return staffingError(error);
+  if (!axios.isAxiosError(error)) return leaveActionError(error);
   const { status, code } = errorData(error);
-  if (status === 403 || status === 404) return staffingError(error);
+  if (status === 403 || status === 404 || status === 401 || code === 'leave.overlap' || code === 'staffing.overlap') return leaveActionError(error);
   if (code && Object.hasOwn(messages, code)) return messages[code];
   if (status === undefined) return 'Chưa kết nối được máy chủ. Vui lòng kiểm tra kết nối và thử lại.';
   if (status >= 500) return 'Dịch vụ tạm thời gặp sự cố. Vui lòng kiểm tra trạng thái đơn trước khi thử lại.';
   if (status === 400 || status === 422) return 'Thông tin nghỉ chưa hợp lệ. Vui lòng kiểm tra thời gian và lý do nghỉ.';
   if (status === 409) return 'Dữ liệu đã thay đổi. Vui lòng tải lại trước khi thao tác tiếp.';
-  if (status === 401) return 'Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.';
   return 'Chưa thực hiện được thao tác. Vui lòng thử lại.';
 }
 

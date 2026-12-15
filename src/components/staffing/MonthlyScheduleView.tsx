@@ -84,7 +84,9 @@ function CalendarLoader(props: BoardProps & { month: string }) {
 type BoardProps = { confirmationTarget: HTMLDivElement | null; officerId: string; month: string; name: (id: string) => string; onDirty: (v: boolean) => void; onBusy: (v: boolean) => void; onPublished: () => void; onRequestChange: (s: ScheduleSlot) => void; move: (n: number) => void };
 function CalendarBoard({ initial, confirmationTarget, officerId, month, name, onDirty, onBusy, onPublished, onRequestChange, move }: BoardProps & { initial: MonthData }) {
   const { manager, officer, can, user } = useStaffAccess();
-  const [base] = useState(initial);
+  const [editingBase] = useState(initial);
+  // Giữ revision của bản đang sửa; thông tin nghỉ và ngày đóng cửa dùng phản hồi mới nhất.
+  const base = { ...(manager ? editingBase : initial), leaves: initial.leaves, closures: initial.closures, carry: initial.carry };
   const [confirmedFingerprint, setConfirmedFingerprint] = useState<string>();
   const confirmed = confirmedFingerprint === base.baseFingerprint || base.confirmations.some(c => c.officerId === officerId && Boolean(c.confirmedAtUtc));
   const [useOfficial, setUseOfficial] = useState(false), [resetDraft, setResetDraft] = useState(false);

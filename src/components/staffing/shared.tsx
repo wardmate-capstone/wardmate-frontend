@@ -55,7 +55,7 @@ export function useStaffQuery<T>(key: readonly unknown[], fn: (signal: AbortSign
   return useQuery({ queryKey: ['staffing', user?.id, user?.wardId, user?.roles.slice().sort().join('|'), user?.permissions.slice().sort().join('|'), ...key], queryFn: ({ signal }) => fn(signal), enabled: Boolean(user) && enabled, retry: false, refetchOnMount: 'always', refetchInterval });
 }
 /** `name`: tra tên cán bộ để diễn giải mã vi phạm giờ làm (DAILY_HOURS_INSUFFICIENT/WEEKLY_HOURS_EXCEEDED). */
-export function useStaffOperation(name?: OfficerNameLookup, describeError = staffingError, successMessage = 'Đã lưu thay đổi.') {
+export function useStaffOperation(name?: OfficerNameLookup, describeError = staffingError, successMessage: string | false = 'Đã lưu thay đổi.') {
   const client = useQueryClient();
   const lock = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -68,7 +68,7 @@ export function useStaffOperation(name?: OfficerNameLookup, describeError = staf
     try {
       const result = await fn();
       if (!readOnly) await refresh(); setReview(false); success?.(result);
-      if (!readOnly) toast.success(successMessage);
+      if (!readOnly && successMessage) toast.success(successMessage);
       return result;
     } catch (e) {
       const status = axios.isAxiosError(e) ? e.response?.status : undefined;
@@ -80,8 +80,8 @@ export function useStaffOperation(name?: OfficerNameLookup, describeError = staf
   };
   return { busy, error, review, run, refresh, reset: () => { setReview(false); setError(''); } };
 }
-export function OperationError({ operation }: { operation: { error: string; review: boolean } }) {
-  return operation.error ? <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"><p className="whitespace-pre-line">{operation.error}</p>{operation.review && <p className="mt-2">Đọc lại dữ liệu trước khi thao tác tiếp. Nội dung đang soạn được giữ lại.</p>}</div> : null;
+export function OperationError({ operation, compact = false }: { operation: { error: string; review: boolean }; compact?: boolean }) {
+  return operation.error ? <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"><p className="whitespace-pre-line">{operation.error}</p>{!compact && operation.review && <p className="mt-2">Đọc lại dữ liệu trước khi thao tác tiếp. Nội dung đang soạn được giữ lại.</p>}</div> : null;
 }
 export function useStaffDirectory(enabled: boolean) {
   return useStaffQuery(['directory'], async () => {
@@ -95,9 +95,11 @@ export function useStaffDirectory(enabled: boolean) {
     return items;
   }, enabled);
 }
-export function QueryState({ query, empty, emptyTitle, emptyDescription }: { query: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown }; empty?: boolean; emptyTitle?: string; emptyDescription?: string }) {
+export const searchStaffName = (value: string) => value.toLocaleLowerCase('vi-VN').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').trim();
+
+export function QueryState({ query, empty, emptyTitle, emptyDescription, describeError = staffingError }: { query: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown }; empty?: boolean; emptyTitle?: string; emptyDescription?: string; describeError?: (error: unknown) => string }) {
   if (query.isPending) return <div role="status" className="staff-state"><ArrowsClockwise size={24} className="motion-safe:animate-spin" aria-hidden="true" /><p>Đang tải dữ liệu…</p></div>;
-  if (query.isError) return <ErrorAlert onRetry={() => void query.refetch()}>{staffingError(query.error)}</ErrorAlert>;
+  if (query.isError) return <ErrorAlert onRetry={() => void query.refetch()}>{describeError(query.error)}</ErrorAlert>;
   return empty ? <EmptyState title={emptyTitle ?? 'Chưa có dữ liệu trong phạm vi đang xem.'} description={emptyDescription ?? 'Bạn có thể đổi bộ lọc hoặc làm mới để kiểm tra lại.'} /> : null;
 }
 export function Pager({ page, total, setPage, pageSize = 20 }: { page: number; total: number; setPage: (page: number) => void; pageSize?: number }) {

@@ -1,6 +1,6 @@
 import { addCalendarDays } from './calendarRules';
 import { staffingApi } from './api/staffing';
-import { workScheduleApi } from './api/workSchedules';
+import { workScheduleApi, type ShiftChangeStatus } from './api/workSchedules';
 import { scheduleDay } from './scheduleCalendar';
 
 /**
@@ -23,15 +23,15 @@ export type LeaveDayEstimate = {
 const dayStart = (day: string) => Date.parse(`${day}T00:00:00+07:00`);
 const asUtc = (value: string) => /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : `${value}Z`;
 
-async function loadShiftChanges(status: 'APPROVED' | 'PENDING', signal: AbortSignal) {
+export async function loadShiftChanges(status: ShiftChangeStatus | undefined, signal: AbortSignal) {
   const pageSize = 100;
   const first = await workScheduleApi.changes(1, status, signal, pageSize);
-  const items = [...first.items];
+  const items = new Map(first.items.map(item => [item.id, item]));
   for (let page = 2; (page - 1) * first.pageSize < first.total; page++) {
-    const result = await workScheduleApi.changes(page, status, signal, pageSize);
-    items.push(...result.items);
+    const result = await workScheduleApi.changes(page, status, signal, first.pageSize);
+    for (const item of result.items) items.set(item.id, item);
   }
-  return items;
+  return [...items.values()];
 }
 export const loadApprovedShiftChanges = (signal: AbortSignal) => loadShiftChanges('APPROVED', signal);
 
@@ -59,12 +59,14 @@ export async function loadLeaveQuotaSchedule(from: string, to: string, officerId
     }
   }
   const included = shifts.filter(shift => !shift.cancelledAtUtc || approvedShiftIds.has(shift.id.toLowerCase()));
+  const activeLeaves = leaves.filter(leave => leave.status === 'APPROVED' || (includePending && leave.status === 'PENDING'))
+    .map(leave => ({ startsAt: asUtc(leave.startsAtUtc), endsAt: asUtc(leave.endsAtUtc) }));
   return {
     shifts: included.map(shift => ({ startsAt: asUtc(shift.startsAtUtc), endsAt: asUtc(shift.endsAtUtc) })),
     activeShifts: included.filter(shift => !shift.cancelledAtUtc).map(shift => ({ startsAt: asUtc(shift.startsAtUtc), endsAt: asUtc(shift.endsAtUtc) })),
-    existing: leaves.filter(leave => leave.status === 'APPROVED' || (includePending && leave.status === 'PENDING'))
-      .map(leave => ({ startsAt: asUtc(leave.startsAtUtc), endsAt: asUtc(leave.endsAtUtc) }))
-      .concat(pending.filter(change => change.status === 'PENDING' && match(change.officerId))
+    activeLeaves,
+    pendingShiftIds: pending.filter(change => change.status === 'PENDING' && match(change.officerId)).map(change => change.shiftId.toLowerCase()),
+    existing: activeLeaves.concat(pending.filter(change => change.status === 'PENDING' && match(change.officerId))
         .map(change => ({ startsAt: asUtc(change.originalStart), endsAt: asUtc(change.originalEnd) }))),
     excluded: cancelled.filter(shift => !approvedShiftIds.has(shift.id.toLowerCase()))
       .map(shift => ({ startsAt: asUtc(shift.startsAtUtc), endsAt: asUtc(shift.endsAtUtc) })),
