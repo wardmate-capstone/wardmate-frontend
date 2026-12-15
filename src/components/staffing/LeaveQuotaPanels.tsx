@@ -1,6 +1,6 @@
 import { Warning } from '@phosphor-icons/react';
-import { useState } from 'react';
-import { Button, Skeleton } from '@/components/ui';
+import { useState, type ReactNode } from 'react';
+import { Skeleton } from '@/components/ui';
 import { formatDays, leaveQuotasApi } from '@/lib/api/leaveQuotas';
 import { addCalendarDays } from '@/lib/calendarRules';
 import { estimateLeaveDays, loadLeaveQuotaSchedule } from '@/lib/leaveDayEstimate';
@@ -54,11 +54,14 @@ export function useLeaveQuotaAssessment({ startsAt, endsAt }: QuotaPeriod, decid
   const ready = scheduleReady && balances.isSuccess && !balances.isFetching;
   const estimate = scheduleReady && schedule.data
     ? estimateLeaveDays(new Date(start).toISOString(), new Date(end).toISOString(), schedule.data.shifts, schedule.data.existing) : undefined;
+  // Ước tính khi chỉ tính đơn đã duyệt (đơn chờ cùng ngày làm phần dự kiến ở trên nhỏ đi).
+  const alone = scheduleReady && schedule.data && !approval
+    ? estimateLeaveDays(new Date(start).toISOString(), new Date(end).toISOString(), schedule.data.shifts, schedule.data.approvedLeaves) : estimate;
   const rows = ready ? balances.data?.flatMap((balance, index) => balance ? [{ key: months[index], balance }] : []) ?? [] : [];
   const monthly = rows.filter(row => row.balance.isQuotaConfigured).map(({ key, balance }) => ({
     label: 'Tháng ' + balance.month + '/' + balance.year,
     limit: balance.maxMonthlyDays, approved: balance.monthlyApprovedDays, pending: balance.monthlyPendingDays,
-    remaining: balance.monthlyRemainingDays, requested: estimate?.byMonth[key] ?? 0,
+    remaining: balance.monthlyRemainingDays, requested: estimate?.byMonth[key] ?? 0, alone: alone?.byMonth[key] ?? 0,
   }));
   const yearly = [...new Map(rows.filter(row => row.balance.isQuotaConfigured).map(({ balance }) => [balance.year, balance])).values()]
     .map(balance => ({
@@ -66,19 +69,26 @@ export function useLeaveQuotaAssessment({ startsAt, endsAt }: QuotaPeriod, decid
       limit: balance.maxYearlyDays, approved: balance.yearlyApprovedDays, pending: balance.yearlyPendingDays,
       remaining: balance.yearlyRemainingDays,
       requested: Object.entries(estimate?.byMonth ?? {}).reduce((sum, [key, value]) => sum + (Number(key.slice(0, 4)) === balance.year ? value : 0), 0),
+      alone: Object.entries(alone?.byMonth ?? {}).reduce((sum, [key, value]) => sum + (Number(key.slice(0, 4)) === balance.year ? value : 0), 0),
     }));
-  const exceeds = (row: (typeof monthly)[number]) => row.limit !== null
-    && row.approved + (approval ? 0 : row.pending) + row.requested > row.limit;
+  // BE (ValidateAgainstQuotaAsync): gửi đơn tính cả phần đang chờ; duyệt chỉ tính phần đã duyệt.
+  const over = (row: (typeof monthly)[number], withPending: boolean) => row.limit !== null
+    && (withPending ? row.approved + row.pending + row.requested : row.approved + row.alone) > row.limit;
+  const exceeds = (row: (typeof monthly)[number]) => over(row, !approval);
   const missing = requireActiveShift && scheduleReady && schedule.data
     ? estimateLeaveDays(new Date(start).toISOString(), new Date(end).toISOString(), schedule.data.activeShifts).days.find(day => day.covered === 0)
     : undefined;
+  // Chỉ vượt khi cộng phần đang chờ: cán bộ vẫn bị chặn (BE tính cả đơn chờ) nhưng cần biết nguyên nhân.
+  const pendingOnly = !approval && ![...monthly, ...yearly].some(row => over(row, false));
   const warning = missing ? `Ngày ${calendarDate(missing.date)} chưa có ca làm trong khoảng nghỉ.`
+    : (yearly.some(exceeds) || monthly.some(exceeds)) && pendingOnly ? 'Không đủ hạn mức do còn đơn đang chờ duyệt.'
     : yearly.some(exceeds) ? 'Không đủ hạn mức nghỉ phép trong năm.'
     : monthly.some(exceeds) ? 'Không đủ hạn mức nghỉ phép trong tháng.' : undefined;
   const scheduledMinutes = scheduleReady && schedule.data ? schedule.data.shifts.reduce((sum, shift) =>
     sum + Math.max(0, Math.min(end, Date.parse(shift.endsAt)) - Math.max(start, Date.parse(shift.startsAt))) / 60000, 0) : 0;
-  const reserved = !warning && approval && [...monthly, ...yearly].some(row =>
-    row.limit !== null && row.remaining === 0 && row.pending > 0);
+  // Duyệt: hạn mức đủ cho đơn này nhưng không đủ nếu tính cả các đơn khác đang chờ.
+  // Số "chờ" của BE đã gồm chính đơn đang duyệt, nên không cộng thêm phần dự kiến.
+  const reserved = !warning && approval && [...monthly, ...yearly].some(row => row.limit !== null && row.approved + row.pending > row.limit);
   const overlapsLeave = scheduleReady && Boolean(schedule.data?.activeLeaves.some(leave =>
     Date.parse(leave.startsAt) < end && Date.parse(leave.endsAt) > start));
   const refresh = async () => {
@@ -91,27 +101,63 @@ export function useLeaveQuotaAssessment({ startsAt, endsAt }: QuotaPeriod, decid
     unavailable: schedule.isError || balances.isError || (ready && rows.length < months.length) };
 }
 
-export function LeaveQuotaPreview({ assessment, serverWarning, onQuotaReload, showHours = false }: {
+/** Lưới thông tin ngắn (cán bộ, ngày, ca, thời lượng…) dùng chung cho hộp thoại xin nghỉ và duyệt nghỉ. */
+export type LeaveFact = [label: string, value: ReactNode, wide?: boolean];
+export function LeaveFacts({ rows }: { rows: (LeaveFact | false | undefined)[] }) {
+  return <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg bg-slate-50 px-3 py-2.5 text-sm">
+    {rows.filter((row): row is LeaveFact => Boolean(row)).map(([label, value, wide]) => <div key={label} className={`min-w-0 ${wide ? 'col-span-2' : ''}`}>
+      <dt className="text-xs text-slate-500">{label}</dt><dd className="break-words font-semibold tabular-nums text-slate-900">{value}</dd>
+    </div>)}
+  </dl>;
+}
+
+/** Một dòng lỗi/cảnh báo đỏ, dùng thay cho khối thông báo dài trong hộp thoại nghỉ phép. */
+export function InlineAlert({ children, id }: { children: ReactNode; id?: string }) {
+  return <p id={id} role="alert" className="flex items-center gap-2 text-sm text-red-800"><Warning size={16} className="shrink-0" aria-hidden="true" />{children}</p>;
+}
+
+/** Số ngày tính vào hạn mức của khoảng đang xét (ước tính theo quy tắc BE), hoặc trạng thái đang tải. */
+export const quotaDaysText = (assessment: ReturnType<typeof useLeaveQuotaAssessment>) =>
+  assessment.estimate ? days(assessment.estimate.total) : assessment.loading ? 'Đang tính…' : '—';
+
+/**
+ * Hạn mức tháng/năm dạng bảng nhỏ và đúng MỘT dòng thông báo: cảnh báo đỏ, hoặc `note` khi yêu cầu hợp lệ.
+ * `hideTotal`: hộp thoại đã hiện "Tính vào hạn mức" trong lưới thông tin.
+ */
+export function LeaveQuotaPreview({ assessment, serverWarning, onQuotaReload, showHours = false, hideTotal = false, note }: {
   assessment: ReturnType<typeof useLeaveQuotaAssessment>; serverWarning?: string; onQuotaReload?: () => void; showHours?: boolean;
+  hideTotal?: boolean; note?: string;
 }) {
   const [reloadFailed, setReloadFailed] = useState(false);
   if (!assessment.valid) return null;
   const { estimate, monthly, yearly, warning, reserved, loading, unavailable } = assessment;
   const message = serverWarning || warning;
+  const rows = [...monthly, ...yearly].filter(row => row.limit !== null);
+  const reload = onQuotaReload && <button type="button" disabled={loading} className="font-semibold underline underline-offset-2 hover:text-red-950 disabled:opacity-50"
+    onClick={() => void assessment.refresh().then(ok => { setReloadFailed(!ok); if (ok) onQuotaReload(); })}>Kiểm tra lại hạn mức</button>;
+  const line = message ? <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-red-800">
+      <p role="alert" className="flex items-center gap-2"><Warning size={16} className="shrink-0" aria-hidden="true" />{message}</p>{reload}
+    </div>
+    : unavailable || reloadFailed ? <p role="status" className="text-slate-600">Chưa kiểm tra được hạn mức.</p>
+    : reserved ? <p className="text-slate-600">Còn đơn khác đang chờ; hạn mức vẫn đủ để duyệt đơn này.</p>
+    : note && !loading ? <p className="text-slate-600">{note}</p> : null;
+  // Chưa đặt hạn mức và không có gì để báo: không vẽ khung rỗng.
+  if (!rows.length && !line && !loading && (hideTotal || !estimate)) return null;
   return <section aria-label="Hạn mức nghỉ phép dự kiến" className="space-y-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm">
-    {estimate && <p className="font-semibold">Tính vào hạn mức: {days(estimate.total)}{showHours && assessment.scheduledMinutes > 0 ? ` · ${durationText(Math.round(assessment.scheduledMinutes))} theo lịch ca` : ''}</p>}
-    {loading && <Skeleton className="h-5 w-full" />}
-    {unavailable && <p role="status" className="text-slate-600">Chưa kiểm tra được hạn mức.</p>}
-    {[...monthly, ...yearly].filter(row => row.limit !== null).map(row => <div key={row.label} className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs tabular-nums text-slate-600">
-      <span className="font-semibold text-slate-800">{row.label}</span><span>Hạn mức {days(row.limit!)}</span>
-      <span>Đã duyệt {days(row.approved)}</span><span>Chờ {days(row.pending)}</span>
-      {row.remaining !== null && <span className="font-medium text-slate-800">{assessment.approval ? `Còn ${days(row.remaining)}` : `Bạn còn ${days(row.remaining)} phép trong ${row.label.startsWith('Tháng') ? 'tháng' : 'năm'}.`}</span>}
-    </div>)}
-    {reserved && !message && <p className="text-slate-600">Phần đang chờ chưa trừ vào hạn mức khi duyệt đơn này.</p>}
-    {message && <p role="alert" className="flex items-center gap-2 text-red-800"><Warning size={16} className="shrink-0" aria-hidden="true" />{message}</p>}
-    {message && onQuotaReload && <Button type="button" size="small" variant="outline" disabled={loading}
-      onClick={() => void assessment.refresh().then(ok => { setReloadFailed(!ok); if (ok) onQuotaReload(); })}>Kiểm tra lại hạn mức</Button>}
-    {reloadFailed && !loading && <p role="status" className="text-slate-600">Chưa tải lại được hạn mức.</p>}
+    {!hideTotal && estimate && <p className="font-semibold">Tính vào hạn mức: {days(estimate.total)}{showHours && assessment.scheduledMinutes > 0 ? ` · ${durationText(Math.round(assessment.scheduledMinutes))} theo lịch ca` : ''}</p>}
+    {loading && !rows.length && <Skeleton className="h-5 w-full" />}
+    {rows.length > 0 && <table className="w-full text-xs tabular-nums">
+      <caption className="sr-only">Hạn mức nghỉ phép theo tháng và năm</caption>
+      <thead className="text-slate-500"><tr><th scope="col" className="py-1 text-left font-medium">Kỳ</th>
+        {['Hạn mức', 'Đã duyệt', 'Chờ duyệt', 'Còn lại'].map(label => <th key={label} scope="col" className="px-1 py-1 text-right font-medium">{label}</th>)}</tr></thead>
+      <tbody className="divide-y divide-slate-100 text-slate-700">{rows.map(row => <tr key={row.label}>
+        <th scope="row" className="py-1 pr-2 text-left font-semibold text-slate-800">{row.label}</th>
+        <td className="px-1 py-1 text-right">{days(row.limit!)}</td>
+        <td className="px-1 py-1 text-right">{days(row.approved)}</td>
+        <td className="px-1 py-1 text-right">{days(row.pending)}</td>
+        <td className="px-1 py-1 text-right font-semibold text-slate-900">{row.remaining === null ? '—' : days(row.remaining)}</td>
+      </tr>)}</tbody>
+    </table>}
+    {line}
   </section>;
 }
-

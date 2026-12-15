@@ -453,20 +453,25 @@ test('Frontdesk xin nghỉ theo ca chỉ với lý do và version ca thật, r�
   await expect(page.getByRole('button', { name: 'Yêu cầu nghỉ theo ca', exact: true })).toHaveCount(0);
   await page.goto('/officer?section=leaves');
   await page.getByRole('button', { name: 'Yêu cầu nghỉ theo ca', exact: true }).click();
-  const card = page.getByRole('article', { name: 'Yêu cầu nghỉ ca ngày 07/11/2026' });
+  const card = page.getByRole('row').filter({ hasText: '07/11/2026' });
   await expect(card).toContainText('Có việc gia đình');
   await expect(card).toContainText('Chờ duyệt');
-  await expect(card).toContainText('06/11/2026');
-  await expect(card.getByRole('button', { name: 'Duyệt yêu cầu nghỉ', exact: true })).toHaveCount(0);
-  await card.getByRole('button', { name: 'Hủy yêu cầu', exact: true }).click();
+  await card.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+  const detail = page.getByRole('dialog', { name: 'Chi tiết yêu cầu nghỉ theo ca', exact: true });
+  await expect(detail).toContainText('06/11/2026');
+  await expect(detail.getByRole('button', { name: 'Duyệt yêu cầu nghỉ', exact: true })).toHaveCount(0);
+  await detail.getByRole('button', { name: 'Hủy yêu cầu', exact: true }).click();
   const cancel = page.getByRole('dialog', { name: 'Hủy yêu cầu nghỉ theo ca', exact: true });
   await expect(cancel).toContainText('Ca làm việc được giữ nguyên.');
   await cancel.getByLabel('Lý do hủy').fill('Không còn nhu cầu xin nghỉ');
   await cancel.getByRole('button', { name: 'Hủy yêu cầu', exact: true }).click();
   await expect(cancel).not.toBeVisible();
   expect(state.requests.find(r => r.path.endsWith('/decision'))?.body).toEqual({ decision: 'CANCELLED', reason: 'Không còn nhu cầu xin nghỉ' });
+  await expect(detail).toContainText('Đã hủy');
+  await expect(detail.getByRole('button', { name: 'Hủy yêu cầu', exact: true })).toHaveCount(0);
+  await expect(detail).toContainText('Ca làm việc được giữ nguyên.');
+  await detail.getByRole('button', { name: 'Đóng', exact: true }).click();
   await expect(card).toContainText('Đã hủy');
-  await expect(card.getByRole('button', { name: 'Hủy yêu cầu', exact: true })).toHaveCount(0);
   expect(state.slots.some(s => s.shiftId === ids.shift)).toBe(true);
 });
 
@@ -539,10 +544,14 @@ test('Cán bộ không thấy nút hủy với yêu cầu đã xử lý hoặc c
   state.changes.push(pendingShiftLeave(state, { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', officerId: ids.officer2, createdAtUtc: null }));
   await page.goto('/officer?section=shifts&view=changes');
   await expect(page).toHaveURL(/\?section=leaves&view=changes$/);
-  await expect(page.getByRole('article')).toHaveCount(2);
+  const rows = page.getByRole('region', { name: 'Danh sách yêu cầu nghỉ theo ca' }).locator('tbody tr');
+  await expect(rows).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Hủy yêu cầu', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Duyệt yêu cầu nghỉ', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('article').nth(1)).toContainText('Gửi lúc—');
+  await rows.nth(1).getByRole('button', { name: 'Chi tiết', exact: true }).click();
+  const detail = page.getByRole('dialog', { name: 'Chi tiết yêu cầu nghỉ theo ca', exact: true });
+  await expect(detail).not.toContainText('Gửi lúc');
+  await expect(detail.getByRole('button', { name: 'Hủy yêu cầu', exact: true })).toHaveCount(0);
 });
 
 test('Yêu cầu theo ca ngày 22/12 hiển thị đơn liên kết đã hủy sau khi làm mới', async ({ page }) => {
@@ -563,7 +572,7 @@ test('Yêu cầu theo ca ngày 22/12 hiển thị đơn liên kết đã hủy s
   await expect(row.getByText('Đơn nghỉ đã hủy', { exact: true })).toBeVisible();
   await row.getByRole('button', { name: 'Chi tiết', exact: true }).click();
   const detail = page.getByRole('dialog', { name: 'Chi tiết yêu cầu nghỉ theo ca', exact: true });
-  await expect(detail).toContainText('không tính vào số phép đã dùng');
+  await expect(detail).toContainText('Đơn nghỉ liên kết đã hủy, không tính vào hạn mức.');
   await expect(detail).not.toContainText('nghỉ phép đã được ghi nhận');
   await expect(detail.getByRole('button', { name: /Hủy yêu cầu|Duyệt yêu cầu nghỉ/ })).toHaveCount(0);
   await detail.getByRole('button', { name: 'Đóng', exact: true }).click();
@@ -617,7 +626,7 @@ test('Manager đọc detail mới nhất, ca ảnh hưởng và quyết định 
   await expect(page.getByRole('rowheader', { name: ids.officer, exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Chi tiết', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Ca bị ảnh hưởng', exact: true })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Hồ sơ cần xem xét bàn giao', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hồ sơ cần bàn giao', exact: true })).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Chi tiết nghỉ phép', exact: true })).toContainText('Cán bộ kiểm thử');
   await page.getByRole('button', { name: 'Duyệt', exact: true }).click();
   const decide = page.getByRole('dialog', { name: 'Duyệt đơn nghỉ phép', exact: true });
@@ -1062,9 +1071,10 @@ test('Tạo đơn xin nghỉ: nghỉ theo ca chọn ca thực tế trong ngày, 
   // Ca chưa bị hủy cho đến khi Manager duyệt; trang chuyển sang danh sách yêu cầu nghỉ theo ca.
   expect(state.slots.map(s => s.shiftId)).toEqual([morningId, afternoonId]);
   await expect(page.getByRole('button', { name: 'Yêu cầu nghỉ theo ca', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  const card = page.getByRole('article', { name: 'Yêu cầu nghỉ ca ngày 09/11/2026' }).filter({ hasText: 'Có việc gia đình buổi sáng' });
+  const card = page.getByRole('row').filter({ hasText: '09/11/2026' }).filter({ hasText: 'Có việc gia đình buổi sáng' });
   await expect(card).toContainText('Chờ duyệt');
-  await expect(card.getByRole('button', { name: 'Hủy yêu cầu', exact: true })).toBeVisible();
+  await card.getByRole('button', { name: 'Chi tiết', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Chi tiết yêu cầu nghỉ theo ca', exact: true }).getByRole('button', { name: 'Hủy yêu cầu', exact: true })).toBeVisible();
 });
 
 test('Tạo đơn xin nghỉ theo ca: lỗi 409 schedule.changed giữ ngày, ca và lý do, không tự gửi lại', async ({ page }) => {

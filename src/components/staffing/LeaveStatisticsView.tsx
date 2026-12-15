@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import axios from 'axios';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Button, EmptyState, ErrorAlert, RefreshButton, StatGridSkeleton } from '@/components/ui';
+import { Button, EmptyState, ErrorAlert, Pagination, RefreshButton, StatGridSkeleton } from '@/components/ui';
 import { CalendarDays, ClipboardCheck, Clock3 } from 'lucide-react';
 import { ChartDataTable, ChartTooltip, StatTile, axisTick, chartColors } from '@/components/analytics/chartKit';
 import { staffingApi } from '@/lib/api/staffing';
@@ -9,6 +9,7 @@ import { leaveQuotasApi, type OfficerQuotaBalance } from '@/lib/api/leaveQuotas'
 import { vietnamLocal } from '@/lib/staffingValidation';
 import { fieldClass, StaffHeading, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
 import { LeaveDaysTable, loadLeaveDays, sumLeaveHours } from './LeaveDaysTable';
+import { useClientPagination } from '@/hooks/useClientPagination';
 
 const amount = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
 
@@ -40,7 +41,8 @@ export function LeaveStatisticsView() {
   const daysQuery = useStaffQuery(['leave-statistics-days', ...scope],
     signal => loadLeaveDays(year, month, target, signal), canRead);
   const quotaMonth = month ?? 1;
-  const readWardQuota = Boolean(target) && can('workflow.staffing.manage');
+  // Quản lý: một lần gọi hạn mức phường cho cả bảng theo cán bộ và dải hạn mức của cán bộ đang chọn.
+  const readWardQuota = manager && can('workflow.staffing.manage');
   const wardQuota = useStaffQuery(['leave-quota', 'ward', year, quotaMonth], signal => leaveQuotasApi.ward({ year, month: quotaMonth }, signal), readWardQuota);
   const myQuota = useStaffQuery(['leave-quota', 'my', year, quotaMonth], signal => leaveQuotasApi.my({ year, month: quotaMonth }, signal), officer && canRead);
   const refresh = () => void Promise.all([query.refetch(), daysQuery.refetch(), readWardQuota ? wardQuota.refetch() : undefined, officer ? myQuota.refetch() : undefined]);
@@ -63,17 +65,25 @@ export function LeaveStatisticsView() {
     const monthRows = rows?.filter(row => Number(row.date.slice(5, 7)) === item.month);
     return { ...item, approvedHours: monthRows && (monthRows.length || !item.approvedRequests) ? sumLeaveHours(monthRows) : null };
   }).sort((a, b) => a.month - b.month) ?? [];
+  // Bảng theo cán bộ: mọi số ngày lấy từ cùng một nguồn (hạn mức phường của BE) để các cột khớp nhau.
+  const quotaRows = wardQuota.data && !wardQuota.isError ? wardQuota.data.officers.map(row => {
+    const [limit, approved, pending, remaining] = quotaValues(row);
+    return { id: row.officerId, name: name(row.officerId, row.fullName), limit, approved, pending, remaining };
+  }) : data?.byOfficer.map(row => ({ id: row.officerId, name: name(row.officerId, row.fullName), limit: null, approved: row.approvedDays, pending: null, remaining: null }));
+  const officerRows = manager && !target ? [...(quotaRows ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'vi')) : [];
+  const officerPager = useClientPagination(officerRows, 10, scope.join('/'));
+  const selectOfficer = (id: string) => setOfficerId(officers.find(o => o.id.toLowerCase() === id.toLowerCase())?.id ?? id);
   const metricLabel = metric === 'approvedHours' ? 'Giờ nghỉ đã duyệt' : 'Ngày nghỉ đã duyệt';
 
   if (!canRead) return <p role="alert">Bạn không có quyền xem thống kê nghỉ phép.</p>;
   return <div className={officer ? 'min-w-0 space-y-6' : 'space-y-5'}>
     {officer ? <div>
       <h1 className="text-2xl font-semibold text-slate-950">Thống kê nghỉ phép</h1>
-    </div> : <StaffHeading title="Thống kê nghỉ phép" description="Thống kê các đơn nghỉ đã ghi nhận, gồm đơn được tạo khi duyệt yêu cầu nghỉ theo ca." />}
+    </div> : <StaffHeading title="Thống kê nghỉ phép" description="Ngày nghỉ và hạn mức theo từng cán bộ." />}
     <div className="staff-filter"><div className={officer ? 'staff-filter-fields gap-3' : 'staff-filter-fields'}>
       <label>Năm<select className={fieldClass} value={year} onChange={e => setYear(Number(e.target.value))}>{years.map(y => <option key={y} value={y}>{y}</option>)}</select></label>
       <label>Kỳ thống kê<select className={fieldClass} value={month ?? ''} onChange={e => setMonth(e.target.value ? Number(e.target.value) : undefined)}><option value="">Cả năm</option>{Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>Tháng {i + 1}</option>)}</select></label>
-      {manager && <label>Cán bộ<select className={fieldClass} value={officerId} disabled={directory.isPending && !directory.isError} onChange={e => setOfficerId(e.target.value)}><option value="">Tất cả cán bộ</option>{officers.map(o => <option key={o.id} value={o.id}>{o.fullName || o.username}{o.isActive ? '' : ' (ngừng hoạt động)'}</option>)}</select></label>}
+      {manager && <label>Cán bộ<select className={fieldClass} value={officerId} disabled={directory.isPending && !directory.isError} onChange={e => setOfficerId(e.target.value)}><option value="">Tất cả cán bộ</option>{officerId && !officers.some(o => o.id === officerId) && <option value={officerId}>{name(officerId, data?.byOfficer.find(row => row.officerId.toLowerCase() === officerId.toLowerCase())?.fullName)}</option>}{officers.map(o => <option key={o.id} value={o.id}>{o.fullName || o.username}{o.isActive ? '' : ' (ngừng hoạt động)'}</option>)}</select></label>}
       <RefreshButton label="Làm mới thống kê" loading={query.isFetching || daysQuery.isFetching || wardQuota.isFetching || myQuota.isFetching} onClick={refresh} />
     </div>{manager && directory.isError && <p className="staff-hint">Chưa tải được danh bạ cán bộ; vẫn xem được thống kê tất cả cán bộ.</p>}</div>
 
@@ -97,8 +107,25 @@ export function LeaveStatisticsView() {
             <dd className="font-semibold tabular-nums">{value === null ? '—' : amount(value)}</dd>
           </div>)}
         </dl>}
-        <LeaveDaysTable key={scope.join('/')} query={daysQuery} period={period} showSummary={!officer} approvedDays={totals?.approvedDays}
-          officerName={manager && !target ? id => name(id, data.byOfficer.find(person => person.officerId.toLowerCase() === id)?.fullName) : undefined} />
+        {manager && !target && officerRows.length > 0 && <section className="admin-card min-w-0 overflow-hidden" aria-labelledby="leave-officer-heading">
+          <h2 id="leave-officer-heading" className="px-4 pt-4 text-base font-semibold text-slate-950 sm:px-5">Theo cán bộ</h2>
+          <div className="mt-3 overflow-x-auto" role="region" aria-label="Hạn mức và ngày nghỉ theo cán bộ" tabIndex={0}>
+            <table className="w-full min-w-[40rem] text-left text-sm">
+              <caption className="sr-only">Hạn mức và ngày nghỉ theo cán bộ, {period}</caption>
+              <thead className="bg-slate-50 text-xs text-slate-600"><tr>
+                {['Cán bộ', 'Hạn mức', 'Đã nghỉ', 'Chờ duyệt', 'Còn lại', 'Thao tác'].map((label, i) => <th key={label} scope="col" className={`px-4 py-3 font-semibold ${i > 0 && i < 5 ? 'text-right' : ''}`}>{label}</th>)}
+              </tr></thead>
+              <tbody className="divide-y divide-slate-100 tabular-nums">{officerPager.pageItems.map(row => <tr key={row.id} className="hover:bg-slate-50">
+                <th scope="row" className="max-w-56 break-words px-4 py-3 font-semibold">{row.name}</th>
+                {[row.limit, row.approved, row.pending, row.remaining].map((value, i) => <td key={i} className={`px-4 py-3 text-right ${i === 3 ? 'font-semibold' : ''}`}>{value === null ? '—' : amount(value)}</td>)}
+                <td className="px-4 py-3"><Button size="small" variant="outline" aria-label={`Xem ngày nghỉ của ${row.name}`} onClick={() => selectOfficer(row.id)}>Xem ngày nghỉ</Button></td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+          {officerPager.paged && <Pagination className="border-t border-slate-100 px-4 py-3" page={officerPager.page} total={officerPager.total} pageSize={officerPager.pageSize} onPageChange={officerPager.setPage} unit="cán bộ" label="Phân trang thống kê theo cán bộ" />}
+        </section>}
+        {!(manager && !target && officerRows.length > 0) && <LeaveDaysTable key={scope.join('/')} query={daysQuery} period={period} showSummary={!officer} approvedDays={totals?.approvedDays}
+          officerName={manager && !target ? id => name(id, data.byOfficer.find(person => person.officerId.toLowerCase() === id)?.fullName) : undefined} />}
         {totals?.totalRequests === 0 && !details?.unverifiedShiftLeaves && (!officer || !query.isFetching) && <EmptyState title={`Chưa có đơn nghỉ trong ${period}.`}
           description={officer ? 'Chọn kỳ khác để xem thống kê.' : 'Chọn kỳ hoặc cán bộ khác để xem thống kê.'} />}
 

@@ -153,8 +153,7 @@ function CreateLeave({ capabilities, onClose, onCreated, onSubmitted, onShiftLea
       <label className="flex min-h-9 items-start gap-2 text-sm"><input type="checkbox" checked={word} disabled={capabilities.wordRequired || locked} onChange={e => setWord(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-red-700" /><span>Soạn đơn Word trực tiếp{capabilities.wordRequired && <span className="block text-xs text-slate-500">Đơn nghỉ cần kèm mẫu Word.</span>}</span></label>
     </fieldset>{Object.entries(form.formState.errors).map(([name, error]) => <p id={`create-leave-${name}-error`} key={name} role="alert" className="text-sm text-red-800">{error.message}</p>)}</form>
     {duplicate && !quota.warning && !quotaWarning && <p role="alert" className="text-sm text-red-800">Khoảng nghỉ trùng với đơn đã gửi.</p>}
-    {templateChanged ? <p role="alert" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">Mẫu Word vừa thay đổi. Nội dung đã nhập vẫn còn. Chọn Tạo nháp Word để dùng mẫu hiện hành.</p> : !quotaWarning && <OperationError compact operation={operation} />}
-    {request.current && operation.error && <p className="mt-3 text-sm text-slate-600">Kiểm tra danh sách nháp/đơn nếu đóng cửa sổ này. Khi gửi lại, hệ thống dùng đúng nội dung của lần gửi trước.</p>}
+    {templateChanged ? <p role="alert" className="mt-3 text-sm text-amber-900">Mẫu Word vừa thay đổi. Chọn Tạo nháp Word để dùng mẫu mới.</p> : !quotaWarning && <OperationError compact operation={operation} />}
   </Modal>;
 }
 
@@ -235,7 +234,7 @@ function DraftInfoStep({ formId, draft, disabled, onDirtyChange, onBlocked, onSa
     </div>}
     {issues.period && <p role="alert" className="text-sm text-red-800">{issues.period}</p>}
     <div role="status" className="space-y-1 rounded-xl bg-slate-50 p-3 text-sm">{values.mode === 'days'
-      ? days ? <><p className="font-semibold text-slate-900">Tổng thời gian: {days} ngày lịch ({calendarDate(values.from)} – {calendarDate(values.to)})</p><p className="text-xs text-slate-500">Nghỉ trọn các ngày đã chọn, theo giờ Việt Nam. Tính cả ngày bắt đầu và kết thúc, chưa loại trừ cuối tuần hoặc ngày lễ.</p></> : <p className="text-slate-600">Chọn ngày bắt đầu và ngày kết thúc nghỉ.</p>
+      ? days ? <><p className="font-semibold text-slate-900">Tổng thời gian: {days} ngày lịch ({calendarDate(values.from)} – {calendarDate(values.to)})</p></> : <p className="text-slate-600">Chọn ngày bắt đầu và ngày kết thúc nghỉ.</p>
       : <p className="text-slate-600">Thời gian theo giờ Việt Nam, định dạng 24 giờ.</p>}</div>
     {(values.mode === 'hours' || days > 0) && <LeaveQuotaPreview assessment={quota} serverWarning={serverWarning} onQuotaReload={onQuotaReload} showHours />}
     <label className="staff-field">Lý do nghỉ<textarea rows={3} maxLength={2000} className={fieldClass} {...form.register('reason')} aria-invalid={Boolean(issues.reason)} /><span className="justify-self-end text-xs font-normal tabular-nums text-slate-500">{values.reason.length}/2000 ký tự</span></label>

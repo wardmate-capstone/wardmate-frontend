@@ -12,7 +12,7 @@ import { LeaveDraftsView, WordViewer } from './LeaveDraftsView';
 import { LeaveTemplatesDialog } from './LeaveTemplatesDialog';
 import { PersonalLeaveListToolbar, PersonalLeaveTable } from './PersonalLeaveList';
 import { ShiftChangesView } from './ShiftChangesView';
-import { LeaveQuotaPreview, useLeaveQuotaAssessment } from './LeaveQuotaPanels';
+import { LeaveFacts, LeaveQuotaPreview, quotaDaysText, useLeaveQuotaAssessment } from './LeaveQuotaPanels';
 import { loadApprovedShiftChanges } from '@/lib/leaveDayEstimate';
 import { leaveActionError } from '@/lib/api/staffingError';
 import { ActionForm, dateText, fieldClass, QueryState, searchStaffName, StaffStatus, statusText, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
@@ -92,7 +92,7 @@ function LeaveDetail({ id, name, onClose }: { id: string; name: (id: string) => 
           <InfoRow label="Hình thức nghỉ"><span className="font-semibold">{leaveKindLabel(period, Boolean(shiftSource))}</span></InfoRow>
           {period.kind === 'single-day' && <><InfoRow label="Ngày nghỉ">{dayWithWeekday(period.startDate)}</InfoRow><InfoRow label="Thời gian">Trọn ngày</InfoRow></>}
           {period.kind === 'multi-day' && <>
-            <InfoRow label="Số ngày lịch"><span className="font-semibold tabular-nums">{period.calendarDays} ngày</span><span className="block text-xs text-slate-500">Tính cả ngày nghỉ cuối tuần, lễ; không phải số ngày làm việc.</span></InfoRow>
+            <InfoRow label="Số ngày lịch"><span className="font-semibold tabular-nums">{period.calendarDays} ngày</span></InfoRow>
             <InfoRow label="Từ ngày">{dayWithWeekday(period.startDate)}</InfoRow><InfoRow label="Đến ngày">{dayWithWeekday(period.endDate)}</InfoRow>
           </>}
           {period.kind === 'timed' && (period.startDate === period.endDate ? <>
@@ -112,16 +112,28 @@ function LeaveDetail({ id, name, onClose }: { id: string; name: (id: string) => 
       {query.data?.hasSubmittedDocx ? <section aria-label="Tài liệu đơn" className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-4">
         <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-blue-50 text-blue-700"><FileDoc size={22} aria-hidden="true" /></span>
         <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-2 font-semibold text-slate-950">Đơn xin nghỉ (Word)<Badge variant="neutral">Đã nộp · chỉ xem</Badge></p>
-          <p className="mt-0.5 text-xs text-slate-500">Bản Word đã nộp cùng đơn, không chỉnh sửa được.</p>
+          <p className="flex flex-wrap items-center gap-2 font-semibold text-slate-950">Đơn xin nghỉ (Word)<Badge variant="neutral">Chỉ xem</Badge></p>
         </div>
         <Button variant="outline" size="small" className="min-h-10" disabled={!current} onClick={() => setWord(true)}>Xem đơn</Button>
       </section>
         : noDocx && !shiftSource && !sources.isPending && <p className="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-600">Đơn này không kèm tệp Word.</p>}
 
       {manage && item.status === 'PENDING' && <LeaveQuotaPreview assessment={approvalQuota} />}
-      {manage && <><section className="space-y-3"><h3 className="text-sm font-semibold text-slate-950">Ca bị ảnh hưởng</h3><p className="text-sm text-slate-600">Giữ nguyên ca gốc; thời gian nghỉ chỉ ảnh hưởng phần giao nhau.</p><QueryState describeError={leaveActionError} query={shifts} empty={!shifts.data?.length} />{!shifts.isError && shifts.data?.map(row => <div key={row.shiftId} className="rounded-lg border border-slate-200 p-3 text-sm"><p>Ca gốc: {dateText(row.shiftStartsAtUtc)} — {dateText(row.shiftEndsAtUtc)}</p><p className="mt-2 font-semibold">Phần nghỉ: {dateText(row.overlapStartsAtUtc)} — {dateText(row.overlapEndsAtUtc)}</p></div>)}</section>
-        <section className="space-y-3"><h3 className="text-sm font-semibold text-slate-950">Hồ sơ cần xem xét bàn giao</h3><p className="text-sm text-slate-600">Hồ sơ cán bộ đang giữ, không phải dự báo theo ngày nghỉ. Duyệt nghỉ không tự chuyển hồ sơ.</p><QueryState describeError={leaveActionError} query={impact} empty={!impact.data?.length} />{!impact.isError && impact.data?.map(app => <div key={app.id} className="rounded-lg border border-slate-200 p-3"><p className="break-words text-sm">{app.applicationCode || app.id} · {app.procedureTitle}</p>{can('workflow.dispatch.write') && <Button variant="outline" className="mt-3" onClick={() => setAssign(app)}>Bàn giao hồ sơ</Button>}</div>)}</section></>}
+      {manage && (item.status === 'PENDING' || item.status === 'APPROVED') && <>
+        <section className="space-y-2"><h3 className="text-sm font-semibold text-slate-950">Ca bị ảnh hưởng</h3>
+          {shifts.isSuccess && !shifts.data.length ? <p className="text-sm text-slate-500">Không có ca bị ảnh hưởng.</p> : <QueryState describeError={leaveActionError} query={shifts} />}
+          {shifts.isSuccess && shifts.data.length > 0 && <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">{shifts.data.map(row => <li key={row.shiftId} className="flex flex-wrap justify-between gap-x-4 gap-y-0.5 px-3 py-2 tabular-nums">
+            <span>Ca {dateText(row.shiftStartsAtUtc)} – {dateText(row.shiftEndsAtUtc).slice(-5)}</span><span className="font-semibold">Nghỉ {dateText(row.overlapStartsAtUtc).slice(-5)} – {dateText(row.overlapEndsAtUtc).slice(-5)}</span>
+          </li>)}</ul>}
+        </section>
+        <section className="space-y-2"><h3 className="text-sm font-semibold text-slate-950">Hồ sơ cần bàn giao</h3>
+          {impact.isSuccess && !impact.data.length ? <p className="text-sm text-slate-500">Cán bộ không giữ hồ sơ nào.</p> : <QueryState describeError={leaveActionError} query={impact} />}
+          {impact.isSuccess && impact.data.length > 0 && <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">{impact.data.map(app => <li key={app.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+            <span className="min-w-0 break-words">{app.applicationCode || app.id} · {app.procedureTitle}</span>
+            {can('workflow.dispatch.write') && <Button variant="outline" size="small" onClick={() => setAssign(app)}>Bàn giao</Button>}
+          </li>)}</ul>}
+        </section>
+      </>}
 
       <section aria-labelledby={`leave-history-${id}`} className="space-y-3">
         <h3 id={`leave-history-${id}`} className="text-sm font-semibold text-slate-950">Tiến trình xử lý</h3>
@@ -141,7 +153,6 @@ function LeaveDetail({ id, name, onClose }: { id: string; name: (id: string) => 
           {item.status === 'PENDING' && <li className="relative">
             <span aria-hidden="true" className="absolute -left-[1.6rem] top-1 size-3 rounded-full border-2 border-white bg-amber-500 ring-1 ring-amber-300" />
             <p className="text-sm font-semibold text-slate-900">Chờ quản lý phê duyệt</p>
-            <p className="text-xs text-slate-500">Chưa có quyết định. Bấm biểu tượng tải lại để cập nhật trạng thái mới nhất.</p>
           </li>}
         </ol>}
       </section>
@@ -154,13 +165,14 @@ function LeaveDetail({ id, name, onClose }: { id: string; name: (id: string) => 
         if (latest.leave.version !== decision.leave.version || latest.leave.status !== decision.leave.status) throw new Error('Đơn đã thay đổi. Đóng biểu mẫu và tải lại trạng thái trước khi thao tác.');
         return staffingApi.decide(id, latest.leave.version, decision.value, v.reason);
       }} onClose={() => { setDecision(undefined); refresh(); }}>
-      {period && <dl className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-3 text-sm">
-        <InfoRow label="Cán bộ">{officerName}</InfoRow>
-        <InfoRow label="Ngày nghỉ">{leaveDateText(period.startDate)}{period.endDate !== period.startDate ? ` – ${leaveDateText(period.endDate)}` : ''}</InfoRow>
-        <InfoRow label="Ca nghỉ">{period.kind === 'timed' ? `${shiftNameFor(period) ?? 'Theo giờ'} · ${period.startTime}–${period.endTime}` : 'Cả ngày'}</InfoRow>
-        <InfoRow label="Thời lượng">{period.kind === 'timed' ? durationText(period.minutes) : approvalQuota.scheduledMinutes > 0 ? durationText(Math.round(approvalQuota.scheduledMinutes)) : '—'}</InfoRow>
-      </dl>}
-      {decision.value === 'APPROVED' && <LeaveQuotaPreview assessment={approvalQuota} />}
+      {period && <LeaveFacts rows={[
+        ['Cán bộ', officerName, true],
+        ['Ngày nghỉ', leaveDateText(period.startDate) + (period.endDate !== period.startDate ? ' – ' + leaveDateText(period.endDate) : '')],
+        ['Ca nghỉ', period.kind === 'timed' ? `${shiftNameFor(period) ?? 'Theo giờ'} · ${period.startTime}–${period.endTime}` : 'Cả ngày'],
+        ['Thời lượng', period.kind === 'timed' ? durationText(period.minutes) : approvalQuota.scheduledMinutes > 0 ? durationText(Math.round(approvalQuota.scheduledMinutes)) : '—'],
+        decision.value === 'APPROVED' && ['Tính vào hạn mức', quotaDaysText(approvalQuota)],
+      ]} />}
+      {decision.value === 'APPROVED' && <LeaveQuotaPreview assessment={approvalQuota} hideTotal />}
     </ActionForm>}
   </Modal>;
 }

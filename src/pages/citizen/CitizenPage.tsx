@@ -61,6 +61,7 @@ import { CitizenQrCodeView } from './views/CitizenQrCodeView';
 import { CitizenFeedbackView } from './views/CitizenFeedbackView';
 import { UnifiedSelfProfileView } from '@/components/profile/UnifiedSelfProfileView';
 import { CitizenSubmissionsView } from './views/CitizenSubmissionsView';
+import { LoginNotificationToast } from '@/components/notifications/LoginNotificationToast';
 
 // Re-export types for backward compatibility
 export type { CitizenSectionId, CitizenDossier } from './types';
@@ -507,6 +508,7 @@ export function CitizenPage({ embedded = false, initialSection = 'dashboard' }: 
         {/* NỘI DUNG CHÍNH (MAIN) */}
         <main ref={mainRef} id={embedded ? undefined : "citizen-main"} className={embedded ? "space-y-5" : "admin-main"} tabIndex={-1}>
           {citizenAppsQuery.isError && <ErrorAlert className="mb-4" retryLabel="Thử tải lại hồ sơ" onRetry={() => { void citizenAppsQuery.refetch(); void dossierListQuery.refetch(); }}>{workflowError(citizenAppsQuery.error)}</ErrorAlert>}
+          {!embedded && <LoginNotificationToast workspace="citizen" />}
           {/* Header Trang — Hồ sơ cá nhân tự có tiêu đề (như Admin/Manager) nên ẩn để trang chỉ có một <h1> */}
           {activeSection !== 'profile' && <div className="admin-page-heading mb-6">
             <div>

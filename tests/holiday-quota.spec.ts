@@ -1,6 +1,10 @@
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
 import { authReply, mockWorkspaceAuth } from './fixtures/auth';
 import { addScheduledTestShift, mockWorkSchedules, scheduleIds as ids } from './fixtures/workSchedules';
+
+/** Ô "Còn lại" của một kỳ trong bảng hạn mức ở hộp thoại nghỉ phép. */
+const remainingCell = (scope: Locator, period: string) =>
+  scope.getByRole('row').filter({ has: scope.page().getByRole('rowheader', { name: period, exact: true }) }).getByRole('cell').last();
 
 // HOLIDAY-QUOTA-1211 — kiểm thử bằng HTTP mock (không gọi BE thật).
 type Call = { method: string; path: string; query: string; body: unknown };
@@ -188,23 +192,23 @@ test('Cán bộ: trang nghỉ phép bỏ thẻ hạn mức, modal ước tính 0
   await form.getByRole('radio', { name: /Ca sáng/ }).check();
   const preview = form.getByRole('region', { name: 'Hạn mức nghỉ phép dự kiến' });
   await expect(preview).toContainText('Tính vào hạn mức: 0,5 ngày');
-  await expect(preview).toContainText('Bạn còn 0,5 ngày phép trong tháng.');
+  await expect(remainingCell(preview, 'Tháng 11/2026')).toHaveText('0,5 ngày');
   expect(calls[0]?.query).toBe('?year=2026&month=11');
 
   await form.getByRole('radio', { name: 'Nghỉ 1 ngày', exact: true }).check();
   await form.getByLabel('Ngày nghỉ', { exact: true }).fill('2026-11-09');
   await expect(preview).toContainText('Tính vào hạn mức: 1 ngày');
-  await expect(preview.getByRole('alert')).toContainText('Không đủ hạn mức nghỉ phép trong tháng.');
+  await expect(preview.getByRole('alert')).toContainText('Không đủ hạn mức do còn đơn đang chờ duyệt.');
   await form.getByLabel('Lý do nghỉ', { exact: true }).fill('Việc gia đình');
   await expect(form.getByRole('button', { name: 'Tạo nháp Word', exact: true })).toBeDisabled();
-  await expect(preview.getByRole('alert')).toHaveText('Không đủ hạn mức nghỉ phép trong tháng.');
+  await expect(preview.getByRole('alert')).toHaveText('Không đủ hạn mức do còn đơn đang chờ duyệt.');
   await expect(form.getByRole('alert')).toHaveCount(1);
   await expect(form).not.toContainText('test-quota-trace');
   await expect(form.getByLabel('Lý do nghỉ', { exact: true })).toHaveValue('Việc gia đình');
   await expect(form.getByLabel('Lý do nghỉ', { exact: true })).toBeEnabled();
   await expect(page.getByRole('dialog', { name: 'Nháp đơn xin nghỉ' })).toHaveCount(0);
   await form.getByLabel('Ngày nghỉ', { exact: true }).fill('2026-11-10');
-  await expect(preview).not.toContainText('Không đủ hạn mức nghỉ phép trong tháng.');
+  await expect(preview).not.toContainText(/Không đủ hạn mức/);
   await expect(form).not.toContainText('Tổng số ngày nghỉ tháng');
 });
 
@@ -227,12 +231,12 @@ test('Tải lại hạn mức sau khi máy chủ từ chối, giữ nguyên ca v
   const send = form.getByRole('button', { name: 'Gửi yêu cầu', exact: true });
   const reason = form.getByLabel('Lý do xin nghỉ');
   await reason.fill('Việc gia đình');
-  await expect(form.getByText('Bạn còn 1,5 ngày phép trong tháng.')).toBeVisible();
+  await expect(remainingCell(form, 'Tháng 11/2026')).toHaveText('1,5 ngày');
   await send.click();
   await expect(form.getByRole('alert')).toHaveText('Không đủ hạn mức nghỉ phép trong tháng.');
   await expect(form).not.toContainText('test-trace');
   await form.getByRole('button', { name: 'Kiểm tra lại hạn mức' }).click();
-  await expect(form.getByText('Bạn còn 0 ngày phép trong tháng.')).toBeVisible();
+  await expect(remainingCell(form, 'Tháng 11/2026')).toHaveText('0 ngày');
   await expect(send).toBeDisabled();
   monthlyApprovedDays = 1;
   await form.getByRole('button', { name: 'Kiểm tra lại hạn mức' }).click();
@@ -279,7 +283,7 @@ for (const linkedStatus of ['CANCELLED', 'APPROVED'] as const) {
     await picker.getByRole('radio', { name: /Ca chiều/ }).check();
     const preview = form.getByRole('region', { name: 'Hạn mức nghỉ phép dự kiến' });
     await expect(preview).toContainText(`Tính vào hạn mức: ${linkedStatus === 'CANCELLED' ? '1 ngày' : '0,5 ngày'}`);
-    await expect(preview).toContainText('Bạn còn 0,5 ngày phép trong tháng.');
+    await expect(remainingCell(preview, 'Tháng 11/2026')).toHaveText('0,5 ngày');
     if (linkedStatus === 'CANCELLED') await expect(preview).toContainText('Không đủ hạn mức nghỉ phép trong tháng.');
     else await expect(preview.getByRole('alert')).toHaveCount(0);
     await form.getByLabel('Lý do xin nghỉ').fill('Việc gia đình');
@@ -311,8 +315,10 @@ test('Quản lý vẫn duyệt được ca đang giữ 0,5 ngày nhưng chặn n
   await page.getByRole('button', { name: 'Chi tiết', exact: true }).click();
   await page.getByRole('dialog', { name: 'Chi tiết yêu cầu nghỉ theo ca', exact: true }).getByRole('button', { name: 'Duyệt yêu cầu nghỉ', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'Duyệt yêu cầu nghỉ', exact: true });
-  await expect(form).toContainText('Tính vào hạn mức: 0,5 ngày');
-  await expect(form).toContainText('Phần đang chờ chưa trừ vào hạn mức khi duyệt đơn này.');
+  // Phần "chờ" 0,5 ngày là chính yêu cầu này, không phải đơn khác: hạn mức vẫn đủ để duyệt, chỉ hiện ghi chú.
+  await expect(form.getByRole('definition').filter({ hasText: /^0,5 ngày$/ })).toBeVisible();
+  await expect(form).toContainText('Ca làm sẽ được hủy sau khi đơn được duyệt.');
+  await expect(form.getByRole('alert')).toHaveCount(0);
   await expect(form.getByRole('button', { name: 'Duyệt yêu cầu', exact: true })).toBeEnabled();
   await form.getByRole('button', { name: 'Đóng', exact: true }).click();
   approved = 5;

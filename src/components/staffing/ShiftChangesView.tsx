@@ -8,7 +8,7 @@ import { DEFAULT_SHIFTS } from '@/lib/defaultStaffSchedule';
 import { vietnamIso } from '@/lib/staffingValidation';
 import { shiftChangeStatuses, workScheduleApi, type ScheduleSlot, type ShiftChange, type ShiftChangeStatus } from '@/lib/api/workSchedules';
 import { leaveActionError, leaveQuotaWarning } from '@/lib/api/staffingError';
-import { LeaveQuotaPreview, useLeaveQuotaAssessment } from './LeaveQuotaPanels';
+import { InlineAlert, LeaveFacts, LeaveQuotaPreview, quotaDaysText, useLeaveQuotaAssessment } from './LeaveQuotaPanels';
 import { calendarDate, scheduleDay, scheduleTime } from '@/lib/scheduleCalendar';
 import { formatMinutes, periodMinutes } from '@/lib/scheduleHours';
 import { ActionForm, dateText, fieldClass, Pager, QueryState, searchStaffName, StaffStatus, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
@@ -20,18 +20,22 @@ import { useClientPagination } from '@/hooks/useClientPagination';
 const statusLabels: Record<ShiftChangeStatus, string> = { PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Đã từ chối', CANCELLED: 'Đã hủy' };
 const weekdayText = new Intl.DateTimeFormat('vi-VN', { weekday: 'long', timeZone: 'Asia/Ho_Chi_Minh' });
 
-/** Thông tin ca (chỉ đọc): ngày, giờ bắt đầu/kết thúc, tổng thời lượng nghỉ. */
-function ShiftLeaveSummary({ start, end, officer }: { start: string; end: string; officer?: string }) {
-  const day = scheduleDay(start);
-  const rows: [string, string][] = [
-    ...(officer ? [['Cán bộ', officer] as [string, string]] : []),
-    ['Ngày làm việc', `${weekdayText.format(new Date(start))}, ${calendarDate(day)}`],
-    ['Ca nghỉ', `${DEFAULT_SHIFTS.find(shift => shift.start === scheduleTime(start) && shift.end === scheduleTime(end) && scheduleDay(end) === day)?.label ?? 'Theo giờ'} · ${scheduleTime(start)}–${scheduleTime(end)}${scheduleDay(end) !== day ? ` (+1 ngày)` : ''}`],
-    ['Thời lượng nghỉ', formatMinutes(periodMinutes({ startsAt: start, endsAt: end }))],
-  ];
-  return <dl className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-3 text-sm">
-    {rows.map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-slate-500">{label}</dt><dd className="mt-0.5 break-words font-semibold tabular-nums text-slate-900">{value}</dd></div>)}
-  </dl>;
+const shiftLabel = (start: string, end: string) => {
+  const day = scheduleDay(start), overnight = scheduleDay(end) !== day;
+  const name = DEFAULT_SHIFTS.find(shift => !overnight && shift.start === scheduleTime(start) && shift.end === scheduleTime(end))?.label ?? 'Theo giờ';
+  return { name, time: `${scheduleTime(start)}–${scheduleTime(end)}${overnight ? ' (+1 ngày)' : ''}` };
+};
+
+/** Thông tin ca (chỉ đọc): cán bộ (Quản lý), ngày, ca, thời lượng và số ngày tính vào hạn mức. */
+function ShiftLeaveSummary({ start, end, officer, quotaDays }: { start: string; end: string; officer?: string; quotaDays?: string }) {
+  const shift = shiftLabel(start, end);
+  return <LeaveFacts rows={[
+    officer ? ['Cán bộ', officer, true] : undefined,
+    ['Ngày nghỉ', `${weekdayText.format(new Date(start))}, ${calendarDate(scheduleDay(start))}`],
+    ['Ca nghỉ', `${shift.name} · ${shift.time}`],
+    ['Thời lượng', formatMinutes(periodMinutes({ startsAt: start, endsAt: end }))],
+    quotaDays !== undefined ? ['Tính vào hạn mức', quotaDays] : undefined,
+  ]} />;
 }
 
 /** Cán bộ xin nghỉ cho một ca của chính mình chưa bắt đầu. Chỉ gửi shiftId, version thật của ca và lý do. */
@@ -44,7 +48,9 @@ export function RequestShiftChange({ slot, onClose }: { slot: ScheduleSlot; onCl
   const overdue = Date.parse(slot.startsAt) <= Date.now();
   const duplicate = quota.pendingShiftIds?.includes(slot.shiftId.toLowerCase()) ? 'Ca này đã có yêu cầu đang chờ duyệt.'
     : quota.overlapsLeave ? 'Ca này trùng với đơn nghỉ đã gửi.' : undefined;
-  return <ActionForm compact title="Xin nghỉ theo ca" submitLabel="Gửi yêu cầu" successMessage="Đã gửi yêu cầu nghỉ phép."
+  // Chỉ một dòng thông báo: lỗi chặn gửi được ưu tiên, sau đó mới tới hạn mức hoặc ghi chú.
+  const blocked = overdue ? 'Đã quá hạn gửi đơn nghỉ phép.' : holiday ? leaveClosureMessage(holiday) : !conflictAfterSubmit ? duplicate : undefined;
+  return <ActionForm compact title="Xin nghỉ theo ca" description="Ca làm sẽ được hủy sau khi đơn được duyệt." submitLabel="Gửi yêu cầu" successMessage="Đã gửi yêu cầu nghỉ phép."
     submitDisabled={!calendar.ready || !quota.scheduleReady || Boolean(holiday || quota.warning || quotaWarning || overdue || duplicate)}
     beforeSubmit={() => calendar.verify()}
     fields={[{ name: 'reason', label: 'Lý do xin nghỉ', type: 'textarea', max: 2000, placeholder: 'Ví dụ: Có việc gia đình' }]}
@@ -59,13 +65,11 @@ export function RequestShiftChange({ slot, onClose }: { slot: ScheduleSlot; onCl
       setConflictAfterSubmit(!warning && axios.isAxiosError(e) && e.response?.status === 409);
       return warning ? '' : leaveActionError(e);
     }} onClose={onClose}>
-    <ShiftLeaveSummary start={slot.startsAt} end={slot.endsAt} />
-    <LeaveCalendarNotice calendar={calendar} closure={holiday} />
-    {calendar.ready && !holiday && !overdue && !duplicate && <LeaveQuotaPreview assessment={quota} serverWarning={quotaWarning} onQuotaReload={() => setQuotaWarning('')} />}
-    {duplicate && !conflictAfterSubmit && <p role="alert" className="text-sm text-red-800">{duplicate}</p>}
-    {quota.scheduleUnavailable && !quotaWarning && <Button type="button" variant="outline" size="small" onClick={() => void quota.refresh()}>Kiểm tra lại yêu cầu</Button>}
-    {overdue ? <p role="alert" className="text-sm text-red-800">Đã quá hạn gửi đơn nghỉ phép.</p>
-      : <p className="text-xs text-slate-600">Ca làm sẽ được hủy sau khi đơn được duyệt.</p>}
+    <ShiftLeaveSummary start={slot.startsAt} end={slot.endsAt} quotaDays={quotaDaysText(quota)} />
+    {blocked ? <InlineAlert>{blocked}</InlineAlert>
+      : !calendar.ready ? <LeaveCalendarNotice calendar={calendar} />
+      : !duplicate && <LeaveQuotaPreview assessment={quota} hideTotal serverWarning={quotaWarning} onQuotaReload={() => setQuotaWarning('')} />}
+    {quota.scheduleUnavailable && !quotaWarning && <Button type="button" variant="outline" size="small" className="w-fit" onClick={() => void quota.refresh()}>Kiểm tra lại yêu cầu</Button>}
   </ActionForm>;
 }
 
@@ -174,9 +178,9 @@ export function useShiftLeaveRequest({ enabled, onSent, onClose }: { enabled: bo
           </label>;
         })}</div>}
     </fieldset>
-    {chosen && <LeaveQuotaPreview assessment={quota} serverWarning={quotaWarning} onQuotaReload={() => setQuotaWarning('')} />}
+    {chosen && !error && <LeaveQuotaPreview assessment={quota} serverWarning={quotaWarning} onQuotaReload={() => setQuotaWarning('')} note="Ca làm sẽ được hủy sau khi đơn được duyệt." />}
     <label className="staff-field">Lý do xin nghỉ<textarea rows={2} maxLength={2000} value={reason} disabled={busy} placeholder="Ví dụ: Có việc gia đình buổi sáng" className={fieldClass} onChange={e => { setReason(e.target.value); setError(''); }} /><span className="justify-self-end text-xs font-normal tabular-nums text-slate-500">{reason.length}/2000 ký tự</span></label>
-    {error && <p role="alert" className="whitespace-pre-line text-sm text-red-800">{error}</p>}
+    {error && <InlineAlert>{error}</InlineAlert>}
   </div>;
   const footer = <><Button variant="ghost" className="border border-slate-200 hover:text-slate-900" disabled={busy} onClick={onClose}>Đóng</Button>
     <Button disabled={busy || !chosen || !reason.trim() || Boolean(quota.warning || quotaWarning)} onClick={() => void submit()}>{busy ? 'Đang gửi…' : 'Gửi yêu cầu xin nghỉ'}</Button></>;
@@ -184,7 +188,7 @@ export function useShiftLeaveRequest({ enabled, onSent, onClose }: { enabled: bo
 }
 
 type Decision = 'APPROVED' | 'REJECTED' | 'CANCELLED';
-const decisionCopy: Record<Decision, { title: string; description: string; label: string; submit: string }> = {
+const decisionCopy: Record<Decision, { title: string; description?: string; label: string; submit: string }> = {
   APPROVED: { title: 'Duyệt yêu cầu nghỉ', description: 'Ca làm sẽ được hủy sau khi đơn được duyệt.', label: 'Lý do duyệt', submit: 'Duyệt yêu cầu' },
   REJECTED: { title: 'Từ chối yêu cầu nghỉ', description: 'Ca làm việc được giữ nguyên.', label: 'Lý do từ chối', submit: 'Từ chối yêu cầu' },
   CANCELLED: { title: 'Hủy yêu cầu nghỉ theo ca', description: 'Ca làm việc được giữ nguyên.', label: 'Lý do hủy', submit: 'Hủy yêu cầu' },
@@ -226,7 +230,7 @@ export function ShiftChangesView({ onOpenLeave }: { onOpenLeave?: (id: string) =
   const managerPager = useClientPagination(matching, 10, JSON.stringify([status, search, officerId, from, to]));
   const items = manager ? managerPager.pageItems : query.data?.items ?? [];
   const listing = manager ? all : query;
-  const detail = manager ? results.find(item => item.id === selected) : undefined;
+  const detail = (manager ? results : items).find(item => item.id === selected);
   const linkedLeaveIds = [...new Set([...items, ...(detail ? [detail] : [])].flatMap(item => item.status === 'APPROVED' && item.leaveId ? [item.leaveId.toLowerCase()] : []))].sort();
   const linkedLeaves = useStaffQuery(['shift-changes', 'linked-leaves', ...linkedLeaveIds], async signal => {
     const results = await Promise.allSettled(linkedLeaveIds.map(id => workScheduleApi.leaveDetail(id, signal)));
@@ -272,22 +276,21 @@ export function ShiftChangesView({ onOpenLeave }: { onOpenLeave?: (id: string) =
     {manager && directory.isError && <p className="text-sm text-amber-800">Chưa tải được tên cán bộ. Bấm Làm mới để thử lại.</p>}
     {!validRange && <p role="alert" className="text-sm text-red-800">Ngày kết thúc phải từ ngày bắt đầu trở đi.</p>}
     <QueryState query={listing} describeError={leaveActionError} empty={validRange && !items.length} emptyTitle={status ? `Không có yêu cầu nghỉ theo ca ở trạng thái "${statusLabels[status]}".` : manager ? 'Không có yêu cầu nghỉ theo ca phù hợp.' : 'Bạn chưa gửi yêu cầu nghỉ theo ca nào.'} />
-    {manager && !listing.isError && items.length > 0 && <div className="admin-card overflow-hidden">
+    {!listing.isError && items.length > 0 && <div className="admin-card overflow-hidden">
       <div className="overflow-x-auto" role="region" aria-label="Danh sách yêu cầu nghỉ theo ca" tabIndex={0}>
-        <table className="w-full min-w-[48rem] text-left text-sm">
-          <caption className="sr-only">Yêu cầu nghỉ theo ca của cán bộ</caption>
-          <thead className="bg-slate-50 text-xs text-slate-600"><tr>{['Cán bộ', 'Ngày nghỉ', 'Ca nghỉ', 'Số giờ nghỉ', 'Lý do', 'Trạng thái', 'Thao tác'].map(label =>
+        <table className={`w-full text-left text-sm ${manager ? 'min-w-[48rem]' : 'min-w-[40rem]'}`}>
+          <caption className="sr-only">{manager ? 'Yêu cầu nghỉ theo ca của cán bộ' : 'Yêu cầu nghỉ theo ca của bạn'}</caption>
+          <thead className="bg-slate-50 text-xs text-slate-600"><tr>{[...(manager ? ['Cán bộ'] : []), 'Ngày nghỉ', 'Ca nghỉ', 'Số giờ nghỉ', 'Lý do', 'Trạng thái', 'Thao tác'].map(label =>
             <th key={label} scope="col" className="px-4 py-3 font-semibold">{label}</th>)}</tr></thead>
           <tbody className="divide-y divide-slate-100">{items.map(item => {
-            const start = scheduleTime(item.originalStart), end = scheduleTime(item.originalEnd);
-            const overnight = scheduleDay(item.originalStart) !== scheduleDay(item.originalEnd);
-            const shiftLabel = DEFAULT_SHIFTS.find(shift => !overnight && shift.start === start && shift.end === end)?.label ?? 'Theo giờ';
+            const shift = shiftLabel(item.originalStart, item.originalEnd);
             const status = linkedStatus(item);
+            const day = calendarDate(scheduleDay(item.originalStart));
             return <tr key={item.id} className="hover:bg-slate-50">
-              <th scope="row" className="px-4 py-3 font-semibold">{name(item.officerId)}</th>
-              <td className="whitespace-nowrap px-4 py-3">{calendarDate(scheduleDay(item.originalStart))}</td>
-              <td className="whitespace-nowrap px-4 py-3">{shiftLabel}<span className="block text-xs text-slate-500">{start}–{end}{overnight ? ' (+1 ngày)' : ''}</span></td>
-              <td className="whitespace-nowrap px-4 py-3">{formatMinutes(periodMinutes({ startsAt: item.originalStart, endsAt: item.originalEnd }))}</td>
+              {manager && <th scope="row" className="max-w-44 break-words px-4 py-3 font-semibold">{name(item.officerId)}</th>}
+              <td className="whitespace-nowrap px-4 py-3 tabular-nums">{day}</td>
+              <td className="whitespace-nowrap px-4 py-3">{shift.name}<span className="block text-xs tabular-nums text-slate-500">{shift.time}</span></td>
+              <td className="whitespace-nowrap px-4 py-3 tabular-nums">{formatMinutes(periodMinutes({ startsAt: item.originalStart, endsAt: item.originalEnd }))}</td>
               <td className="max-w-52 px-4 py-3"><span className="line-clamp-2 break-words">{item.reason}</span></td>
               <td className="px-4 py-3"><StaffStatus value={status.status} label={status.label} /></td>
               <td className="px-4 py-3"><Button size="small" variant="outline" onClick={() => setSelected(item.id)}>Chi tiết</Button></td>
@@ -295,57 +298,37 @@ export function ShiftChangesView({ onOpenLeave }: { onOpenLeave?: (id: string) =
           })}</tbody>
         </table>
       </div>
-      {managerPager.paged && <Pager page={managerPager.page} total={managerPager.total} pageSize={managerPager.pageSize} setPage={managerPager.setPage} />}
+      {manager && managerPager.paged && <div className="border-t border-slate-100 px-4 py-3"><Pager page={managerPager.page} total={managerPager.total} pageSize={managerPager.pageSize} setPage={managerPager.setPage} /></div>}
     </div>}
+    {!manager && <Pager page={page} total={query.data?.total ?? 0} setPage={setPage} />}
     {detail && detailStatus && !listing.isError && <Modal open title="Chi tiết yêu cầu nghỉ theo ca" onOpenChange={open => !open && setSelected(undefined)}
       headerAside={<StaffStatus value={detailStatus.status} label={detailStatus.label} />}
-      bodyClassName="space-y-3 p-4" footer={<>{actions(detail)}
+      headerClassName="px-4 py-3 pr-16" bodyClassName="space-y-3 p-4" footerClassName="px-4 py-3" footer={<>{actions(detail)}
         {detailStatus.leave && onOpenLeave && <Button variant="outline" onClick={() => onOpenLeave(detailStatus.leave!.id)}>Xem đơn nghỉ</Button>}
-        <Button variant="ghost" onClick={() => setSelected(undefined)}>Đóng</Button>
+        <Button variant="ghost" className="border border-slate-200" onClick={() => setSelected(undefined)}>Đóng</Button>
       </>}>
-      <ShiftLeaveSummary start={detail.originalStart} end={detail.originalEnd} officer={name(detail.officerId)} />
+      <ShiftLeaveSummary start={detail.originalStart} end={detail.originalEnd} officer={manager ? name(detail.officerId) : undefined} />
       <dl className="grid gap-2 text-sm">
-        <div><dt className="text-slate-500">Lý do xin nghỉ</dt><dd className="whitespace-pre-wrap break-words">{detail.reason}</dd></div>
-        {detail.createdAtUtc && <div><dt className="text-slate-500">Gửi lúc</dt><dd>{dateText(detail.createdAtUtc)}</dd></div>}
-        {detail.decisionReason && <div><dt className="text-slate-500">Lý do xử lý{detail.decidedAtUtc ? ` · ${dateText(detail.decidedAtUtc)}` : ''}</dt><dd className="whitespace-pre-wrap break-words">{detail.decisionReason}</dd></div>}
-        {detailStatus.leave?.status === 'CANCELLED' && detailStatus.leave.decisionReason && <div><dt className="text-slate-500">Lý do hủy đơn nghỉ</dt><dd className="whitespace-pre-wrap break-words">{detailStatus.leave.decisionReason}</dd></div>}
+        <div><dt className="text-xs text-slate-500">Lý do xin nghỉ</dt><dd className="whitespace-pre-wrap break-words">{detail.reason}</dd></div>
+        {detail.createdAtUtc && <div><dt className="text-xs text-slate-500">Gửi lúc</dt><dd className="tabular-nums">{dateText(detail.createdAtUtc)}</dd></div>}
+        {detail.decisionReason && <div><dt className="text-xs text-slate-500">{detail.status === 'CANCELLED' ? 'Lý do hủy' : 'Lý do xử lý'}{detail.decidedAtUtc ? ` · ${dateText(detail.decidedAtUtc)}` : ''}</dt><dd className="whitespace-pre-wrap break-words">{detail.decisionReason}</dd></div>}
+        {detailStatus.leave?.status === 'CANCELLED' && detailStatus.leave.decisionReason && <div><dt className="text-xs text-slate-500">Lý do hủy đơn nghỉ</dt><dd className="whitespace-pre-wrap break-words">{detailStatus.leave.decisionReason}</dd></div>}
       </dl>
-      {detailStatus.status === 'APPROVED' && <p className="text-sm text-slate-600">Ca đã được hủy và nghỉ phép đã được ghi nhận.</p>}
-      {detailStatus.leave?.status === 'CANCELLED' && <p className="text-sm text-slate-600">Đơn nghỉ đã hủy và không tính vào số phép đã dùng.</p>}
-      {(detail.status === 'REJECTED' || detail.status === 'CANCELLED') && <p className="text-sm text-slate-600">Ca làm việc được giữ nguyên.</p>}
+      {detailStatus.status === 'APPROVED' ? <p className="text-sm text-emerald-800">Ca đã được hủy và nghỉ phép đã được ghi nhận.</p>
+        : detailStatus.leave?.status === 'CANCELLED' ? <p className="text-sm text-slate-600">Đơn nghỉ liên kết đã hủy, không tính vào hạn mức.</p>
+        : detail.status === 'APPROVED' && !detailStatus.checking ? <p className="text-sm text-slate-600">Chưa xác minh được đơn nghỉ liên kết.</p>
+        : (detail.status === 'REJECTED' || detail.status === 'CANCELLED') && <p className="text-sm text-slate-600">Ca làm việc được giữ nguyên.</p>}
     </Modal>}
-    {!manager && !query.isError && <div className="staff-grid">{items.map(item => {
-      const { status: displayStatus, label: displayLabel, leave, checking } = linkedStatus(item);
-      return <article key={item.id} className="staff-card" aria-label={`Yêu cầu nghỉ ca ngày ${calendarDate(scheduleDay(item.originalStart))}`}>
-        <div className="staff-card-heading"><div className="min-w-0"><span className="staff-meta">{manager ? 'Cán bộ' : 'Ca xin nghỉ'}</span><h3>{manager ? name(item.officerId) : `Ngày ${calendarDate(scheduleDay(item.originalStart))}`}</h3></div><StaffStatus value={displayStatus} label={displayLabel} /></div>
-        <dl className="mt-4 grid gap-3 rounded-lg border border-slate-100 bg-slate-50 p-3 text-sm sm:grid-cols-2">
-          <div><dt className="text-slate-500">Ngày làm việc</dt><dd className="font-semibold">{calendarDate(scheduleDay(item.originalStart))}</dd></div>
-          <div><dt className="text-slate-500">Khung giờ ca</dt><dd className="font-semibold tabular-nums">{scheduleTime(item.originalStart)}–{scheduleTime(item.originalEnd)}{scheduleDay(item.originalEnd) !== scheduleDay(item.originalStart) ? ' (+1 ngày)' : ''}</dd></div>
-          <div><dt className="text-slate-500">Thời lượng nghỉ</dt><dd className="font-semibold">{formatMinutes(periodMinutes({ startsAt: item.originalStart, endsAt: item.originalEnd }))}</dd></div>
-          <div><dt className="text-slate-500">Gửi lúc</dt><dd className="font-semibold tabular-nums">{item.createdAtUtc ? dateText(item.createdAtUtc) : '—'}</dd></div>
-        </dl>
-        <div className="staff-note"><span className="staff-meta">Lý do xin nghỉ</span>{item.reason}</div>
-        {item.decisionReason && <div className="staff-note"><span className="staff-meta">{item.status === 'CANCELLED' ? 'Lý do hủy' : item.status === 'APPROVED' ? 'Lý do duyệt yêu cầu' : 'Lý do xử lý'}{item.decidedAtUtc ? ` · ${dateText(item.decidedAtUtc)}` : ''}</span>{item.decisionReason}</div>}
-        {item.status === 'APPROVED' && displayStatus === 'APPROVED' && <p className="mt-3 text-sm text-emerald-800">Ca đã được hủy và nghỉ phép đã được ghi nhận.</p>}
-        {item.status === 'APPROVED' && displayStatus === 'CANCELLED' && <>
-          <p className="mt-3 text-sm text-slate-600">Yêu cầu theo ca từng được duyệt. Đơn nghỉ liên kết đã hủy và không tính vào số phép đã dùng.</p>
-          {leave?.decisionReason && <div className="staff-note"><span className="staff-meta">Lý do hủy đơn nghỉ</span>{leave.decisionReason}</div>}
-        </>}
-        {item.status === 'APPROVED' && displayStatus === 'UNKNOWN' && !checking && <p className="mt-3 text-sm text-slate-600">Yêu cầu theo ca đã được duyệt. Chưa xác minh được trạng thái hiện tại của đơn nghỉ liên kết.</p>}
-        {(item.status === 'REJECTED' || item.status === 'CANCELLED') && <p className="mt-3 text-sm text-slate-600">Ca làm việc được giữ nguyên.</p>}
-        {canCancel(item) && <div className="staff-card-footer">{actions(item)}</div>}
-      </article>;
-    })}</div>}
-    {!manager && <Pager page={page} total={query.data?.total ?? 0} setPage={setPage} />}
     {decision && <ActionForm compact title={decisionCopy[decision.value].title} description={decisionCopy[decision.value].description} submitLabel={decisionCopy[decision.value].submit} successMessage={successMessage[decision.value]}
       submitDisabled={decision.value === 'APPROVED' && Boolean(approval.warning || approvalExpired)}
       validate={() => decision.value === 'APPROVED' && Date.parse(decision.item.originalStart) <= Date.now() ? 'Đã quá hạn duyệt yêu cầu nghỉ.' : undefined}
       fields={[{ name: 'reason', label: decisionCopy[decision.value].label, type: 'textarea', max: 2000 }]}
       submit={v => workScheduleApi.decideChange(decision.item.id, decision.value, v.reason)}
       describeError={leaveActionError} onClose={() => setDecision(undefined)}>
-      <ShiftLeaveSummary start={decision.item.originalStart} end={decision.item.originalEnd} officer={manager ? name(decision.item.officerId) : undefined} />
-      {approvalExpired ? <p role="alert" className="text-sm text-red-800">Đã quá hạn duyệt yêu cầu nghỉ.</p>
-        : decision.value === 'APPROVED' && <LeaveQuotaPreview assessment={approval} />}
+      <ShiftLeaveSummary start={decision.item.originalStart} end={decision.item.originalEnd} officer={manager ? name(decision.item.officerId) : undefined}
+        quotaDays={decision.value === 'APPROVED' ? quotaDaysText(approval) : undefined} />
+      {approvalExpired ? <InlineAlert>Đã quá hạn duyệt yêu cầu nghỉ.</InlineAlert>
+        : decision.value === 'APPROVED' && <LeaveQuotaPreview assessment={approval} hideTotal />}
     </ActionForm>}
   </div>;
 }

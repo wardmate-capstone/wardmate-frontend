@@ -143,7 +143,7 @@ type LeaveDaysQuery = {
   refetch: () => unknown;
 };
 
-export function LeaveDaysTable({ query, period, showSummary, officerName, approvedDays }: {
+export function LeaveDaysTable({ query, showSummary, officerName, approvedDays }: {
   query: LeaveDaysQuery;
   period: string;
   showSummary: boolean;
@@ -165,7 +165,6 @@ export function LeaveDaysTable({ query, period, showSummary, officerName, approv
       <h2 id="leave-days-heading" className="text-base font-semibold text-slate-950">Danh sách ngày nghỉ</h2>
       {showSummary && !query.isPending && !query.isError && <span className="text-sm text-slate-600">{amount(rows.length)} {count}</span>}
     </div>
-    {showSummary && <p className="text-sm text-slate-600">Chi tiết nghỉ phép đã duyệt trong {period}.</p>}
     {query.isPending || query.isError ? <QueryState query={query} describeError={() => 'Chưa tải được danh sách ngày nghỉ.'} />
       : !rows.length ? <EmptyState title="Chưa có ngày nghỉ đã duyệt trong kỳ này." />
       : <>

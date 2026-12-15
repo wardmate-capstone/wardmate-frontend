@@ -65,6 +65,8 @@ export async function loadLeaveQuotaSchedule(from: string, to: string, officerId
     shifts: included.map(shift => ({ startsAt: asUtc(shift.startsAtUtc), endsAt: asUtc(shift.endsAtUtc) })),
     activeShifts: included.filter(shift => !shift.cancelledAtUtc).map(shift => ({ startsAt: asUtc(shift.startsAtUtc), endsAt: asUtc(shift.endsAtUtc) })),
     activeLeaves,
+    /** Chỉ đơn đã duyệt: để biết yêu cầu có vượt hạn mức khi chưa tính phần đang chờ hay không. */
+    approvedLeaves: leaves.filter(leave => leave.status === 'APPROVED').map(leave => ({ startsAt: asUtc(leave.startsAtUtc), endsAt: asUtc(leave.endsAtUtc) })),
     pendingShiftIds: pending.filter(change => change.status === 'PENDING' && match(change.officerId)).map(change => change.shiftId.toLowerCase()),
     existing: activeLeaves.concat(pending.filter(change => change.status === 'PENDING' && match(change.officerId))
         .map(change => ({ startsAt: asUtc(change.originalStart), endsAt: asUtc(change.originalEnd) }))),
