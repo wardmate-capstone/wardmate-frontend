@@ -434,8 +434,7 @@ test('Thống kê: approvedDays thập phân hiển thị 0,5 và 1,5, không l�
   await page.goto('/manager?section=leaves&view=statistics');
   const summary = page.getByRole('region', { name: 'Tổng hợp nghỉ phép tháng 11/2026' });
   await expect(summary.getByText('1,5', { exact: true })).toBeVisible({ timeout: 30_000 });
-  const table = page.getByRole('table', { name: /Thống kê nghỉ phép theo cán bộ/ });
-  await expect(table.getByRole('row', { name: /Cán bộ kiểm thử/ })).toContainText('0,5');
+  await expect(page.getByRole('table', { name: /Thống kê nghỉ phép theo cán bộ/ })).toHaveCount(0);
 });
 
 test('Tạo đơn qua hai năm dùng đúng số dư từng kỳ và phân biệt hết hạn mức tháng', async ({ page }) => {

@@ -679,11 +679,12 @@ test('Thống kê nghỉ phép Manager: cả năm có biểu đồ 12 tháng, th
   const summary = page.getByRole('region', { name: 'Tổng hợp nghỉ phép tháng 11/2026' });
   await expect(summary.getByText('Giờ nghỉ đã duyệt', { exact: true })).toBeVisible();
   await expect(summary.getByText('4', { exact: true })).toBeVisible();
-  await expect(summary.getByText('Đang chờ duyệt', { exact: true })).toBeVisible();
+  await expect(summary.getByText('Đang chờ duyệt', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('img', { name: /Biểu đồ cột/ })).toHaveCount(0);
-  const table = page.getByRole('table', { name: /Thống kê nghỉ phép theo cán bộ/ });
+  await expect(page.getByRole('table', { name: /Thống kê nghỉ phép theo cán bộ/ })).toHaveCount(0);
+  const table = page.getByRole('table', { name: 'Danh sách ngày nghỉ' });
+  await expect(table.getByRole('columnheader', { name: 'Cán bộ', exact: true })).toBeVisible();
   await expect(table).toContainText('Cán bộ kiểm thử');
-  await expect(table).toContainText('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee');
   await page.getByRole('combobox', { name: 'Kỳ thống kê', exact: true }).selectOption('');
   await expect.poll(stats).toContain('?year=2026');
   await expect(page.getByRole('img', { name: /Biểu đồ cột giờ nghỉ đã duyệt từ tháng 1 đến tháng 12 năm 2026/ })).toBeVisible();

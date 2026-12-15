@@ -1,5 +1,12 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-MANAGER-LEAVE-STATS-CLEANUP-1215 — Gọn màn Thống kê nghỉ phép của Quản lý | 2026-12-15 22:27 UTC+07 (Asia/Saigon)
+
+- `src/components/staffing/LeaveStatisticsView.tsx` bỏ ghi chú số yêu cầu theo ca có đơn liên kết đã hủy, dải số đơn chờ/từ chối/hủy và bảng Chi tiết theo cán bộ trên màn Quản lý. Bộ lọc cán bộ, thẻ tổng hợp và bảng ngày nghỉ vẫn có trên màn này. `tests/work-schedules.spec.ts` và `tests/holiday-quota.spec.ts` cập nhật kiểm tra bố cục.
+- Phạm vi frontend. Tiếp tục đọc `GET /api/v1/staffing/leaves/statistics?year&month&officerId` và danh sách ngày nghỉ từ các API hiện có. Không thay đổi phương thức, request body, mã phản hồi, DTO, ProblemDetails hay token.
+- Playwright trên Edge với HTTP mô phỏng ghi nhận 77 ca đạt, 11 ca lỗi theo kết quả từng ca. Tiến trình phải dừng ở bước thoát sau khi in kết quả từng ca. Kiểm tra riêng xác nhận phần khoanh đỏ đã ẩn với dữ liệu có đơn liên kết đã hủy, cùng ba thao tác duyệt, từ chối và hủy đơn thường. Build và ESLint cùng lỗi vì import `Warning` không dùng trong `LeaveDraftsView.tsx`.
+- Các vấn đề còn chờ chủ dự án xem trước khi sửa gồm số liệu tổng hợp và hạn mức lấy từ các tập dữ liệu khác nhau, kiểm tra đơn trùng và tải lại hạn mức chưa đầy đủ, lịch giữ dữ liệu cũ, hai thông báo sau khi nộp Word và trạng thái ca vẫn bị hủy khi backend hủy đơn nghỉ liên kết. Các bộ kiểm thử còn lỗi ở bố cục, câu chữ, dữ liệu mô phỏng Word và hạn mức. Chưa xác minh dữ liệu ngày 22/12 trên hệ thống thật.
+
 ## FE-REVERT-SCHEDULE-CANCELLED-LEAVE — Gỡ phần giải thích và thêm lại ca trên lịch | 2026-12-15 18:30 UTC+07 (Asia/Saigon)
 
 - Hoàn tác phần frontend của `FE-SCHEDULE-CANCELLED-LEAVE-1215` theo yêu cầu. `src/components/staffing/MonthlyScheduleView.tsx` và `src/components/staffing/scheduleMonthData.ts` trở về luồng lịch trước đó. Gỡ hai ca kiểm thử của tính năng và hoàn tác thay đổi fixture riêng trong `tests/work-schedules.spec.ts` và `tests/fixtures/workSchedules.ts`.
