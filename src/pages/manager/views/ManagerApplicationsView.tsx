@@ -1,15 +1,18 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { formatDateTime } from '@/lib/dateFormat';
 import { useQuery } from '@tanstack/react-query';
-import { CaretDown, CaretUp, ClockCounterClockwise, Tray, WarningCircle } from '@phosphor-icons/react';
+import { CaretDown, CaretUp, ClockCounterClockwise, Tray, WarningCircle, X } from '@phosphor-icons/react';
 import { ProcedureName, Button, LIST_SEARCH_THRESHOLD, ListSelect, Modal, Pagination, RefreshButton, SearchInput, TableSkeletonRows, type ListSelectOption, EmptyState, ErrorAlert } from '@/components/ui';
 import { ApplicationStatusBadge } from '@/components/workflow/ApplicationStatusBadge';
+import { DEADLINE_FILTER_OPTIONS, DeadlineOutcomeBadge } from '@/components/workflow/DeadlineOutcomeBadge';
 import { useOfficerApplications, useAssignmentSummary } from '@/hooks/useWorkflow';
 import { useProcedureCategories } from '@/hooks/useProcedureCategories';
 import { authErrorMessage, getManagerOfficers } from '@/lib/api';
 import { workflowApi, workflowError, type ApplicationSummaryDto, type OfficerListInput } from '@/lib/api/workflow';
 import { UNKNOWN_CATEGORY_LABEL, mapAssignmentHistoryToTimelineItem, type OfficerLookup } from '@/lib/api/workflowAdapters';
 import { useAuthStore } from '@/stores/authStore';
+import { procedureApi } from '@/lib/api/procedures';
 import { PROCEDURE_NAME_MAX, shortProcedureName } from '@/lib/procedureName';
 
 const PAGE_SIZE = 20;
@@ -92,13 +95,37 @@ function AssignmentHistoryModal({ item, lookup, onClose }: { item: ApplicationSu
   );
 }
 
+const DEADLINE_VALUES = new Set(DEADLINE_FILTER_OPTIONS.map((o) => o.value));
+
 export function ManagerApplicationsView({ initialOverdue = false }: { initialOverdue?: boolean }) {
   const userId = useAuthStore((s) => s.user?.id);
+  // Trang thống kê mở danh sách kèm ?deadlineOutcome=LATE (và procedureId/assignee nếu đang lọc): đọc một lần rồi gỡ khỏi URL
+  // để lần sau mở mục Giám sát hồ sơ từ menu không bị dính bộ lọc cũ.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [initial] = useState(() => ({
+    deadline: DEADLINE_VALUES.has(searchParams.get('deadlineOutcome') ?? '') ? searchParams.get('deadlineOutcome') ?? '' : initialOverdue ? 'OVERDUE' : '',
+    procedureId: searchParams.get('procedureId') ?? '',
+    assignee: searchParams.get('assignee') ?? '',
+  }));
+  useEffect(() => {
+    if (!['deadlineOutcome', 'procedureId', 'assignee'].some((k) => searchParams.has(k))) return;
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      ['deadlineOutcome', 'procedureId', 'assignee'].forEach((k) => next.delete(k));
+      return next;
+    }, { replace: true });
+  }, [searchParams, setSearchParams]);
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
   const [categoryId, setCategoryId] = useState<number | null>(null);
-  const [assignee, setAssignee] = useState('');
-  const [overdue, setOverdue] = useState(initialOverdue);
+  const [assignee, setAssignee] = useState(initial.assignee);
+  // DEADLINE-OUTCOME-01: '' | OVERDUE | LATE,OVERDUE | LATE. "Đang quá hạn" vẫn gửi overdue=true như trước.
+  const [deadline, setDeadline] = useState(initial.deadline);
+  const [procedureId, setProcedureId] = useState(initial.procedureId);
+  const overdue = deadline === 'OVERDUE';
+  // Tên thủ tục cho chip lọc (cùng khóa cache với màn thống kê).
+  const procedureFilterName = useQuery({ queryKey: ['procedure-name', procedureId], queryFn: ({ signal }) => procedureApi.detail(procedureId, signal), enabled: Boolean(procedureId), retry: false });
+  const setOverdue = (value: boolean) => setDeadline(value ? 'OVERDUE' : '');
   const [codeInput, setCodeInput] = useState('');
   const [code, setCode] = useState('');
   const [historyItem, setHistoryItem] = useState<ApplicationSummaryDto | null>(null);
@@ -111,6 +138,8 @@ export function ManagerApplicationsView({ initialOverdue = false }: { initialOve
     categoryIds: categoryId ? [categoryId] : undefined,
     assignee: assignee || undefined,
     overdue: overdue || undefined,
+    deadlineOutcome: deadline && !overdue ? deadline : undefined,
+    procedureId: procedureId || undefined,
     applicationCode: code || undefined,
   };
   const list = useOfficerApplications(filters);
@@ -165,7 +194,7 @@ export function ManagerApplicationsView({ initialOverdue = false }: { initialOve
 
   const resetPage = () => setPage(1);
   const unassignedActive = status === 'SUBMITTED' && assignee === 'unassigned';
-  const hasFilter = Boolean(status || categoryId || assignee || overdue || code);
+  const hasFilter = Boolean(status || categoryId || assignee || deadline || procedureId || code);
   const categoryOptions = useMemo<ListSelectOption[]>(() => [
     { value: '', label: 'Tất cả lĩnh vực' },
     ...(categories.data ?? []).map((c) => ({ value: String(c.id), label: c.categoryName })),
@@ -286,6 +315,11 @@ export function ManagerApplicationsView({ initialOverdue = false }: { initialOve
                 options={officerOptions} searchable={officerOptions.length > LIST_SEARCH_THRESHOLD}
                 searchPlaceholder="Tìm theo tên cán bộ…" placeholder="Mọi cán bộ" loading={officers.isPending} />
             </div>
+            <div className="w-full sm:w-44">
+              <ListSelect id="manager-filter-deadline" ariaLabel="Lọc theo hạn tiền kiểm" floating className={filterTrigger}
+                value={deadline} onChange={(v) => { setDeadline(v); resetPage(); }}
+                options={DEADLINE_FILTER_OPTIONS} placeholder="Mọi hạn tiền kiểm" />
+            </div>
             <RefreshButton loading={list.isFetching} onClick={() => void Promise.all([list.refetch(), officers.refetch(), summary.refetch()])} />
           </div>
           {/* Lọc nhanh thay cho 2 thẻ thống kê và ô tích "Chỉ quá hạn": bấm để bật/tắt, số đếm lấy từ assignment-summary */}
@@ -315,10 +349,20 @@ export function ManagerApplicationsView({ initialOverdue = false }: { initialOve
               <span>Quá hạn tiền kiểm</span>
               <span className={`rounded-full px-2 py-0.5 font-mono ${overdueCount ? 'bg-red-100 text-red-800' : 'bg-slate-100 text-slate-700'}`}>{overdueCount ?? '—'}</span>
             </button>
+            {procedureId && (
+              <span className="inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-full border border-red-800 bg-red-50 py-1 pl-3 pr-1 text-xs font-semibold text-red-900">
+                <span className="shrink-0">Thủ tục:</span>
+                <ProcedureName name={procedureFilterName.data?.title} fallback="Thủ tục đã chọn" lines={1} className="min-w-0" />
+                <button type="button" aria-label="Bỏ lọc theo thủ tục" onClick={() => { setProcedureId(''); resetPage(); }}
+                  className="grid size-7 shrink-0 place-items-center rounded-full hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800">
+                  <X size={12} weight="bold" aria-hidden="true" />
+                </button>
+              </span>
+            )}
             {hasFilter && (
               <button
                 type="button"
-                onClick={() => { setStatus(''); setCategoryId(null); setAssignee(''); setOverdue(false); setCodeInput(''); setCode(''); resetPage(); }}
+                onClick={() => { setStatus(''); setCategoryId(null); setAssignee(''); setOverdue(false); setProcedureId(''); setCodeInput(''); setCode(''); resetPage(); }}
                 className="inline-flex min-h-10 items-center px-2 text-xs font-semibold text-red-800 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800 focus-visible:ring-offset-2"
               >
                 Xóa bộ lọc
@@ -375,7 +419,9 @@ export function ManagerApplicationsView({ initialOverdue = false }: { initialOve
                   </td>
                   <td className="whitespace-nowrap text-xs text-slate-600" data-label="Ngày gửi">
                     <div>{formatDate(item.submittedAt || item.createdAt)}</div>
-                    {isOverdue(item) && <span className="mt-1 inline-flex rounded border border-red-200 bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold text-red-800">Quá hạn</span>}
+                    {item.deadlineOutcome
+                      ? <div className="mt-1"><DeadlineOutcomeBadge outcome={item.deadlineOutcome} dueAtUtc={item.dueAtUtc} /></div>
+                      : isOverdue(item) && <span className="mt-1 inline-flex rounded border border-red-200 bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold text-red-800">Quá hạn</span>}
                   </td>
                   <td className="whitespace-nowrap" data-label="Trạng thái"><ApplicationStatusBadge status={(item.status || '').toUpperCase() === 'SUBMITTED' && (item.resubmitCount ?? 0) > 0 ? 'RESUBMITTED' : item.status || ''} label={statusLabel(item)} /></td>
                   <td className="text-xs" data-label="Cán bộ phụ trách">

@@ -97,9 +97,13 @@ export const applicationDtoSchema = z.object({
   deadlineStatus: z.string().nullish(),
   // Hạn đang tạm dừng (chờ người dân bổ sung) khi có giá trị.
   deadlinePausedAtUtc: z.string().nullish(),
+  // DEADLINE-OUTCOME-01 (13/12): kết quả hạn tiền kiểm, kể cả hồ sơ đã xong (LATE = xong nhưng trễ).
+  deadlineOutcome: z.string().nullish(),
   receiptNumber: z.string().nullish(),
   receivedAt: z.string().nullish(),
   appointmentDate: z.string().nullish(),
+  // Số phút làm việc bị trễ (chỉ có ở chi tiết; null nếu không trễ).
+  lateWorkingMinutes: z.number().nullish(),
   // Snapshot họ tên IAM lúc nộp/nộp lại (WORKFLOW-FE-1026); hồ sơ cũ là null.
   applicantName: z.string().nullish(),
 });
@@ -126,6 +130,8 @@ export const applicationSummaryDtoSchema = z.object({
   deadlineStatus: z.string().nullish(),
   // Hạn đang tạm dừng (chờ người dân bổ sung) khi có giá trị.
   deadlinePausedAtUtc: z.string().nullish(),
+  // DEADLINE-OUTCOME-01 (13/12): kết quả hạn tiền kiểm, kể cả hồ sơ đã xong (LATE = xong nhưng trễ).
+  deadlineOutcome: z.string().nullish(),
   receiptNumber: z.string().nullish(),
   receivedAt: z.string().nullish(),
   appointmentDate: z.string().nullish(),
@@ -184,6 +190,8 @@ export const commentDtoSchema = z.object({
   withdrawnBy: z.string().nullish(),
   withdrawnAt: z.string().nullish(),
   withdrawReason: z.string().nullish(),
+  // AI-REVIEW-COMMENT-01: OFFICER (mặc định) hoặc AI_SUGGESTION (cán bộ thêm từ gợi ý AI).
+  source: z.string().nullish(),
 });
 
 export const versionDtoSchema = z.object({
@@ -260,6 +268,8 @@ export type AddCommentInput = {
   targetId: string;
   fieldLabel: string;
   commentText: string;
+  /** Mặc định OFFICER ở BE; AI_SUGGESTION khi cán bộ thêm từ gợi ý của AI rà soát. */
+  source?: 'OFFICER' | 'AI_SUGGESTION';
 };
 
 export type RequestRevisionInput = {
@@ -289,6 +299,8 @@ export type OfficerListInput = {
   /** 'me' | 'unassigned' | GUID cán bộ (GUID chỉ Manager). */
   assignee?: string;
   overdue?: boolean;
+  /** DEADLINE-OUTCOME-01: nhiều giá trị cách dấu phẩy, ví dụ "LATE,OVERDUE". */
+  deadlineOutcome?: string;
   sort?: 'submittedAt' | '-submittedAt' | 'dueAt';
 };
 
@@ -370,6 +382,7 @@ export const workflowApi = {
     if (input.scope) params.Scope = input.scope;
     if (input.assignee) params.Assignee = input.assignee;
     if (input.overdue) params.Overdue = true;
+    if (input.deadlineOutcome) params.DeadlineOutcome = input.deadlineOutcome;
     if (input.sort) params.Sort = input.sort;
 
     const res = await api.get(workflowPath('/api/v1/officer/applications'), { params, signal });
@@ -429,6 +442,12 @@ export const workflowApi = {
 
   addComment: async (id: string, input: AddCommentInput) => {
     const res = await api.post(workflowPath(`/api/v1/officer/applications/${id}/comments`), input);
+    return reviewResultDtoSchema.parse(res.data);
+  },
+
+  // Thêm nhiều nhận xét một lần (1–20), tất cả hoặc không gì cả.
+  addComments: async (id: string, comments: AddCommentInput[]) => {
+    const res = await api.post(workflowPath(`/api/v1/officer/applications/${id}/comments/batch`), { comments });
     return reviewResultDtoSchema.parse(res.data);
   },
 
@@ -607,6 +626,9 @@ export function workflowError(error: unknown): string {
         return 'Dịch vụ lưu trữ giấy tờ DocumentForm tạm thời không phản hồi. Vui lòng thử lại sau.';
       }
       if (code === 'application.invalid_target') {
+        // BE nêu tên mục sai trong detail (nhất là khi thêm nhiều nhận xét một lần).
+        const detail = (data as { detail?: unknown }).detail;
+        if (typeof detail === 'string' && detail.trim()) return detail.trim();
         return 'Mục được nhận xét không còn trong lần gửi hiện tại. Vui lòng tải lại hồ sơ.';
       }
       if (code === 'application.invalid_checklist') {

@@ -15,10 +15,12 @@ type TrendsQuery = { data?: z.infer<typeof trendsSchema>; isPending: boolean; is
 const percent = (value: number | null | undefined) => value == null ? '—' : `${value.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%`;
 
 /** Một dòng trong thẻ hạn: chấm màu (kèm nhãn chữ, không dùng màu đơn lẻ), số lượng, tỷ lệ nếu có. */
-function Row({ label, value, share, color }: { label: string; value: number; share?: string; color?: string }) {
+function Row({ label, value, share, color, onOpen, openLabel }: { label: string; value: number; share?: string; color?: string; onOpen?: () => void; openLabel?: string }) {
   return <div className="ws-row">
     <dt>{color ? <span aria-hidden="true" className="ws-dot" style={{ backgroundColor: color }} /> : <span aria-hidden="true" className="ws-dot is-empty" />}{label}</dt>
-    <dd><strong>{numberVi(value)}</strong>{share !== undefined && <span className="ws-share" aria-hidden={share === '' || undefined}>{share}</span>}</dd>
+    <dd>{onOpen
+      ? <button type="button" className="ws-row-open" onClick={onOpen} aria-label={openLabel} title={openLabel}><strong>{numberVi(value)}</strong></button>
+      : <strong>{numberVi(value)}</strong>}{share !== undefined && <span className="ws-share" aria-hidden={share === '' || undefined}>{share}</span>}</dd>
   </div>;
 }
 
@@ -34,7 +36,7 @@ function Panel({ title, subtitle, children, footer }: { title: string; subtitle:
  * Màn Thống kê hồ sơ: 4 chỉ số chính → xu hướng theo ngày → hạn của hồ sơ đã hoàn tất và hồ sơ đang tồn.
  * Mỗi số liệu chỉ hiện một lần; chỉ dùng dữ liệu API overview/trends sẵn có.
  */
-export function DossierStatsView({ overview, trends }: { overview: z.infer<typeof overviewSchema>; trends: TrendsQuery }) {
+export function DossierStatsView({ overview, trends, procedureId }: { overview: z.infer<typeof overviewSchema>; trends: TrendsQuery; procedureId?: string }) {
   const navigate = useNavigate();
   const { totals } = overview;
   const deadlines: Deadlines | null | undefined = overview.deadlines;
@@ -74,7 +76,10 @@ export function DossierStatsView({ overview, trends }: { overview: z.infer<typeo
       <Panel title="Hạn xử lý của hồ sơ đã hoàn tất" subtitle="Hồ sơ được xác nhận giấy tờ sẵn sàng trong kỳ">
         {deadlines ? <dl>
           <Row label="Đúng hạn" value={deadlines.completedOnTime} share={percent(deadlines.onTimeRate)} color={chartColors.good} />
-          <Row label="Quá hạn" value={deadlines.completedLate} share={percent(deadlines.lateRate)} color={chartColors.critical} />
+          {/* DEADLINE-OUTCOME-01: bấm số để mở danh sách hồ sơ hoàn thành trễ (lọc theo thủ tục nếu đang xem một thủ tục). */}
+          <Row label="Hoàn thành trễ" value={deadlines.completedLate} share={percent(deadlines.lateRate)} color={chartColors.critical}
+            openLabel="Xem danh sách hồ sơ hoàn thành trễ hạn"
+            onOpen={() => navigate(`/manager?section=applications&deadlineOutcome=LATE${procedureId ? `&procedureId=${encodeURIComponent(procedureId)}` : ''}`)} />
           <Row label="Chưa xác định hạn" value={deadlines.completedMissingDeadline} share="" color={chartColors.neutral} />
           <Row label="Không áp dụng hạn" value={deadlines.completedNotApplicable} share="" />
         </dl> : <EmptyState title="Chưa có dữ liệu hạn tiền kiểm trong kỳ." />}

@@ -1,3 +1,4 @@
+import { AiSourceTag } from './TargetComments';
 import { useMemo, useState, type ReactNode } from 'react';
 import { CaretDown, CaretRight, ChatCircleDots, CheckCircle, Question, Warning } from '@phosphor-icons/react';
 import { Badge, Button, ErrorAlert, Modal, Skeleton } from '@/components/ui';
@@ -401,6 +402,7 @@ function ReviewCard({
                     </p>
                     <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
                       {formatDateTime(comment.createdAt)}
+                      {comment.source === 'AI_SUGGESTION' && <AiSourceTag />}
                       {fieldOk !== undefined && (
                         <Badge variant={fieldOk ? 'success' : 'warning'} className="px-1.5 py-0 text-[11px]">
                           {fieldOk ? 'Đã đổi' : 'Chưa đổi'}

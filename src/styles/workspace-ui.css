@@ -202,6 +202,10 @@
 .ws-row dt { display: inline-flex; align-items: center; gap: 8px; color: var(--mgr-body); font-size: 13px; }
 .ws-row dd { display: inline-flex; align-items: baseline; gap: 16px; }
 .ws-row dd strong { color: var(--mgr-heading); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ws-row-open { display: inline-flex; min-height: 32px; min-width: 32px; align-items: center; justify-content: flex-end; border-radius: 6px; padding: 0 6px; color: var(--mgr-accent); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ws-row-open strong { color: inherit !important; }
+.ws-row-open:hover { background: var(--mgr-border-soft, #f1f5f9); }
+.ws-row-open:focus-visible { outline: 2px solid var(--mgr-accent); outline-offset: 2px; }
 .ws-row dd > .ws-share { min-width: 48px; color: var(--mgr-muted); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
 .ws-dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 999px; }
 .ws-dot.is-empty { border: 1px solid #cbd5e1; }
@@ -328,16 +332,15 @@
 /* ── Thanh lọc danh sách hồ sơ (Frontdesk): mọi ô có nhãn 12px, hai hàng thẳng, chân thanh lọc gồm kết quả + Làm mới ── */
 .list-filter { padding: 16px 20px; }
 .list-filter-grid { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 12px 16px; align-items: end; }
-/* Lưới 24 cột. Hàng 1: tìm kiếm 9 + ngày gửi 7 + sắp xếp 4 + quá hạn 4; hàng 2: thủ tục 9 + lĩnh vực 7 + cán bộ 8.
+/* Lưới 24 cột. Hàng 1: tìm kiếm 9 + ngày gửi 7 + sắp xếp 4 + hạn tiền kiểm 4; hàng 2: thủ tục 9 + lĩnh vực 7 + cán bộ 8.
    Tìm kiếm và Thủ tục cùng rộng (đủ cho danh sách thủ tục khi mở); Lĩnh vực thẳng cột Gửi từ, Cán bộ thẳng cột Sắp xếp. */
 .list-filter-grid > .f-search, .list-filter-grid > .f-proc { grid-column: span 9; }
 .list-filter-grid > .f-cat { grid-column: span 7; }
 .list-filter-grid > .f-officer { grid-column: span 8; }
 .list-filter-grid > .f-dates { display: grid; grid-column: span 7; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; border: 0; }
 .list-filter-grid > .f-sort { grid-column: span 4; }
-.list-filter-grid > .f-overdue { grid-column: span 4; display: flex; min-height: 42px; align-items: center; }
+.list-filter-grid > .f-overdue { grid-column: span 4; }
 .list-filter-grid label.f-label, .list-filter-grid .f-label { display: block; margin-bottom: 6px; color: var(--mgr-label, #475569); font-size: 12px; font-weight: 500; }
-.list-filter-grid .f-overdue label { display: inline-flex; align-items: center; gap: 8px; color: var(--mgr-body, #334155); font-size: 13px; font-weight: 500; cursor: pointer; }
 .list-filter-grid .f-error { grid-column: 1 / -1; color: #b91c1c; font-size: 12px; }
 .list-filter-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--mgr-border-soft, #f1f5f9); color: var(--mgr-muted, #64748b); font-size: 12px; }
 .list-filter-foot strong { color: var(--mgr-heading, #0f172a); font-weight: 600; }

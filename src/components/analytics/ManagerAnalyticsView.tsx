@@ -213,7 +213,7 @@ export function ManagerAnalyticsView({ section }: { section: string }) {
     <AnalyticsStatus pending={current.isPending} error={current.error} retry={() => void current.refetch()} />
 
     {!current.isError && current.data && <>
-      {overviewEnabled && overview.data && <DossierStatsView overview={overview.data} trends={trends} />}
+      {overviewEnabled && overview.data && <DossierStatsView overview={overview.data} trends={trends} procedureId={filters.procedureId} />}
 
       {procedures && procedureRows.data && <Card title="Thống kê theo thủ tục">
         <div className="admin-table-wrap"><table>

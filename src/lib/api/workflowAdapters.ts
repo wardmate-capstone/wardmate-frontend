@@ -280,6 +280,7 @@ export function mapSummaryDtoToOfficerApplication(
     urgency: summary.dueAtUtc && Date.parse(summary.dueAtUtc) < Date.now() && status !== 'DOCUMENTS_READY' && status !== 'OFFICIALLY_RECEIVED' && status !== 'REJECTED' && status !== 'CANCELLED' && status !== 'UNKNOWN' ? 'overdue' : 'normal',
     dueAtUtc: summary.dueAtUtc,
     deadlineStatus: summary.deadlineStatus,
+    deadlineOutcome: summary.deadlineOutcome,
     assignedOfficer,
     assignedOfficerId: summary.assignedOfficerId ?? undefined,
     eligibility: [],
@@ -389,6 +390,7 @@ export function mapApplicationDtoToOfficerApplication(
     urgency: dto.dueAtUtc && Date.parse(dto.dueAtUtc) < Date.now() && status !== 'DOCUMENTS_READY' && status !== 'OFFICIALLY_RECEIVED' && status !== 'REJECTED' && status !== 'CANCELLED' && status !== 'UNKNOWN' ? 'overdue' : 'normal',
     dueAtUtc: dto.dueAtUtc,
     deadlineStatus: dto.deadlineStatus,
+    deadlineOutcome: dto.deadlineOutcome,
     assignedOfficer: officerDisplayName,
     assignedOfficerId: dto.assignedOfficerId ?? undefined,
     eligibility: [

@@ -126,7 +126,8 @@ export const OfficerPage: React.FC = () => {
   // Tab mặc định ưu tiên lĩnh vực của cán bộ (ưu tiên mềm: vẫn xem/nhận được lĩnh vực khác ở tab Toàn phường).
   const [queueTab, setQueueTab] = useState<QueueTab>('mine');
   const [categoryId, setCategoryId] = useState<number | null>(null);
-  const [overdueOnly, setOverdueOnly] = useState(false);
+  // DEADLINE-OUTCOME-01: '' | OVERDUE | LATE,OVERDUE | LATE.
+  const [deadlineFilter, setDeadlineFilter] = useState('');
   const myCategoryIds = useMemo(() => user?.assignedCategories ?? [], [user?.assignedCategories]);
   // Manager đổi lĩnh vực thì cập nhật nhãn "Ngoài lĩnh vực" mà không cần đăng nhập lại:
   // tải lại khi quay lại tab trình duyệt và định kỳ 60 giây.
@@ -153,13 +154,13 @@ export const OfficerPage: React.FC = () => {
     scope: inListSection && queueTab === 'my-categories' ? 'my-categories' : undefined,
     assignee: inListSection && queueTab === 'mine' ? 'me' : undefined,
     categoryIds: inListSection && categoryId ? [categoryId] : undefined,
-    overdue: inListSection && overdueOnly ? true : undefined,
+    deadlineOutcome: inListSection && deadlineFilter ? deadlineFilter : undefined,
   });
 
   // Đổi mục hoặc bộ lọc server thì quay về trang đầu để không rơi vào trang rỗng.
   useEffect(() => {
     setQueuePage(1);
-  }, [activeSection, submittedRange.from, submittedRange.to, queueTab, categoryId, overdueOnly]);
+  }, [activeSection, submittedRange.from, submittedRange.to, queueTab, categoryId, deadlineFilter]);
 
   const activeQuery = officerApplicationsQuery;
   const activeData = activeQuery.data;
@@ -500,8 +501,8 @@ export const OfficerPage: React.FC = () => {
                   categories={categoriesQuery.data ?? []}
                   categoryId={categoryId}
                   onCategoryChange={setCategoryId}
-                  overdueOnly={overdueOnly}
-                  onOverdueChange={setOverdueOnly}
+                  deadlineFilter={deadlineFilter}
+                  onDeadlineFilterChange={setDeadlineFilter}
                   onQuickPreview={(app) => setQuickPreviewApp(app)}
                   onRefresh={() => void refetchAll()}
                   isRefreshing={activeQuery.isFetching}

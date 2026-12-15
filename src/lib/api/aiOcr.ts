@@ -82,6 +82,17 @@ export const dossierAssistCrossCheckSchema = z.object({
   note: z.string().nullish(),
 });
 
+// AI-REVIEW-COMMENT-01 (13/12): từng phát hiện kèm câu nhận xét gợi ý; targetType null = điểm chung, cán bộ tự chọn mục.
+export const dossierAssistFindingSchema = z.object({
+  id: z.string(),
+  kind: z.string(), // MISSING | ISSUE | MISMATCH
+  message: z.string(),
+  suggestedComment: z.string().nullish(),
+  targetType: z.string().nullish(),
+  targetId: z.string().nullish(),
+  targetLabel: z.string().nullish(),
+});
+
 export const dossierAssistResultSchema = z.object({
   applicationId: z.string(),
   analyzedAt: z.string(),
@@ -94,9 +105,11 @@ export const dossierAssistResultSchema = z.object({
   crossChecks: z.array(dossierAssistCrossCheckSchema),
   missingItems: z.array(z.string()),
   issues: z.array(z.string()),
+  findings: z.array(dossierAssistFindingSchema).nullish(),
   suggestedComment: z.string().nullish(),
   disclaimer: z.string(),
 });
+export type DossierAssistFindingDto = z.infer<typeof dossierAssistFindingSchema>;
 
 export type DossierAssistResultDto = z.infer<typeof dossierAssistResultSchema>;
 export type DossierAssistCrossCheckDto = z.infer<typeof dossierAssistCrossCheckSchema>;

@@ -110,6 +110,18 @@ export function useAddCommentMutation() {
   });
 }
 
+export function useAddCommentsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, comments }: { id: string; comments: AddCommentInput[] }) =>
+      workflowApi.addComments(id, comments),
+    onSettled: (_, _error, { id }) => {
+      queryClient.invalidateQueries({ queryKey: ['workflow', 'application', id] });
+      queryClient.invalidateQueries({ queryKey: ['document-form', 'applications', id] });
+    },
+  });
+}
+
 export function useWithdrawCommentMutation() {
   const queryClient = useQueryClient();
   return useMutation({

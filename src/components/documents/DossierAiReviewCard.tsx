@@ -1,8 +1,8 @@
 import React from 'react';
 import { formatTime } from '@/lib/dateFormat';
-import { ArrowDown, ArrowsClockwise, CaretDown, Clock, Sparkle } from '@phosphor-icons/react';
+import { ArrowDown, ArrowsClockwise, CaretDown, Check, ChatCircleText, Clock, Sparkle } from '@phosphor-icons/react';
 import { Button } from '@/components/ui';
-import type { DossierAssistResultDto } from '@/lib/api/aiOcr';
+import type { DossierAssistFindingDto, DossierAssistResultDto } from '@/lib/api/aiOcr';
 import { cleanTitle, sameName, shortenQuotedTitle } from './aiReviewText';
 
 interface DossierAiReviewCardProps {
@@ -16,10 +16,19 @@ interface DossierAiReviewCardProps {
   /** Mục giấy tờ của hồ sơ (mã + tên) để gắn từng điểm AI với mục và cuộn tới. */
   checklists?: { id: string; title: string }[];
   onGoTo?: (checklistId: string) => void;
+  /** AI-REVIEW-COMMENT-01: chỉ có khi cán bộ đang thụ lý hồ sơ UNDER_REVIEW. */
+  onAddComment?: (finding: DossierAssistFindingDto) => void;
+  /** Phát hiện đã thêm thành nhận xét trong phiên làm việc. */
+  isAdded?: (finding: DossierAssistFindingDto) => boolean;
+  /** Số phát hiện đã có mục, chưa thêm; > 0 thì hiện nút "Thêm tất cả". */
+  addAllCount?: number;
+  onAddAll?: () => void;
 }
 
 /** Một điểm cán bộ cần xem. `kind` quyết định nhãn; `checklistId` để bấm tới đúng mục. */
-interface Point { kind: 'missing' | 'issue' | 'mismatch'; text: string; checklistId?: string; where?: string; form?: string; doc?: string; source?: string }
+interface Point { kind: 'missing' | 'issue' | 'mismatch'; text: string; checklistId?: string; where?: string; form?: string; doc?: string; source?: string; finding?: DossierAssistFindingDto }
+
+const findingKind: Record<string, Point['kind']> = { MISSING: 'missing', ISSUE: 'issue', MISMATCH: 'mismatch' };
 
 /**
  * Gắn điểm với mục giấy tờ (BE chỉ trả câu chữ cho issues/missingItems): theo tên tệp có trong câu,
@@ -38,7 +47,8 @@ function locate(text: string, result: DossierAssistResultDto, checklists: { id: 
 
 /**
  * AI-OFFICER-ASSIST-01: AI hỗ trợ cán bộ rà soát cả hồ sơ — chỉ để tham khảo.
- * Bố cục: kết luận ngắn → các điểm cần xem (đánh số) → chi tiết thu gọn. Không có nhận xét gợi ý (bỏ theo chủ dự án 11/12).
+ * Bố cục: kết luận ngắn → các điểm cần xem (đánh số) → chi tiết thu gọn.
+ * Từ 13/12 (AI-REVIEW-COMMENT-01) mỗi điểm có nút "Thêm vào nhận xét": cán bộ sửa câu gợi ý rồi mới lưu, AI không tự thêm.
  * Không dùng màu xanh "đạt", không hiện mã thô của BE.
  */
 const verdict: Record<string, string> = {
@@ -58,12 +68,22 @@ export const DossierAiReviewCard: React.FC<DossierAiReviewCardProps> = ({
   disabled = false,
   checklists = [],
   onGoTo,
+  onAddComment,
+  isAdded,
+  addAllCount = 0,
+  onAddAll,
 }) => {
   if (!canReview) return null;
 
   // Những điểm cán bộ cần xem: thiếu giấy tờ, vấn đề AI nêu, thông tin lệch giữa tờ khai và giấy tờ.
   const titleOf = (id?: string) => checklists.find(c => c.id === id)?.title;
-  const points: Point[] = result
+  // Từ 13/12 BE trả sẵn `findings` (đã gắn mục khi khớp tên mục thật); kết quả cũ không có thì tự ghép như trước.
+  const points: Point[] = result?.findings
+    ? result.findings.map((finding): Point => {
+        const checklistId = finding.targetType === 'CHECKLIST_ITEM' && checklists.some(c => c.id === finding.targetId) ? finding.targetId ?? undefined : undefined;
+        return { kind: findingKind[finding.kind] ?? 'issue', text: finding.message, checklistId, where: finding.targetLabel ?? undefined, finding };
+      })
+    : result
     ? [
         ...result.missingItems.map((item): Point => {
           const checklistId = checklists.find(c => sameName(c.title, item))?.id;
@@ -118,11 +138,22 @@ export const DossierAiReviewCard: React.FC<DossierAiReviewCardProps> = ({
             {result.summary && <p className="text-slate-600">{result.summary}</p>}
           </div>
 
+          {points.length > 0 && onAddAll && addAllCount > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
+              <p className="text-xs text-slate-600">Thêm gợi ý của AI thành nhận xét cho người dân. Bạn xem lại trước khi lưu.</p>
+              <Button type="button" size="small" variant="outline" className="gap-1.5 bg-white" onClick={onAddAll}>
+                <ChatCircleText size={15} aria-hidden />Thêm tất cả ({addAllCount})
+              </Button>
+            </div>
+          )}
+
           {points.length > 0 && (
             <ol className="space-y-2">
               {points.map((point, index) => {
                 const where = point.where ? cleanTitle(point.where) : '';
                 const open = onGoTo && point.checklistId ? () => onGoTo(point.checklistId!) : undefined;
+                const finding = point.finding;
+                const added = Boolean(finding && isAdded?.(finding));
                 return (
                   <li key={index} className="rounded-xl border border-amber-200 bg-amber-50/40 p-3 sm:p-4">
                     {/* Tên mục chỉ để định vị: chữ nhỏ, tối đa 2 dòng. */}
@@ -143,6 +174,19 @@ export const DossierAiReviewCard: React.FC<DossierAiReviewCardProps> = ({
                           <dt className="font-semibold text-slate-600">Tờ khai</dt><dd className="text-slate-900">{point.form}</dd>
                           <dt className="font-semibold text-slate-600">Giấy tờ{point.source ? ` (${point.source})` : ''}</dt><dd className="text-slate-900">{point.doc}</dd>
                         </dl>
+                      )}
+                      {finding && onAddComment && (
+                        <div className="pt-1">
+                          {added ? (
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600">
+                              <Check size={14} weight="bold" aria-hidden />Đã thêm
+                            </span>
+                          ) : (
+                            <Button type="button" size="small" variant="outline" className="gap-1.5 bg-white" onClick={() => onAddComment(finding)}>
+                              <ChatCircleText size={15} aria-hidden />Thêm vào nhận xét
+                            </Button>
+                          )}
+                        </div>
                       )}
                     </div>
                   </li>

@@ -176,6 +176,8 @@ export interface OfficerApplication {
   officialReceipt?: OfficialReceiptData;
   dueAtUtc?: string | null;
   deadlineStatus?: string | null;
+  /** DEADLINE-OUTCOME-01: ON_TIME | LATE | OVERDUE | PENDING | CLOSED | UNKNOWN | NOT_APPLICABLE. */
+  deadlineOutcome?: string | null;
 }
 
 export interface OfficerNotification {

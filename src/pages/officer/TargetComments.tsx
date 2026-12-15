@@ -3,6 +3,11 @@ import { Button, textareaClass } from '@/components/ui';
 import { formatDateTime } from '@/lib/dateFormat';
 import type { CommentDto } from '@/lib/api/workflow';
 
+/** AI-REVIEW-COMMENT-01: nhãn cho nhận xét cán bộ thêm từ gợi ý AI (chỉ ở màn cán bộ). */
+export function AiSourceTag() {
+  return <span className="rounded-full bg-purple-50 px-1.5 py-px text-[11px] font-semibold text-purple-700 ring-1 ring-purple-200">Từ gợi ý AI</span>;
+}
+
 /**
  * Nhận xét gắn trực tiếp với một mục (giấy tờ trong danh mục hoặc trường tờ khai).
  * Hiện các nhận xét đang mở của mục và ô nhập nhận xét mới ngay tại chỗ,
@@ -55,7 +60,10 @@ export function TargetComments({
         <div key={x.id} className="flex items-start justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2">
           <div className="min-w-0">
             <p className="whitespace-pre-wrap break-words text-sm text-slate-800">{x.commentText}</p>
-            <p className="mt-0.5 text-[11px] text-slate-500">Cần công dân chỉnh sửa · {formatDateTime(x.createdAt)}</p>
+            <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+              Cần công dân chỉnh sửa · {formatDateTime(x.createdAt)}
+              {x.source === 'AI_SUGGESTION' && <AiSourceTag />}
+            </p>
           </div>
           {editable && (
             <Button size="small" variant="dangerGhost" className="h-7 min-h-0 shrink-0 px-2 text-xs" onClick={() => onWithdraw(x)}>

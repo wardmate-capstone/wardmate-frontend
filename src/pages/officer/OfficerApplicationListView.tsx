@@ -6,6 +6,7 @@ import {
 } from '@phosphor-icons/react';
 import { Button, RefreshButton, TableSkeletonRows, SearchInput, Select, Pagination, EmptyState, ErrorAlert, DateField } from '@/components/ui';
 import { ApplicationStatusBadge } from '@/components/workflow/ApplicationStatusBadge';
+import { DEADLINE_FILTER_OPTIONS, DeadlineOutcomeBadge } from '@/components/workflow/DeadlineOutcomeBadge';
 import type { OfficerApplication, ApplicationStatus, OfficerSection } from '@/types/officer';
 import { matchesSearch } from '@/lib/utils';
 
@@ -41,8 +42,9 @@ interface OfficerApplicationListViewProps {
   categories?: { id: number; categoryName: string }[];
   categoryId?: number | null;
   onCategoryChange?: (id: number | null) => void;
-  overdueOnly?: boolean;
-  onOverdueChange?: (value: boolean) => void;
+  /** DEADLINE-OUTCOME-01: '' | OVERDUE | LATE,OVERDUE | LATE. */
+  deadlineFilter?: string;
+  onDeadlineFilterChange?: (value: string) => void;
 }
 
 export type QueueTab = 'my-categories' | 'mine' | 'ward';
@@ -89,8 +91,8 @@ export const OfficerApplicationListView: React.FC<OfficerApplicationListViewProp
   categories = [],
   categoryId = null,
   onCategoryChange,
-  overdueOnly = false,
-  onOverdueChange,
+  deadlineFilter = '',
+  onDeadlineFilterChange,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedProcedure, setSelectedProcedure] = useState('ALL');
@@ -171,14 +173,14 @@ export const OfficerApplicationListView: React.FC<OfficerApplicationListViewProp
   }, [applications, statusFilter, searchQuery, selectedProcedure, selectedOfficer, sortOrder]);
 
   const hasFilters = Boolean(
-    searchQuery || categoryId || overdueOnly || selectedProcedure !== 'ALL' || selectedOfficer !== 'ALL' ||
+    searchQuery || categoryId || deadlineFilter || selectedProcedure !== 'ALL' || selectedOfficer !== 'ALL' ||
     submittedRange.from || submittedRange.to
   );
   const invalidRange = Boolean(submittedRange.from && submittedRange.to && submittedRange.from > submittedRange.to);
   const clearFilters = () => {
     setSearchQuery('');
     onCategoryChange?.(null);
-    onOverdueChange?.(false);
+    onDeadlineFilterChange?.('');
     setSelectedProcedure('ALL');
     setSelectedOfficer('ALL');
     onSubmittedRangeChange?.({ from: '', to: '' });
@@ -280,17 +282,12 @@ export const OfficerApplicationListView: React.FC<OfficerApplicationListViewProp
             </Select>
           </div>
 
-          {onOverdueChange && (
+          {onDeadlineFilterChange && (
             <div className="f-overdue min-w-0">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={overdueOnly}
-                  onChange={(e) => onOverdueChange(e.target.checked)}
-                  className="size-4 rounded border-slate-300 accent-red-700"
-                />
-                Chỉ hồ sơ quá hạn
-              </label>
+              <label htmlFor="filter-deadline-select" className="f-label">Hạn tiền kiểm</label>
+              <Select id="filter-deadline-select" value={deadlineFilter} onChange={(e) => onDeadlineFilterChange(e.target.value)}>
+                {DEADLINE_FILTER_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </Select>
             </div>
           )}
 
@@ -483,7 +480,10 @@ export const OfficerApplicationListView: React.FC<OfficerApplicationListViewProp
                       {/* Ngày và giờ hai dòng để bảng vừa màn 1366px, nhãn trạng thái không bị cột Thao tác che (L24). */}
                       <div>{app.submittedAt.split(' ')[0]}</div>
                       {app.submittedAt.includes(' ') && <div className="text-xs text-slate-500">{app.submittedAt.split(' ').slice(1).join(' ')}</div>}
-                      {app.dueAtUtc && app.status !== 'DOCUMENTS_READY' && app.status !== 'OFFICIALLY_RECEIVED' && app.status !== 'REJECTED' && app.status !== 'CANCELLED' && (
+                      {/* DEADLINE-OUTCOME-01: BE tính sẵn kết quả hạn, kể cả hồ sơ đã xong nhưng trễ; BE cũ chưa trả thì tự tính như trước. */}
+                      {app.deadlineOutcome ? (
+                        <div className="mt-1"><DeadlineOutcomeBadge outcome={app.deadlineOutcome} dueAtUtc={app.dueAtUtc} /></div>
+                      ) : app.dueAtUtc && app.status !== 'DOCUMENTS_READY' && app.status !== 'OFFICIALLY_RECEIVED' && app.status !== 'REJECTED' && app.status !== 'CANCELLED' && (
                         <div className="mt-1">
                           {app.urgency === 'overdue' ? (
                             <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold bg-red-100 text-red-800 border border-red-200">

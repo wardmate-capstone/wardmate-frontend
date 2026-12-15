@@ -12,7 +12,7 @@ import axios from 'axios';
 import { Badge, Button, Modal, RefreshButton, Skeleton, toast, EmptyState, ErrorAlert, textareaClass } from '@/components/ui';
 import { useAuthStore } from '@/stores/authStore';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
-import { useAddCommentMutation, useWithdrawCommentMutation, useApplicationComments, useApplicationDiff, useApplicationVersions, useReleaseApplicationMutation, useOfficiallyReceiveMutation } from '@/hooks/useWorkflow';
+import { useAddCommentMutation, useAddCommentsMutation, useWithdrawCommentMutation, useApplicationComments, useApplicationDiff, useApplicationVersions, useReleaseApplicationMutation, useOfficiallyReceiveMutation } from '@/hooks/useWorkflow';
 import { compareSubmissionSnapshots, workflowStatusLabel, formDataFields, mapAssignmentHistoryToTimelineItem } from '@/lib/api/workflowAdapters';
 import { ReleaseApplicationModal } from '@/components/workflow/AssignmentModals';
 import { CounterReceiptModal } from '@/components/workflow/CounterReceiptModal';
@@ -23,10 +23,12 @@ import { DossierAiReviewCard } from '@/components/documents/DossierAiReviewCard'
 import { GeneratedDocumentsPanel } from '@/pages/citizen/components/GeneratedDocumentsPanel';
 import { useOfficerSubmissions } from '@/hooks/useDocumentForms';
 import { documentFormError } from '@/lib/api/documentForms';
-import { aiOcrApi, getAiRetryAfterSeconds, type DossierAssistResultDto } from '@/lib/api/aiOcr';
+import { aiOcrApi, getAiRetryAfterSeconds, type DossierAssistFindingDto, type DossierAssistResultDto } from '@/lib/api/aiOcr';
+import { AiFindingCommentModal, AiFindingsAddAllModal, findingTarget, type CommentTarget } from './AiFindingCommentModals';
 import type { OfficerApplication, OfficerReviewComment } from '@/types/officer';
-import type { CommentDto } from '@/lib/api/workflow';
+import type { AddCommentInput, CommentDto } from '@/lib/api/workflow';
 import { TargetComments } from './TargetComments';
+import { DeadlineOutcomeBadge, deadlineOutcomeLabel, lateWorkingText } from '@/components/workflow/DeadlineOutcomeBadge';
 import { SubmissionReviewCompare } from './SubmissionReviewCompare';
 import {
   ArrowLeft,
@@ -118,6 +120,11 @@ export function OfficerReviewWorkspaceView({
   const [dossierAiLoading, setDossierAiLoading] = useState(false);
   const [dossierAiError, setDossierAiError] = useState<string | null>(null);
   const [retryCountdown, setRetryCountdown] = useState<number | null>(null);
+  // AI-REVIEW-COMMENT-01: phát hiện đã thêm thành nhận xét (nhớ trong phiên), hộp thoại thêm một / thêm tất cả.
+  const [addedFindings, setAddedFindings] = useState<ReadonlySet<string>>(() => new Set());
+  const [commentingFinding, setCommentingFinding] = useState<DossierAssistFindingDto | null>(null);
+  const [addAllOpen, setAddAllOpen] = useState(false);
+  const addComments = useAddCommentsMutation();
   const decisionLock = useRef(false);
   const commentLock = useRef(false);
 
@@ -172,7 +179,7 @@ export function OfficerReviewWorkspaceView({
   const caseName = caseDisplayName(detail.data?.caseCode, procedureCases);
   const fields = detail.data ? formDataFields(detail.data.formData) : application.eformFields;
 
-  const targets = [
+  const targets: CommentTarget[] = [
     ...checklists.map(x => ({ id: x.id, label: x.title || x.code || 'Giấy tờ', type: 'CHECKLIST_ITEM' as const })),
     ...fields
       // Mã/tên thủ tục do hệ thống tự gắn khi công dân chọn thủ tục, công dân không sửa được nên không cho nhận xét
@@ -200,6 +207,59 @@ export function OfficerReviewWorkspaceView({
       return undefined;
     } catch (error) {
       return workflowError(error);
+    } finally {
+      commentLock.current = false;
+    }
+  };
+  // Mã phát hiện (F1, F2…) có thể lặp lại sau khi rà soát lại nên nhớ theo phiên bản + mục + nội dung.
+  const findingKey = (f: DossierAssistFindingDto) => `${version}|${f.targetType ?? ''}|${f.targetId ?? ''}|${f.message}`;
+  const markAdded = (list: DossierAssistFindingDto[]) =>
+    setAddedFindings(prev => new Set([...prev, ...list.map(findingKey)]));
+  const aiComment = (target: CommentTarget, text: string): AddCommentInput => ({
+    versionNumber: version, targetType: target.type, targetId: target.id, fieldLabel: target.label, commentText: text.slice(0, 4000), source: 'AI_SUGGESTION',
+  });
+  const addAllItems = (dossierAiResult?.findings ?? []).flatMap(finding => {
+    const target = findingTarget(finding, targets);
+    return target && !addedFindings.has(findingKey(finding)) ? [{ finding, target }] : [];
+  });
+  const saveFindingComment = async (target: CommentTarget, text: string): Promise<string | undefined> => {
+    if (commentLock.current || !editable || !commentingFinding) return 'Hồ sơ hiện không cho phép thêm nhận xét.';
+    if (!target.label.trim() || target.label.length > 255) return 'Mục không còn trong hồ sơ hiện tại. Vui lòng tải lại hồ sơ.';
+    commentLock.current = true;
+    try {
+      await addComment.mutateAsync({ id: application.id, input: aiComment(target, text) });
+      markAdded([commentingFinding]);
+      setDecisionWarning('');
+      toast.success('Đã thêm nhận xét.', { id: 'officer-comment-saved' });
+      return undefined;
+    } catch (error) {
+      return workflowError(error);
+    } finally {
+      commentLock.current = false;
+    }
+  };
+  // BE nhận tối đa 20 nhận xét/lần, tất cả hoặc không: gửi lần lượt từng nhóm 20.
+  const saveAllFindingComments = async (): Promise<string | undefined> => {
+    if (commentLock.current || !editable) return 'Hồ sơ hiện không cho phép thêm nhận xét.';
+    const items = addAllItems;
+    commentLock.current = true;
+    let saved = 0;
+    try {
+      for (let i = 0; i < items.length; i += 20) {
+        const chunk = items.slice(i, i + 20);
+        await addComments.mutateAsync({
+          id: application.id,
+          comments: chunk.map(({ finding, target }) => aiComment(target, finding.suggestedComment?.trim() || finding.message)),
+        });
+        markAdded(chunk.map(x => x.finding));
+        saved += chunk.length;
+      }
+      setDecisionWarning('');
+      toast.success(`Đã thêm ${saved} nhận xét.`, { id: 'officer-comment-saved' });
+      return undefined;
+    } catch (error) {
+      const message = workflowError(error);
+      return saved ? `Đã thêm ${saved} nhận xét; các nhận xét còn lại chưa được thêm. ${message}` : `Chưa thêm nhận xét nào. ${message}`;
     } finally {
       commentLock.current = false;
     }
@@ -529,6 +589,16 @@ export function OfficerReviewWorkspaceView({
             </div>
           </div>
 
+          {/* DEADLINE-OUTCOME-01: kết quả hạn tiền kiểm; hồ sơ xong sau hạn hiện số giờ làm việc bị trễ. */}
+          {deadlineOutcomeLabel(detail.data?.deadlineOutcome) && (
+            <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
+              <span className="font-medium text-slate-500">Hạn tiền kiểm:</span>
+              <DeadlineOutcomeBadge outcome={detail.data?.deadlineOutcome} />
+              {detail.data?.dueAtUtc && <span>Hạn {formatDateTime(detail.data.dueAtUtc)}</span>}
+              {lateWorkingText(detail.data?.lateWorkingMinutes) && <span className="font-semibold text-red-700">· {lateWorkingText(detail.data?.lateWorkingMinutes)}</span>}
+            </p>
+          )}
+
           {/* WF-CASE-01: hồ sơ chỉ gồm giấy tờ chung + giấy tờ của trường hợp công dân đã chọn (snapshot lúc tạo) */}
           {showCase && (
             <p className="mt-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs text-slate-700">
@@ -667,6 +737,10 @@ export function OfficerReviewWorkspaceView({
               disabled={busy || writing}
               checklists={checklists.map(x => ({ id: x.id, title: x.title || x.code || 'Giấy tờ' }))}
               onGoTo={setScrollTarget}
+              onAddComment={editable && !busy ? setCommentingFinding : undefined}
+              isAdded={f => addedFindings.has(findingKey(f))}
+              addAllCount={addAllItems.length}
+              onAddAll={editable && !busy ? () => setAddAllOpen(true) : undefined}
             />
 
             <OfficerDocumentsPanel
@@ -827,6 +901,13 @@ export function OfficerReviewWorkspaceView({
           : 'Hồ sơ được trả về công dân kèm các nhận xét đang mở.'}
       >
         <div className="space-y-4">
+          {/* DEADLINE-OUTCOME-01: không chặn, chỉ báo trước lần xác nhận này sẽ được ghi là trễ hạn. */}
+          {decision === 'ready' && detail.data?.deadlineOutcome?.toUpperCase() === 'OVERDUE' && (
+            <p role="note" className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              <Warning className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              Hồ sơ đã quá hạn, lần xác nhận này sẽ được ghi là trễ hạn.
+            </p>
+          )}
           {/* Pre-flight Condition Checklist for 'ready' */}
           {decision === 'ready' && (
             <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
@@ -925,6 +1006,18 @@ export function OfficerReviewWorkspaceView({
         onOpenChange={setReceiptOpen}
         applicationNumber={application.applicationNumber}
         onConfirm={handleReceive}
+      />
+
+      <AiFindingCommentModal
+        finding={commentingFinding}
+        targets={targets}
+        onClose={() => setCommentingFinding(null)}
+        onSave={saveFindingComment}
+      />
+      <AiFindingsAddAllModal
+        items={addAllOpen ? addAllItems : null}
+        onClose={() => setAddAllOpen(false)}
+        onConfirm={saveAllFindingComments}
       />
 
       {withdrawingComment && (

@@ -1,0 +1,95 @@
+import { expect, test, type Page } from '@playwright/test';
+import { authReply } from './fixtures/auth';
+import { documentIds, mockDocumentWorkflow } from './fixtures/documentWorkflow';
+
+// REVIEW-AI-DEADLINE-1213: cán bộ thêm nhận xét từ gợi ý AI; danh sách hiện kết quả hạn tiền kiểm.
+const findings = [
+  { id: 'F1', kind: 'MISSING', message: 'Chưa có bản gốc giấy tờ.', suggestedComment: 'Đề nghị Ông/Bà bổ sung bản gốc giấy tờ.', targetType: 'CHECKLIST_ITEM', targetId: documentIds.evidence, targetLabel: 'Giấy tờ thử nghiệm' },
+  { id: 'F2', kind: 'ISSUE', message: 'Ngày sinh ghi sai định dạng.', suggestedComment: 'Đề nghị ghi ngày sinh theo dạng ngày/tháng/năm.', targetType: null, targetId: null, targetLabel: null },
+];
+
+async function openAiReview(page: Page) {
+  const state = await mockDocumentWorkflow(page, 'officer', 'UNDER_REVIEW');
+  state.submissionStatus = 'Submitted';
+  await page.route(`**/api/v1/ai-ocr/applications/${documentIds.application}/dossier-assist`, route => authReply(route, { json: {
+    applicationId: documentIds.application, analyzedAt: '2026-12-13T03:00:00Z', applicationStatus: 'UNDER_REVIEW', model: 'gemini',
+    overallAssessment: 'NEEDS_ATTENTION', summary: 'AI gợi ý xem 2 điểm.', files: [], extractedFields: [], crossChecks: [],
+    missingItems: [], issues: [], findings, suggestedComment: '', disclaimer: 'AI chỉ hỗ trợ.',
+  } }));
+  await page.goto('/officer');
+  await page.getByRole('button', { name: 'Tất cả hồ sơ', exact: true }).click();
+  await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
+  await page.getByRole('button', { name: /Tờ khai & giấy tờ/ }).click();
+  await page.getByRole('button', { name: 'Rà soát', exact: true }).click();
+  await expect(page.getByText('Chưa có bản gốc giấy tờ.')).toBeVisible();
+  return state;
+}
+
+test('thêm một nhận xét từ gợi ý AI: sửa được nội dung, gửi nguồn AI_SUGGESTION, điểm chung phải chọn mục', async ({ page }) => {
+  const state = await openAiReview(page);
+
+  await page.getByRole('button', { name: 'Thêm vào nhận xét' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Thêm nhận xét từ gợi ý AI' });
+  await expect(dialog.getByText('Giấy tờ thử nghiệm', { exact: true })).toBeVisible();
+  const text = dialog.getByLabel('Nội dung gửi người dân');
+  await expect(text).toHaveValue('Đề nghị Ông/Bà bổ sung bản gốc giấy tờ.');
+  await text.fill('Đề nghị Ông/Bà bổ sung bản gốc giấy tờ (bản chính).');
+  await dialog.getByRole('button', { name: 'Thêm nhận xét' }).click();
+  await expect(dialog).toBeHidden();
+  expect(state.comments.at(-1)).toMatchObject({ targetType: 'CHECKLIST_ITEM', targetId: documentIds.evidence, source: 'AI_SUGGESTION', commentText: 'Đề nghị Ông/Bà bổ sung bản gốc giấy tờ (bản chính).' });
+  await expect(page.getByText('Đã thêm', { exact: true })).toBeVisible();
+  await expect(page.getByText('Từ gợi ý AI').first()).toBeVisible();
+
+  // Điểm chung: AI chưa gắn mục → cán bộ chọn mục rồi mới lưu được.
+  await page.getByRole('button', { name: 'Thêm vào nhận xét' }).click();
+  await expect(dialog.getByRole('button', { name: 'Thêm nhận xét' })).toBeDisabled();
+  await dialog.getByLabel('Mục nhận xét').selectOption({ label: 'Tờ khai thử nghiệm' });
+  await dialog.getByRole('button', { name: 'Thêm nhận xét' }).click();
+  await expect(dialog).toBeHidden();
+  expect(state.comments.at(-1)).toMatchObject({ targetId: documentIds.checklist, source: 'AI_SUGGESTION' });
+  await expect(page.getByText('Đã thêm', { exact: true })).toHaveCount(2);
+});
+
+test('thêm tất cả: chỉ gồm điểm đã có mục; lỗi 400 hiện chi tiết và không thêm gì', async ({ page }) => {
+  const state = await openAiReview(page);
+  const batches: unknown[] = [];
+  let fail = true;
+  await page.route('**/comments/batch', async route => {
+    const body = route.request().postDataJSON() as { comments: Record<string, unknown>[] };
+    batches.push(body);
+    if (fail) return authReply(route, { status: 400, json: { code: 'application.invalid_target', detail: 'Mục "Giấy tờ thử nghiệm" không còn trong phiên bản hồ sơ.' } });
+    body.comments.forEach(c => state.comments.push({ id: documentIds.supporting, applicationVersionId: documentIds.supporting, ...c, officerId: documentIds.officer, status: 'OPEN', createdAt: '2026-12-13T03:00:00Z', updatedAt: '2026-12-13T03:00:00Z' }));
+    return route.fallback();
+  });
+
+  await page.getByRole('button', { name: 'Thêm tất cả (1)' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Thêm 1 nhận xét từ gợi ý AI' });
+  await dialog.getByRole('button', { name: 'Thêm 1 nhận xét' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Mục "Giấy tờ thử nghiệm" không còn trong phiên bản hồ sơ.');
+  expect(state.comments).toHaveLength(0);
+
+  fail = false;
+  await dialog.getByRole('button', { name: 'Thêm 1 nhận xét' }).click();
+  await expect(dialog).toBeHidden();
+  expect(batches.at(-1)).toMatchObject({ comments: [{ targetId: documentIds.evidence, source: 'AI_SUGGESTION', commentText: 'Đề nghị Ông/Bà bổ sung bản gốc giấy tờ.' }] });
+  await expect(page.getByText('Đã thêm', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Thêm tất cả/ })).toHaveCount(0);
+});
+
+test('danh sách cán bộ: nhãn "Hoàn thành trễ hạn" và lọc theo hạn tiền kiểm', async ({ page }) => {
+  await mockDocumentWorkflow(page, 'officer', 'DOCUMENTS_READY');
+  const outcomes: (string | null)[] = [];
+  await page.route(url => url.pathname.endsWith('/api/v1/officer/applications'), route => {
+    outcomes.push(new URL(route.request().url()).searchParams.get('DeadlineOutcome'));
+    return authReply(route, { json: { page: 1, pageSize: 50, total: 1, items: [{
+      id: documentIds.application, applicationCode: 'HS-TRE-01', procedureId: documentIds.template, procedureTitle: 'Thủ tục thử nghiệm',
+      status: 'DOCUMENTS_READY', createdAt: '2026-12-10T02:00:00Z', submittedAt: '2026-12-10T02:00:00Z', assignedOfficerId: documentIds.officer,
+      dueAtUtc: '2026-12-11T10:00:00Z', deadlineOutcome: 'LATE',
+    }] } });
+  });
+  await page.goto('/officer');
+  await page.getByRole('button', { name: 'Tất cả hồ sơ', exact: true }).click();
+  await expect(page.getByText('Hoàn thành trễ hạn', { exact: true })).toBeVisible();
+  await page.getByLabel('Hạn tiền kiểm').selectOption({ label: 'Từng quá hạn' });
+  await expect.poll(() => outcomes.at(-1)).toBe('LATE,OVERDUE');
+});
