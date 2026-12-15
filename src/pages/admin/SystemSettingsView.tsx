@@ -1,61 +1,36 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import { z } from 'zod';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useForm, type UseFormReturn } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowCounterClockwise, Info, PencilSimple, Warning } from '@phosphor-icons/react';
-import { getAccount } from '@/lib/api';
+import { ClockCounterClockwise, Warning } from '@phosphor-icons/react';
 import { Badge, Button, Input, Modal, RefreshButton, textareaClass, toast } from '@/components/ui';
 import { useSystemAdministration } from '@/hooks/useSystemAdministration';
 import { useAuthStore } from '@/stores/authStore';
 import { reasonSchema, systemAdministrationApi as api, systemError, systemErrorCode, type SystemSetting } from '@/lib/api/systemAdministration';
-import { auditTime, SystemRequestStatus } from './SystemAuditShared';
+import { SystemRequestStatus } from './SystemAuditShared';
 import {
-  DEADLINE_NOTE, FILE_SIZE_NOTE, GROUP_TABS, WEEKDAYS, fieldKind, formatSettingValue, initialDraft, parseDraft, rangeText,
-  settingGroup, settingNotes, settingSection, type GroupTab, type SettingDraft,
+  DEADLINE_NOTE, GROUP_TABS, WEEKDAYS, fieldKind, formatSettingValue, initialDraft, parseDraft, rangeText,
+  isSettingVisible, settingGroup, settingNotes, settingSection, type GroupTab,
 } from './systemSettingFields';
 
 const SAVED_MESSAGE = 'Đã lưu. Các dịch vụ áp dụng trong khoảng 30 giây.';
 const settingsKey = (userId?: string) => ['system-administration', userId, 'settings', null];
-
-/** Người cập nhật: tra tên đăng nhập từ IAM, không hiện GUID; tra không được thì ghi chung (L26). */
-function UpdatedBy({ id }: { id?: string | null }) {
-  const account = useQuery({ queryKey: ['account', id], queryFn: () => getAccount(id!), enabled: Boolean(id), staleTime: 300_000, retry: false });
-  if (!id) return <>quản trị viên</>;
-  return <span title={id}>{account.data?.username ?? (account.isPending ? '…' : 'quản trị viên')}</span>;
-}
 
 function Notes({ items }: { items: string[] }) {
   if (!items.length) return null;
   return <ul className="space-y-1">{items.map(item => <li key={item} className="flex items-start gap-1.5 text-sm text-amber-900"><Warning size={16} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0 text-amber-600" />{item}</li>)}</ul>;
 }
 
+/** Một dòng gọn: tên, giá trị, nút. Mô tả, khoảng cho phép và lưu ý nằm trong hộp sửa. */
 function SettingRow({ setting, onEdit, onReset }: { setting: SystemSetting; onEdit: () => void; onReset: () => void }) {
   const label = setting.label || setting.key;
-  const range = rangeText(setting);
-  // Ghi chú dung lượng đã nằm ở đầu nhóm "Dung lượng tệp tải lên"; dòng PDF kiến thức (tab AI) vẫn hiện riêng.
-  const notes = settingNotes(setting.key).filter(note => !(note === FILE_SIZE_NOTE && setting.key.startsWith('file.')));
-  return <li className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
-    <div className="min-w-0 flex-1 space-y-1.5">
-      <h4 className="font-semibold text-slate-900">{label}</h4>
-      {setting.description && <p className="text-sm text-slate-600">{setting.description}</p>}
-      <p className="text-sm text-slate-600">
-        {range && <>Cho phép: {range}</>}{range && setting.defaultValue != null && ' · '}
-        {setting.defaultValue != null && <>Mặc định: {formatSettingValue(setting, setting.defaultValue)}</>}
-      </p>
-      <Notes items={notes} />
-    </div>
-    <div className="flex shrink-0 flex-col gap-2 sm:items-end sm:text-right">
-      <p className="text-lg font-bold text-slate-950">{formatSettingValue(setting, setting.value)}</p>
-      {setting.isDefault
-        ? <Badge variant="neutral" className="self-start text-xs sm:self-end">Mặc định</Badge>
-        : <p className="text-xs text-slate-600">Đã sửa bởi <UpdatedBy id={setting.updatedBy} /> lúc {auditTime(setting.updatedAtUtc)}</p>}
-      <div className="flex flex-wrap gap-2 sm:justify-end">
-        <Button variant="outline" size="small" onClick={onEdit} aria-label={`Sửa ${label}`}><PencilSimple size={16} aria-hidden="true" />Sửa</Button>
-        {!setting.isDefault && <Button variant="ghost" size="small" onClick={onReset} aria-label={`Về mặc định: ${label}`}><ArrowCounterClockwise size={16} aria-hidden="true" />Về mặc định</Button>}
-      </div>
-    </div>
+  return <li className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">
+    <span className="min-w-0 basis-full text-sm text-slate-800 sm:flex-1 sm:basis-0">{label}{!setting.isDefault && <Badge variant="warning" className="ml-2 text-xs">Đã sửa</Badge>}</span>
+    <strong className="mr-auto text-sm font-semibold text-slate-950 sm:mr-0 sm:text-right">{formatSettingValue(setting, setting.value)}</strong>
+    {!setting.isDefault && <Button variant="ghost" size="small" onClick={onReset} aria-label={`Về mặc định: ${label}`}>Về mặc định</Button>}
+    <Button variant="outline" size="small" onClick={onEdit} aria-label={`Sửa ${label}`}>Sửa</Button>
   </li>;
 }
 
@@ -88,11 +63,11 @@ function ValueField({ setting, form }: { setting: SystemSetting; form: UseFormRe
   if (kind === 'temperature') {
     return <div className="space-y-3">
       <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-red-700" {...form.register('flag', { onChange: () => form.clearErrors('text') })} />Dùng mặc định Gemini</label>
-      {!flag && <Input label="Độ ngẫu nhiên mới" inputMode="decimal" required {...form.register('text')} error={errors.text?.message} hint="Từ 0 đến 2, ví dụ 0,2. Càng thấp thì AI trả lời càng ổn định." />}
+      {!flag && <Input label="Độ ngẫu nhiên mới" inputMode="decimal" required {...form.register('text')} error={errors.text?.message} hint="Từ 0 đến 2. Càng thấp, AI trả lời càng ổn định." />}
     </div>;
   }
   if (kind === 'time') return <Input label="Giờ mới" type="time" required {...form.register('text')} error={errors.text?.message} hint={range} />;
-  if (kind === 'hours') return <Input label="Số giờ làm việc" inputMode="decimal" required {...form.register('text')} error={errors.text?.message} hint={`${range ?? ''}${range ? '. ' : ''}Cho phép lẻ 0,5 giờ, ví dụ 45 hoặc 45,5.`} />;
+  if (kind === 'hours') return <Input label="Số giờ làm việc" inputMode="decimal" required {...form.register('text')} error={errors.text?.message} hint={range} />;
   return <Input label={`Giá trị mới${setting.unit ? ` (${kind === 'percent' ? '%' : setting.unit})` : ''}`} type="number" inputMode="numeric" step={1} min={setting.min ?? undefined} max={setting.max ?? undefined} required {...form.register('text')} error={errors.text?.message} hint={range} />;
 }
 
@@ -118,12 +93,8 @@ function SettingDialog({ initial, mode, all, onClose }: { initial: SystemSetting
       return { values: {}, errors: { ...result.errors, [parsed.field]: { type: 'validate', message: parsed.error } } };
     },
   });
-  const reason = form.watch('reason');
-  const draft = form.watch();
   const label = snapshot.label || snapshot.key;
   const kind = fieldKind(snapshot.key);
-  // Xem trước số sẽ lưu cho các ô đã quy đổi (giờ → phút, HH:mm → phút, ngày → tổng mặt nạ).
-  const preview = mode === 'edit' && kind !== 'number' && kind !== 'percent' && kind !== 'toggle' ? parseDraft(snapshot, draft as SettingDraft, all) : null;
   useEffect(() => { form.setFocus(mode === 'edit' && kind !== 'weekdays' && kind !== 'toggle' ? 'text' : 'reason'); }, [form, mode, kind]);
 
   const sameUser = () => useAuthStore.getState().user?.id === userId && !!useAuthStore.getState().user?.roles.includes('IT_ADMIN');
@@ -194,26 +165,20 @@ function SettingDialog({ initial, mode, all, onClose }: { initial: SystemSetting
     try { await readLatest(notice || 'Đã tải lại.'); } finally { lock.current = false; setBusy(false); }
   }
 
-  const notes = settingNotes(snapshot.key);
-  if (snapshot.group === 'DEADLINE') notes.unshift(DEADLINE_NOTE);
+  const defaultText = snapshot.defaultValue != null && formatSettingValue(snapshot, snapshot.defaultValue);
   return <Modal open onOpenChange={open => { if (!open && !busy) onClose(); }}
     title={mode === 'edit' ? `Sửa: ${label}` : `Về mặc định: ${label}`}
-    description={mode === 'edit' ? snapshot.description ?? undefined : 'Bỏ giá trị đã sửa để dịch vụ quay về cấu hình mặc định.'}>
+    description={mode === 'edit' ? snapshot.description ?? undefined : undefined}>
     <form noValidate onSubmit={form.handleSubmit(submit)} className="space-y-4">
-      <dl className="grid gap-2 rounded-xl bg-slate-50 p-3 text-sm sm:grid-cols-2">
-        <div><dt className="text-slate-600">Đang dùng</dt><dd className="font-semibold text-slate-950">{formatSettingValue(snapshot, snapshot.value)}</dd></div>
-        {snapshot.defaultValue != null && <div><dt className="text-slate-600">Mặc định</dt><dd className="font-semibold text-slate-950">{formatSettingValue(snapshot, snapshot.defaultValue)}</dd></div>}
-      </dl>
-      <Notes items={notes} />
+      {mode === 'reset'
+        ? <p className="text-sm">{formatSettingValue(snapshot, snapshot.value)}{defaultText && <> → <strong>{defaultText}</strong></>}</p>
+        : <>{defaultText && <p className="text-sm text-slate-600">Mặc định: {defaultText}</p>}<Notes items={settingNotes(snapshot.key)} /></>}
       <fieldset disabled={busy} className="space-y-4">
         {mode === 'edit' && <ValueField setting={snapshot} form={form} />}
-        {preview?.value !== undefined && <p className="flex items-start gap-1.5 text-sm text-slate-600"><Info size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-          Sẽ lưu: <strong className="text-slate-900">{formatSettingValue(snapshot, preview.value)}</strong>{kind !== 'weekdays' && kind !== 'temperature' && <> ({preview.value} {snapshot.unit})</>}</p>}
         <div className="grid gap-2">
           <label htmlFor="system-setting-reason" className="text-sm font-semibold text-slate-800">Lý do <span aria-hidden="true">*</span></label>
-          <textarea id="system-setting-reason" rows={3} required {...form.register('reason')} placeholder="Ví dụ: Tăng hạn tiền kiểm cho đợt cao điểm"
-            aria-invalid={!!form.formState.errors.reason} aria-describedby="system-setting-reason-help system-setting-reason-error" className={textareaClass} />
-          <p id="system-setting-reason-help" className="text-sm text-slate-600">{reason.trim().length}/500 ký tự · Lý do được ghi vào nhật ký thay đổi.</p>
+          <textarea id="system-setting-reason" rows={2} required {...form.register('reason')} placeholder="Ví dụ: Tăng hạn tiền kiểm cho đợt cao điểm"
+            aria-invalid={!!form.formState.errors.reason} aria-describedby={form.formState.errors.reason ? 'system-setting-reason-error' : undefined} className={textareaClass} />
           {form.formState.errors.reason && <p role="alert" id="system-setting-reason-error" className="text-sm text-red-800">{form.formState.errors.reason.message}</p>}
         </div>
       </fieldset>
@@ -238,25 +203,16 @@ export function SystemSettingsView({ onHistory }: { onHistory: () => void }) {
   const current = editing ? rows.find(row => row.key === editing.key) : undefined;
   const sections = useMemo(() => {
     const map = new Map<string | null, SystemSetting[]>();
-    for (const row of rows.filter(item => settingGroup(item) === tab)) {
+    for (const row of rows.filter(item => settingGroup(item) === tab && isSettingVisible(item))) {
       const name = settingSection(row.key);
       map.set(name, [...(map.get(name) ?? []), row]);
     }
     return [...map.entries()];
   }, [rows, tab]);
-  const changed = (group: GroupTab) => rows.filter(row => settingGroup(row) === group && !row.isDefault).length;
 
-  return <section className="admin-card min-w-0 space-y-5 p-4 sm:p-6">
-    <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="max-w-2xl space-y-2">
-        <h2 className="text-lg font-bold">Tham số vận hành</h2>
-        <p className="text-sm text-slate-600">Điều chỉnh các con số của hệ thống ngay tại đây, không cần sửa mã hay khởi động lại. Mỗi lần lưu cần ghi lý do và được lưu vào nhật ký; các dịch vụ áp dụng giá trị mới trong khoảng 30 giây.</p>
-      </div>
-      <RefreshButton loading={settings.isFetching} onClick={() => void settings.refetch()} />
-    </div>
-    <SystemRequestStatus pending={settings.isPending} fetching={settings.isFetching} error={settings.error} retry={() => void settings.refetch()} />
-    {!settings.isError && settings.data && <>
-      <div role="tablist" aria-label="Nhóm cấu hình" className="workspace-tabs">{GROUP_TABS.map((item, index) => <button key={item.id} ref={element => { refs.current[index] = element; }} type="button" role="tab"
+  return <section aria-label="Cấu hình hệ thống" className="admin-card min-w-0 space-y-4 p-4 sm:p-6">
+    <div className="flex flex-wrap-reverse items-end justify-end gap-x-6 gap-y-2">
+      {!settings.isError && settings.data && <div role="tablist" aria-label="Nhóm cấu hình" className="workspace-tabs min-w-0 flex-1">{GROUP_TABS.map((item, index) => <button key={item.id} ref={element => { refs.current[index] = element; }} type="button" role="tab"
         id={`${id}-${item.id}`} aria-controls={`${id}-panel`} aria-selected={tab === item.id} tabIndex={tab === item.id ? 0 : -1} className="workspace-tab"
         onClick={() => setTab(item.id)} onKeyDown={event => {
           let next = index;
@@ -266,18 +222,24 @@ export function SystemSettingsView({ onHistory }: { onHistory: () => void }) {
           else if (event.key === 'End') next = GROUP_TABS.length - 1;
           else return;
           event.preventDefault(); refs.current[next]?.focus(); setTab(GROUP_TABS[next].id);
-        }}>{item.label}{changed(item.id) > 0 && <span className="ml-1.5 text-xs font-normal">({changed(item.id)} đã sửa)</span>}</button>)}</div>
+        }}>{item.label}</button>)}</div>}
+      <div className="flex gap-2">
+      <Button variant="outline" size="small" onClick={onHistory}><ClockCounterClockwise size={16} aria-hidden="true" />Lịch sử</Button>
+      <RefreshButton loading={settings.isFetching} onClick={() => void settings.refetch()} />
+      </div>
+    </div>
+    <SystemRequestStatus pending={settings.isPending} error={settings.error} retry={() => void settings.refetch()} />
+    {!settings.isError && settings.data && <>
       <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${tab}`} className="min-w-0 space-y-5">
-        {tab === 'DEADLINE' && <p className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"><Info size={18} aria-hidden="true" className="mt-0.5 shrink-0" />{DEADLINE_NOTE}</p>}
-        {sections.map(([name, items]) => <div key={name ?? 'main'} className="space-y-1">
-          {name && <div className="flex flex-wrap items-baseline gap-x-3"><h3 className="text-base font-bold text-slate-900">{name}</h3>{name === 'Dung lượng tệp tải lên' && <span className="text-sm text-amber-900">{FILE_SIZE_NOTE}</span>}</div>}
+        {tab === 'DEADLINE' && <p className="text-sm text-slate-600">{DEADLINE_NOTE}</p>}
+        {sections.map(([name, items]) => <div key={name ?? 'main'}>
+          {name && <h3 className="text-sm font-bold text-slate-950">{name}</h3>}
           <ul className="divide-y divide-slate-200">{items.map(row => <SettingRow key={row.key} setting={row}
             onEdit={() => setEditing({ key: row.key, mode: 'edit' })} onReset={() => setEditing({ key: row.key, mode: 'reset' })} />)}</ul>
         </div>)}
         {sections.length === 0 && <p className="py-5 text-center text-sm text-slate-600">Nhóm này chưa có tham số cấu hình.</p>}
       </div>
     </>}
-    <Button variant="outline" onClick={onHistory}>Xem lịch sử thay đổi</Button>
     {editing && current && <SettingDialog key={`${editing.key}-${editing.mode}`} initial={current} mode={editing.mode} all={rows} onClose={() => setEditing(null)} />}
   </section>;
 }

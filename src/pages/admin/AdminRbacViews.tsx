@@ -1,11 +1,8 @@
-import { copyToClipboard } from "@/lib/clipboard";
 import { formatDateTime } from '@/lib/dateFormat';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowsClockwise,
   CaretRight,
-  Check,
-  Copy,
   Eye,
   Plus,
   Trash,
@@ -31,6 +28,11 @@ import {
   type Role,
 } from "@/lib/api/rbac";
 import { getAccount, getWards, type ManagedUserDto } from "@/lib/api";
+import {
+  AuditMetadata,
+  AuditTechnical,
+  JsonAuditBlock,
+} from "./SystemAuditShared";
 
 export const roleLabels: Record<string, string> = {
   IT_ADMIN: "Quản trị hệ thống",
@@ -745,55 +747,12 @@ export function UserRolesModal({
   );
 }
 
-function UserBadge({ id, username }: { id: string; username?: string }) {
-  const [copied, setCopied] = useState(false);
-
-  const copyId = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!(await copyToClipboard(id, "Đã sao chép ID tài khoản."))) return;
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const shortId = id.length > 12 ? `${id.slice(0, 8)}...` : id;
-
-  if (username) {
-    return (
-      <div className="flex flex-col items-start gap-0.5">
-        <strong className="text-sm font-semibold text-slate-900">
-          @{username}
-        </strong>
-        <button
-          type="button"
-          onClick={copyId}
-          title={`Bấm để sao chép toàn bộ ID: ${id}`}
-          className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-mono text-slate-500 hover:bg-slate-200 transition-colors"
-        >
-          <span>{shortId}</span>
-          {copied ? (
-            <Check size={11} className="text-emerald-600" />
-          ) : (
-            <Copy size={11} />
-          )}
-        </button>
-      </div>
-    );
-  }
-
+/** Tên tài khoản; chưa tra được tên thì hiện mã rút gọn (rê chuột xem đủ). */
+function UserName({ id, username }: { id: string; username?: string }) {
   return (
-    <button
-      type="button"
-      onClick={copyId}
-      title={`Bấm để sao chép: ${id}`}
-      className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-mono text-slate-600 hover:bg-slate-200 transition-colors"
-    >
-      <span>{shortId}</span>
-      {copied ? (
-        <Check size={12} className="text-emerald-600" />
-      ) : (
-        <Copy size={12} />
-      )}
-    </button>
+    <span title={id} className="font-semibold text-slate-900">
+      {username ? `@${username}` : `${id.slice(0, 8)}…`}
+    </span>
   );
 }
 
@@ -824,6 +783,11 @@ function AuditDetailModal({
     }
   })();
 
+  // Chỉ ba loại này có nội dung đọc được; loại khác xem ở "Thông tin kỹ thuật".
+  const hasReadableDetail =
+    log.action === "role.updated" ||
+    log.action === "account.ward_changed" ||
+    staffCreatedActions.includes(log.action);
   const targetRole = log.roleId ? rolesMap[log.roleId] : undefined;
   const targetPerm = log.permissionId
     ? permissionsMap[log.permissionId]
@@ -835,8 +799,7 @@ function AuditDetailModal({
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      title="Chi tiết nhật ký hoạt động"
-      description={`Mã bản ghi: #${log.id}`}
+      title={actionLabels[log.action] ?? log.action}
       footer={
         <Button variant="outline" onClick={onClose}>
           Đóng
@@ -848,59 +811,29 @@ function AuditDetailModal({
         <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3.5 border border-slate-100">
           <div>
             <span className="text-xs text-slate-500 block">
-              Thời gian ghi nhận
+              Thời gian
             </span>
             <strong className="text-slate-900">
               {formatDateTime(log.createdAt)}
             </strong>
           </div>
           <div>
-            <span className="text-xs text-slate-500 block">Hành động</span>
-            <strong className="text-slate-900">
-              {actionLabels[log.action] ?? log.action}
-            </strong>
-            <code className="text-[11px] text-slate-500 block">
-              ({log.action})
-            </code>
-          </div>
-          <div>
             <span className="text-xs text-slate-500 block">
               Người thực hiện
             </span>
-            <strong className="text-slate-900">
-              @{actorName || log.actorUserId}
-            </strong>
-            <span className="text-[11px] font-mono text-slate-400 block break-all">
-              {log.actorUserId}
-            </span>
+            <UserName id={log.actorUserId} username={actorName} />
           </div>
-          <div>
-            <span className="text-xs text-slate-500 block">
-              Đối tượng tác động
-            </span>
-            {log.targetUserId ? (
-              <>
-                <strong className="text-slate-900">
-                  @{targetName || log.targetUserId}
-                </strong>
-                <span className="text-[11px] font-mono text-slate-400 block break-all">
-                  {log.targetUserId}
-                </span>
-              </>
-            ) : (
-              <span className="text-slate-400">
-                Không có tài khoản trực tiếp
-              </span>
-            )}
-          </div>
+          {log.targetUserId && (
+            <div>
+              <span className="text-xs text-slate-500 block">Đối tượng</span>
+              <UserName id={log.targetUserId} username={targetName} />
+            </div>
+          )}
         </div>
 
         {/* Thông tin Phân quyền & Vai trò liên quan */}
         {(log.roleId || log.permissionId) && (
           <div className="rounded-xl border border-slate-200 p-3.5 space-y-2">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Thông tin Phân quyền
-            </h4>
             {log.roleId && (
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-500">Vai trò:</span>
@@ -925,12 +858,8 @@ function AuditDetailModal({
         )}
 
         {/* Nội dung nghiệp vụ chi tiết */}
-        {parsed && Object.keys(parsed).length > 0 && (
+        {parsed && hasReadableDetail && (
           <div className="rounded-xl border border-slate-200 p-3.5 space-y-2.5">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Dữ liệu nghiệp vụ tác động
-            </h4>
-
             {/* Trực quan hoá theo từng loại action */}
             {log.action === "role.updated" && parsed.before && parsed.after && (
               <div className="space-y-2 text-xs">
@@ -989,39 +918,32 @@ function AuditDetailModal({
               </div>
             )}
 
-            {/* Hiển thị bảng cặp Key/Value nếu không rơi vào mẫu trên */}
-            {log.action !== "role.updated" &&
-              log.action !== "account.ward_changed" && (
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  {Object.entries(parsed).map(([k, v]) => (
-                    <div
-                      key={k}
-                      className="rounded bg-slate-50 p-2 border border-slate-100"
-                    >
-                      <span className="text-slate-500 block text-[11px] font-medium">
-                        {k}
-                      </span>
-                      <strong className="text-slate-800 break-words">
-                        {typeof v === "object" ? JSON.stringify(v) : String(v)}
-                      </strong>
-                    </div>
-                  ))}
-                </div>
-              )}
           </div>
         )}
 
-        {/* Dữ liệu thô JSON */}
-        {log.details && log.details !== "{}" && (
-          <details className="group">
-            <summary className="cursor-pointer text-xs font-semibold text-slate-500 hover:text-slate-800 select-none">
-              Xem dữ liệu gốc
-            </summary>
-            <pre className="mt-2 max-h-48 overflow-y-auto rounded-xl bg-slate-900 p-3 text-xs font-mono text-emerald-400">
-              {JSON.stringify(parsed, null, 2)}
-            </pre>
-          </details>
-        )}
+        <AuditTechnical>
+          <AuditMetadata>
+            <div>
+              <dt>Mã bản ghi</dt>
+              <dd>
+                #{log.id} ({log.action})
+              </dd>
+            </div>
+            <div>
+              <dt>Mã người thực hiện</dt>
+              <dd>{log.actorUserId}</dd>
+            </div>
+            {log.targetUserId && (
+              <div>
+                <dt>Mã đối tượng</dt>
+                <dd>{log.targetUserId}</dd>
+              </div>
+            )}
+          </AuditMetadata>
+          {log.details && log.details !== "{}" && (
+            <JsonAuditBlock title="Dữ liệu gốc" value={parsed ?? log.details} />
+          )}
+        </AuditTechnical>
       </div>
     </Modal>
   );
@@ -1149,21 +1071,13 @@ export function AdminRbacAuditView() {
   return (
     <section className="admin-card admin-table-card admin-content-card">
       <div className="space-y-4 border-b border-slate-100 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-slate-600">
-            Theo dõi chi tiết các thao tác phân quyền, bổ nhiệm và quản lý tài
-            khoản trên hệ thống. Bộ lọc chỉ áp dụng cho các bản ghi trên trang
-            đang xem.
-          </p>
-          <RefreshButton loading={loading} onClick={() => void load()} />
-        </div>
-        <div className="grid gap-3 md:grid-cols-[minmax(16rem,1fr)_minmax(13rem,auto)_auto_auto]">
+        <div className="grid gap-3 md:grid-cols-[minmax(14rem,1fr)_minmax(12rem,auto)_auto_auto_auto]">
           <SearchInput
             aria-label="Tìm nhật ký"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onClear={() => setQuery("")}
-            placeholder="Tìm hành động, tài khoản hoặc nội dung..."
+            placeholder="Tìm trong trang này..."
           />
           <Select
             aria-label="Lọc theo hành động"
@@ -1194,6 +1108,7 @@ export function AdminRbacAuditView() {
           >
             Xóa lọc
           </Button>
+          <RefreshButton loading={loading} onClick={() => void load()} />
         </div>
       </div>
       <ErrorBox error={error} retry={() => void load()} />
@@ -1205,22 +1120,20 @@ export function AdminRbacAuditView() {
                 <th className="min-w-[150px]">Thời gian</th>
                 <th className="min-w-[170px]">Hành động</th>
                 <th className="min-w-[180px]">Người thực hiện</th>
-                <th className="min-w-[200px]">Đối tượng tác động</th>
-                <th className="min-w-[220px]">Chi tiết nghiệp vụ</th>
+                <th className="min-w-[200px]">Đối tượng</th>
                 <th className="w-[100px] text-right pr-4">Thao tác</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <TableSkeletonRows
-                  columns={6}
+                  columns={5}
                   rows={6}
                   columnWidths={[
                     "w-32",
                     "w-28",
                     "w-36",
                     "w-40",
-                    "w-48",
                     "ml-auto w-16",
                   ]}
                   lastCellClassName="text-right pr-4"
@@ -1244,7 +1157,7 @@ export function AdminRbacAuditView() {
                         </strong>
                       </td>
                       <td>
-                        <UserBadge
+                        <UserName
                           id={log.actorUserId}
                           username={users[log.actorUserId]}
                         />
@@ -1252,10 +1165,7 @@ export function AdminRbacAuditView() {
                       <td className="text-xs space-y-1">
                         {log.targetUserId && (
                           <div>
-                            <span className="text-slate-500 block mb-0.5">
-                              Người dùng:
-                            </span>
-                            <UserBadge
+                            <UserName
                               id={log.targetUserId}
                               username={users[log.targetUserId]}
                             />
@@ -1287,19 +1197,12 @@ export function AdminRbacAuditView() {
                             <span className="text-slate-400">—</span>
                           )}
                       </td>
-                      <td className="text-xs text-slate-600">
-                        <span className="line-clamp-2" title={log.details}>
-                          {log.details && log.details !== "{}"
-                            ? log.details
-                            : "—"}
-                        </span>
-                      </td>
                       <td className="text-right pr-4">
                         <Button
                           size="small"
                           variant="ghost"
                           onClick={() => setSelectedLog(log)}
-                          className="h-8 px-2.5 text-xs text-red-800 hover:bg-red-50 hover:text-red-900"
+                          className="h-8 whitespace-nowrap px-2.5 text-xs text-red-800 hover:bg-red-50 hover:text-red-900"
                           title="Xem chi tiết nhật ký"
                         >
                           <Eye size={15} />

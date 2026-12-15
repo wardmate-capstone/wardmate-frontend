@@ -67,7 +67,7 @@ export function rangeText(setting: SystemSetting): string | null {
   switch (fieldKind(setting.key)) {
     case 'hours': {
       const { min, max } = hourBounds(setting);
-      return min != null && max != null ? `Từ ${fmt(min)} đến ${fmt(max)} giờ` : null;
+      return min != null && max != null ? `Từ ${fmt(min)} đến ${fmt(max)} giờ, lẻ được 0,5 giờ` : null;
     }
     case 'time': return 'Giờ bắt đầu phải trước giờ kết thúc';
     case 'weekdays': return 'Chọn ít nhất 1 ngày';
@@ -77,34 +77,42 @@ export function rangeText(setting: SystemSetting): string | null {
   }
 }
 
-export const FILE_SIZE_NOTE = 'Tối đa 20 MB.';
 /** Cảnh báo theo khóa (mục 3 của bàn giao BE). */
 export function settingNotes(key: string): string[] {
   const notes: string[] = [];
-  if (key.endsWith('MaxMb')) notes.push(FILE_SIZE_NOTE);
   if (key === 'auth.accessTokenMinutes' || key === 'auth.refreshTokenDays') notes.push('Chỉ áp dụng cho lần đăng nhập/làm mới phiên sau lúc lưu.');
   if (key === 'ai.dailyRequestsTotal' || key === 'ai.maxOutputTokens') notes.push('Tăng có thể vượt hạn mức miễn phí của Gemini.');
   return notes;
 }
 
 export const GROUP_TABS = [
-  { id: 'AI', label: 'AI và hạn mức' },
+  { id: 'AI', label: 'AI' },
   { id: 'DEADLINE', label: 'Tiền kiểm và giờ làm' },
-  { id: 'SYSTEM', label: 'Tệp, đăng nhập, hệ thống' },
+  { id: 'SYSTEM', label: 'Hệ thống' },
 ] as const;
 export type GroupTab = typeof GROUP_TABS[number]['id'];
-export const DEADLINE_NOTE = 'Giá trị mới chỉ áp dụng cho hồ sơ gửi tiền kiểm sau lúc lưu. Hồ sơ đang xử lý giữ hạn cũ.';
+export const DEADLINE_NOTE = 'Chỉ áp dụng cho hồ sơ gửi sau khi lưu. Hồ sơ đang xử lý giữ hạn cũ.';
 export const settingGroup = (setting: SystemSetting): GroupTab =>
   setting.group === 'AI' || setting.group === 'DEADLINE' ? setting.group : 'SYSTEM';
+
+/** Chỉ hiện các mục quản trị viên thật sự cần; tham số kỹ thuật còn lại giữ mặc định của BE. */
+const VISIBLE_KEYS = new Set([
+  'ai.dailyCitizenAssistPerUser', 'ai.dailyFormLineAssistPerUser', 'ai.dailyRequestsPerUser', 'ai.dailyRequestsTotal',
+  'deadline.workingMinutes', 'deadline.dayStartMinute', 'deadline.dayEndMinute', 'deadline.workingDaysMask',
+  'file.supportingDocumentMaxMb', 'login.maxFailures', 'login.windowMinutes', 'system.backupRetentionDays',
+]);
+/** Mục ẩn nhưng đã bị đổi khỏi mặc định vẫn hiện để còn xem và trả về mặc định. */
+export const isSettingVisible = (setting: SystemSetting) => VISIBLE_KEYS.has(setting.key) || !setting.isDefault;
 
 /** Chia nhỏ trong tab cho dễ tìm; chỉ là cách trình bày, không đổi dữ liệu. */
 export function settingSection(key: string): string | null {
   if (key.startsWith('ai.daily') || key.startsWith('ai.guest')) return 'Hạn mức lượt dùng';
-  if (key.startsWith('ai.')) return 'Cách AI trả lời và kho kiến thức';
-  if (key.startsWith('file.')) return 'Dung lượng tệp tải lên';
-  if (key.startsWith('login.') || key.startsWith('auth.')) return 'Đăng nhập và phiên làm việc';
+  if (key.startsWith('ai.')) return 'AI trả lời và kho kiến thức';
+  if (key.startsWith('file.')) return 'Dung lượng tệp';
+  if (key.startsWith('login.') || key.startsWith('auth.')) return 'Đăng nhập';
   if (key.startsWith('public.')) return 'Trang công khai';
-  if (key.startsWith('analytics.') || key.startsWith('system.')) return 'Thống kê, giám sát và lưu trữ';
+  if (key === 'system.backupRetentionDays') return 'Sao lưu';
+  if (key.startsWith('analytics.') || key.startsWith('system.')) return 'Thống kê và giám sát';
   return null;
 }
 

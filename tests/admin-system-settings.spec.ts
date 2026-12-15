@@ -12,8 +12,13 @@ const writes = (state: Awaited<ReturnType<typeof mockSystemAdministration>>) => 
 test('three groups, edit a quota then reset it to default', async ({ page }) => {
   const state = await mockSystemAdministration(page);
   await open(page);
-  for (const name of ['AI và hạn mức', 'Tiền kiểm và giờ làm', 'Tệp, đăng nhập, hệ thống']) await expect(page.getByRole('tab', { name })).toBeVisible();
-  await expect(page.getByText('Tăng có thể vượt hạn mức miễn phí của Gemini.')).toBeVisible();
+  for (const name of ['AI', 'Tiền kiểm và giờ làm', 'Hệ thống']) await expect(page.getByRole('tab', { name, exact: true })).toBeVisible();
+  // Danh sách chỉ có tên, giá trị và nút; mô tả và lưu ý nằm trong hộp sửa.
+  await expect(page.getByText('Tăng có thể vượt hạn mức miễn phí của Gemini.')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sửa Độ dài tối đa câu trả lời AI' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Sửa Tổng lượt AI toàn hệ thống mỗi ngày' }).click();
+  await expect(page.getByRole('dialog').getByText('Tăng có thể vượt hạn mức miễn phí của Gemini.')).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Hủy' }).click();
   await page.getByRole('button', { name: 'Sửa Lượt AI rà soát hồ sơ của người dân mỗi ngày' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Giá trị mới (lượt)').fill('1001');
@@ -30,7 +35,7 @@ test('three groups, edit a quota then reset it to default', async ({ page }) => 
   expect(writes(state)[0]).toMatchObject({ method: 'PUT', body: { value: 5, expectedVersion: 0, reason: 'Tăng lượt cho đợt cao điểm' } });
   expect(writes(state)[0].path).toMatch(/\/settings\/ai\.dailyCitizenAssistPerUser$/);
   await expect(page.getByText('5 lượt', { exact: true })).toBeVisible();
-  await expect(page.getByText(/Đã sửa bởi/)).toBeVisible();
+  await expect(page.getByText('Đã sửa', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Về mặc định: Lượt AI rà soát hồ sơ của người dân mỗi ngày' }).click();
   await dialog.getByLabel('Lý do').fill('Hết đợt cao điểm');
@@ -46,7 +51,7 @@ test('deadline tab converts hours, time and weekdays and checks start before end
   const state = await mockSystemAdministration(page);
   await open(page);
   await page.getByRole('tab', { name: 'Tiền kiểm và giờ làm' }).click();
-  await expect(page.getByText('Giá trị mới chỉ áp dụng cho hồ sơ gửi tiền kiểm sau lúc lưu. Hồ sơ đang xử lý giữ hạn cũ.')).toBeVisible();
+  await expect(page.getByText('Chỉ áp dụng cho hồ sơ gửi sau khi lưu. Hồ sơ đang xử lý giữ hạn cũ.')).toBeVisible();
   await expect(page.getByText('45 giờ làm việc', { exact: true })).toBeVisible();
   await expect(page.getByText('Thứ Hai đến Thứ Sáu', { exact: true })).toBeVisible();
   const dialog = page.getByRole('dialog');
@@ -57,7 +62,6 @@ test('deadline tab converts hours, time and weekdays and checks start before end
   await dialog.getByRole('button', { name: 'Lưu thay đổi' }).click();
   await expect(dialog.getByText('Số giờ chỉ được lẻ 0,5 (ví dụ 45 hoặc 45,5).')).toBeVisible();
   await dialog.getByLabel('Số giờ làm việc').fill('54');
-  await expect(dialog.getByText('(3240 phút làm việc)')).toBeVisible();
   await dialog.getByRole('button', { name: 'Lưu thay đổi' }).click();
   await expect(dialog).toHaveCount(0);
   expect(writes(state).at(-1)?.body).toMatchObject({ value: 3240 });
@@ -102,6 +106,8 @@ test('conflict reloads the row and keeps the dialog and draft open', async ({ pa
 
 test('server 400 shows BE detail; Gemini default sends -1', async ({ page }) => {
   const state = await mockSystemAdministration(page); state.validationError = true;
+  // Mục kỹ thuật bị ẩn khi ở mặc định, chỉ hiện khi đã bị đổi.
+  state.settings = state.settings.map(item => item.key === 'ai.reviewTemperaturePercent' ? { ...item, version: 1, isDefault: false } : item);
   await open(page);
   await page.getByRole('button', { name: 'Sửa Độ ngẫu nhiên khi AI rà soát' }).click();
   const dialog = page.getByRole('dialog');

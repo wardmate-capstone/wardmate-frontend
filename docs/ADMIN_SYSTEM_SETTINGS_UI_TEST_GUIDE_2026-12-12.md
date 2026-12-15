@@ -2,6 +2,8 @@
 
 Ngày: 12/12/2026. Áp dụng cho bản web có màn "Cấu hình hệ thống" mới. Mobile không có chức năng này.
 
+> **Cập nhật 15/12/2026:** Ca 4 và Ca 5 (bước 3) **đang chờ BE sửa** lỗi 500 (`docs/BE_REQUEST_2026-12-15_SYSTEM_SETTINGS_DB_CONSTRAINT.md`). Hiện BE chỉ lưu được giá trị từ 1 đến 366. Ca 3 đã viết lại cách thử; Ca 6 thêm cách kiểm tra ngày làm việc.
+
 ## Chuẩn bị
 
 - Web đã chạy (`npm run dev` → http://localhost:5173, hoặc bản đã deploy) và trỏ tới gateway đã có bản BE DEPLOY-1212.
@@ -20,19 +22,22 @@ Cách vào màn: đăng nhập IT_ADMIN → menu trái **Cấu hình hệ thốn
 
 1. Vào **Cấu hình hệ thống**.
 2. Kiểm tra:
-   - Có 3 tab: **AI và hạn mức**, **Tiền kiểm và giờ làm**, **Tệp, đăng nhập, hệ thống**.
-   - Tổng khoảng 30 dòng (bấm qua cả 3 tab). Lần đầu, mọi dòng có nhãn **Mặc định**, không có nút "Về mặc định".
-   - Mỗi dòng có: tên tiếng Việt, mô tả, giá trị dễ đọc (ví dụ "45 giờ làm việc", "07:30", "Thứ Hai đến Thứ Sáu", "Có"), dòng "Cho phép: … · Mặc định: …".
-   - Tab **Tiền kiểm và giờ làm** có khung vàng: "Giá trị mới chỉ áp dụng cho hồ sơ gửi tiền kiểm sau lúc lưu. Hồ sơ đang xử lý giữ hạn cũ."
-   - Tab **AI và hạn mức**: dòng "Tổng lượt AI toàn hệ thống mỗi ngày" và "Độ dài tối đa câu trả lời AI" có cảnh báo "Tăng có thể vượt hạn mức miễn phí của Gemini."
-   - Tab **Tệp, đăng nhập, hệ thống**: nhóm "Dung lượng tệp tải lên" có chữ "Tối đa 20 MB."; hai dòng thời hạn phiên đăng nhập có cảnh báo "Chỉ áp dụng cho lần đăng nhập/làm mới phiên sau lúc lưu."
+   - Có 3 tab: **AI**, **Tiền kiểm và giờ làm**, **Hệ thống**.
+   - Tab **AI** chỉ có 4 mục: lượt AI rà soát hồ sơ, lượt AI hỗ trợ điền tờ khai, lượt AI mỗi người, tổng lượt AI toàn hệ thống.
+   - Tab **Tiền kiểm và giờ làm** chỉ có 4 mục: thời hạn tiền kiểm, giờ bắt đầu, giờ kết thúc, ngày làm việc trong tuần.
+   - Tab **Hệ thống** chỉ có 4 mục: dung lượng giấy tờ kèm theo, số lần đăng nhập sai trước khi khóa tạm, thời gian đếm đăng nhập sai, số ngày giữ bản sao lưu. Các mục kỹ thuật khác được ẩn và giữ mặc định; mục ẩn nào đang khác mặc định thì vẫn hiện.
+   - Mỗi dòng chỉ có tên, giá trị và nút **Sửa**. Dòng đã sửa có thêm nhãn **Đã sửa** và nút **Về mặc định**.
+   - Giá trị dễ đọc, ví dụ "45 giờ làm việc", "07:30", "Thứ Hai đến Thứ Sáu", "Có".
+   - Bấm **Sửa**: hộp hiện mô tả, giá trị mặc định và khoảng cho phép.
+   - Tab **Tiền kiểm và giờ làm** có dòng: "Chỉ áp dụng cho hồ sơ gửi sau khi lưu. Hồ sơ đang xử lý giữ hạn cũ."
+   - Tab **AI**: hộp sửa của "Tổng lượt AI toàn hệ thống mỗi ngày" có cảnh báo "Tăng có thể vượt hạn mức miễn phí của Gemini."
 3. Thu nhỏ cửa sổ (hoặc F12 → chế độ điện thoại): các dòng xếp dọc, không tràn ngang.
 
 **Đạt khi:** đúng tất cả các điểm trên.
 
 ## Ca 2 — Kiểm tra nhập sai ngay trên màn (chưa gửi BE)
 
-1. Tab **AI và hạn mức** → dòng "Lượt AI rà soát hồ sơ của người dân mỗi ngày" → **Sửa**.
+1. Tab **AI** → dòng "Lượt AI rà soát hồ sơ của người dân mỗi ngày" → **Sửa**.
 2. Nhập giá trị `1001`, lý do `ab` → **Lưu thay đổi**.
    - Hiện cùng lúc: "Nhập số nguyên từ 0 đến 1.000." và "Lý do cần ít nhất 3 ký tự." Hộp vẫn mở.
 3. Bấm **Hủy**.
@@ -43,28 +48,31 @@ Cách vào màn: đăng nhập IT_ADMIN → menu trái **Cấu hình hệ thốn
 
 1. IT_ADMIN: dòng "Lượt AI rà soát hồ sơ của người dân mỗi ngày" → **Sửa** → nhập `5`, lý do `Thử tăng lượt AI` → **Lưu thay đổi**.
    - Hộp đóng, có thông báo "Đã lưu. Các dịch vụ áp dụng trong khoảng 30 giây."
-   - Dòng hiện "5 lượt", "Đã sửa bởi <tên đăng nhập> lúc <giờ>", có thêm nút **Về mặc định**. Tab có chữ "(1 đã sửa)".
+   - Dòng hiện "5 lượt", nhãn **Đã sửa** và nút **Về mặc định**.
 2. Chờ khoảng **30 giây**.
-3. Trình duyệt 2, đăng nhập **người dân** → mở hồ sơ Bản nháp → bấm **AI hỗ trợ rà soát** 4 lần (mỗi lần chờ AI trả lời xong).
-   - Lần thứ 4 vẫn chạy được (trước đây quá 3 lượt sẽ bị chặn).
-   - Nếu hôm nay tài khoản đã dùng lượt, lần bị chặn sẽ là lượt thứ 6. Thông báo hết lượt phải nêu đúng số **5** (câu của BE), không phải "3".
+3. Trình duyệt 2, đăng nhập **người dân** → mở hồ sơ Bản nháp → bấm **AI hỗ trợ rà soát**, chờ AI trả lời.
+4. **Trước mỗi lần bấm tiếp theo phải đổi hồ sơ** (tải thêm, thay hoặc xóa một giấy tờ). Nếu hồ sơ không đổi, BE trả lại kết quả cũ trong 24 giờ, thẻ AI ghi **"kết quả lần trước"** và lần đó **không tính lượt**.
+5. Lặp lại, chỉ đếm những lần **không** có chữ "kết quả lần trước":
+   - Lượt 4 và 5 vẫn chạy được (mức cũ là 3).
+   - Lượt 6 bị chặn: "Bạn đã dùng hết **5** lượt AI hỗ trợ rà soát hồ sơ hôm nay…".
+   - Lượt đã dùng trước đó trong ngày cũng được tính, nên dùng tài khoản hôm nay chưa rà soát lần nào.
 
-**Đạt khi:** lượt 4 chạy được; thông báo hết lượt (nếu gặp) ghi số mới.
+**Cách thử nhanh hơn:** đặt giá trị là `1`, chờ 30 giây, rà soát một lần, đổi một giấy tờ rồi rà soát lần nữa → bị chặn và thông báo ghi số **1**.
+
+**Đạt khi:** số lượt bị chặn và số trong thông báo khớp giá trị vừa đặt. Nếu thông báo vẫn ghi số **cũ** sau hơn 30 giây thì là lỗi BE: chụp lại thông báo và gửi BE.
 
 ## Ca 4 — Thời hạn tiền kiểm 54 giờ (3240 phút)
 
 1. Người dân gửi tiền kiểm **hồ sơ thứ nhất** trước khi sửa. Ghi lại "Thời hạn phản hồi" ở màn chi tiết hồ sơ.
 2. IT_ADMIN: tab **Tiền kiểm và giờ làm** → "Thời hạn tiền kiểm" → **Sửa**.
 3. Nhập `54,3` → lý do bất kỳ → **Lưu thay đổi** → hiện "Số giờ chỉ được lẻ 0,5 (ví dụ 45 hoặc 45,5)."
-4. Nhập `54` → dưới ô hiện "Sẽ lưu: 54 giờ làm việc (3240 phút làm việc)" → **Lưu thay đổi** → dòng hiện "54 giờ làm việc".
+4. Nhập `54` → **Lưu thay đổi** → dòng hiện "54 giờ làm việc".
 5. Chờ khoảng 30 giây. Người dân gửi tiền kiểm **hồ sơ thứ hai**.
 6. So sánh: hạn của hồ sơ thứ hai xa hơn (thêm 9 giờ làm việc so với cách tính cũ). Mở lại hồ sơ thứ nhất: **hạn không đổi**.
 
 **Đạt khi:** hồ sơ mới có hạn xa hơn, hồ sơ cũ giữ hạn cũ.
 
 7. Màn chi tiết hồ sơ của người dân ghi "Thời hạn phản hồi:" + ngày giờ, **không** còn chữ "45 giờ".
-
-**Thêm (tạm dừng khi chờ bổ sung):** đặt "Tạm dừng hạn khi chờ bổ sung" = **Không**, chờ 30 giây, gửi tiền kiểm một hồ sơ mới rồi để cán bộ yêu cầu bổ sung → màn người dân vẫn hiện "Thời hạn phản hồi: <ngày giờ>", **không** hiện "đang tạm dừng". Khi đặt lại **Có** (mặc định), hồ sơ chờ bổ sung hiện "Thời hạn phản hồi đang tạm dừng".
 
 ## Ca 5 — Giờ bắt đầu sau giờ kết thúc bị chặn
 
@@ -77,33 +85,35 @@ Cách vào màn: đăng nhập IT_ADMIN → menu trái **Cấu hình hệ thốn
 
 ## Ca 6 — Các ô nhập đặc biệt
 
-- **Ngày làm việc trong tuần** → **Sửa**: bỏ chọn hết → **Lưu** → "Chọn ít nhất một ngày làm việc." Chọn lại Thứ Hai–Thứ Sáu và thêm **Thứ Bảy** → thấy "Sẽ lưu: Thứ Hai đến Thứ Bảy" → lưu → dòng hiện "Thứ Hai đến Thứ Bảy".
-- **Tạm dừng hạn khi chờ bổ sung** → **Sửa**: chọn **Không** → lưu → dòng hiện "Không".
-- **Độ ngẫu nhiên khi AI rà soát** (tab AI) → **Sửa**: ô hiện `0,2`. Nhập `2,5` → báo lỗi khoảng 0–2. Tích **Dùng mặc định Gemini** → lưu → dòng hiện "Mặc định của Gemini".
+- **Ngày làm việc trong tuần** → **Sửa**: bỏ chọn hết → **Lưu** → "Chọn ít nhất một ngày làm việc." Chọn lại Thứ Hai–Thứ Sáu và thêm **Thứ Bảy** → lưu → dòng hiện "Thứ Hai đến Thứ Bảy".
+  - **Kiểm tra có tác dụng thật:** sau khi lưu chờ 30 giây, cho người dân gửi tiền kiểm **lần đầu** một hồ sơ nháp mới (hồ sơ đã từng gửi giữ lịch cũ), rồi xem "Thời hạn phản hồi". Với 45 giờ và giờ làm 07:30–16:30, hạn là đúng 5 ngày làm việc sau lúc gửi. Ví dụ gửi Thứ Ba 15/12 lúc 09:00, không có ngày nghỉ:
+    - Thứ Hai–Thứ Sáu: hạn **Thứ Ba 22/12 09:00**.
+    - Thêm Thứ Bảy: hạn **Thứ Hai 21/12 09:00** (sớm hơn một ngày vì Thứ Bảy được tính).
+  - Cách chắc nhất: gửi một hồ sơ trước khi đổi và một hồ sơ sau khi đổi trong cùng buổi, rồi so hai hạn.
 
 Sau ca này bấm **Về mặc định** cho các dòng vừa sửa (xem Ca 8).
 
 ## Ca 7 — Hai người cùng sửa một mục (xung đột)
 
 1. Trình duyệt A và B cùng đăng nhập IT_ADMIN, cùng mở **Cấu hình hệ thống**.
-2. Cả hai bấm **Sửa** dòng "Số ngày thống kê tính lại mỗi lần" (tab Tệp, đăng nhập, hệ thống).
-3. A nhập `10`, lý do → **Lưu** → thành công.
-4. B (hộp vẫn đang mở) nhập `14`, lý do `Thử xung đột` → **Lưu**.
-   - Hộp của B **vẫn mở**, khung vàng: "Cấu hình vừa được người khác sửa. Đã tải giá trị mới nhất: 10 ngày…". Ô giá trị vẫn là `14`, lý do vẫn giữ.
-5. B bấm **Lưu thay đổi** lần nữa → lưu thành công, dòng hiện "14 ngày".
+2. Cả hai bấm **Sửa** dòng "Số lần đăng nhập sai trước khi khóa tạm" (tab Hệ thống).
+3. A nhập `8`, lý do → **Lưu** → thành công.
+4. B (hộp vẫn đang mở) nhập `6`, lý do `Thử xung đột` → **Lưu**.
+   - Hộp của B **vẫn mở**, khung vàng: "Cấu hình vừa được người khác sửa. Đã tải giá trị mới nhất: 8 lần…". Ô giá trị vẫn là `6`, lý do vẫn giữ.
+5. B bấm **Lưu thay đổi** lần nữa → lưu thành công, dòng hiện "6 lần".
 
 **Đạt khi:** lần lưu đầu của B bị từ chối, không mất nội dung đã nhập, lần sau lưu được.
 
 ## Ca 8 — Về mặc định và nhật ký
 
 1. Ở một dòng đã sửa (ví dụ "Lượt AI rà soát…") bấm **Về mặc định**.
-2. Hộp hiện "Đang dùng" và "Mặc định". Để trống lý do → **Về mặc định** → báo cần lý do. Nhập lý do `Hết đợt thử` → **Về mặc định**.
-   - Thông báo "Đã lưu…", dòng trở lại nhãn **Mặc định**, mất nút "Về mặc định".
-3. Bấm **Xem lịch sử thay đổi** (cuối màn) → tab **Thay đổi cấu hình** của Nhật ký.
-   - Có các dòng sửa ở các ca trên (giá trị cũ → mới, lý do).
-   - Dòng khôi phục có chữ nhỏ **Khôi phục mặc định**; bấm **Chi tiết** → mục "Hành động" ghi "Khôi phục mặc định".
+2. Hộp hiện giá trị đang dùng → giá trị mặc định. Để trống lý do → **Về mặc định** → báo cần lý do. Nhập lý do `Hết đợt thử` → **Về mặc định**.
+   - Thông báo "Đã lưu…", dòng trở về giá trị mặc định, mất nhãn **Đã sửa** và nút "Về mặc định".
+3. Bấm **Lịch sử** (đầu màn) → tab **Cấu hình** của Nhật ký hoạt động.
+   - Có các dòng sửa ở các ca trên (tên cấu hình, giá trị cũ → mới, người thực hiện, lý do).
+   - Dòng khôi phục có chữ "(về mặc định)" sau giá trị. IP và mã tra cứu nằm trong **Chi tiết** → **Thông tin kỹ thuật**.
 
-**Đạt khi:** dòng về "Mặc định", nhật ký có bản ghi khôi phục.
+**Đạt khi:** dòng về giá trị mặc định, nhật ký có bản ghi khôi phục.
 
 ## Ca 9 — Vai trò khác IT_ADMIN bị chặn
 
@@ -116,14 +126,13 @@ Sau ca này bấm **Về mặc định** cho các dòng vừa sửa (xem Ca 8).
 1. Người dân mở hồ sơ Bản nháp: dưới ô tải giấy tờ chỉ ghi loại tệp ("PDF, ảnh chụp (JPG, PNG, HEIC) hoặc Word"), **không** ghi "Tối đa 20 MB".
 2. IT_ADMIN đặt "Dung lượng giấy tờ kèm theo tối đa" = `1` MB → chờ 30 giây.
 3. Người dân tải một tệp khoảng 2–5 MB → báo lỗi có số **1 MB** (câu của BE), không phải "20 MB".
-4. (Tương tự, tùy chọn) Ảnh đại diện, mẫu Word, PDF kiến thức AI, tệp đơn nghỉ: đặt giới hạn nhỏ rồi tải tệp lớn hơn → thông báo theo số mới.
-5. Trả "Dung lượng giấy tờ kèm theo tối đa" **Về mặc định**.
+4. Trả "Dung lượng giấy tờ kèm theo tối đa" **Về mặc định**.
 
 ---
 
 ## Dọn dẹp sau khi test
 
-- Tab nào còn chữ "(n đã sửa)" thì bấm **Về mặc định** từng dòng cho tới khi cả 3 tab đều hết.
+- Dòng nào còn nhãn **Đã sửa** thì bấm **Về mặc định**, cho tới khi cả 3 tab đều hết.
 - Hủy các hồ sơ thử nếu không cần giữ.
 
 ## Ghi kết quả

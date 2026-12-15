@@ -1,10 +1,38 @@
 import { useState } from 'react';
 import { Badge, Button, Modal, RefreshButton, EmptyState } from '@/components/ui';
 import { useSystemAdministration } from '@/hooks/useSystemAdministration';
-import { auditSources, emptyAuditFilters, systemAdministrationApi as api, type AuditFilters } from '@/lib/api/systemAdministration';
-import { AuditFilterForm, AuditMetadata, AuditPagination, auditTime, copyAudit, JsonAuditBlock, SystemRequestStatus } from './SystemAuditShared';
+import { auditSources, emptyAuditFilters, systemAdministrationApi as api, type AuditFilters, type BusinessAudit } from '@/lib/api/systemAdministration';
+import { auditChanges, entityLabel } from './auditLabels';
+import { ActorName, AuditFilterForm, AuditMetadata, AuditPagination, AuditTechnical, auditTime, copyAudit, JsonAuditBlock, SystemRequestStatus } from './SystemAuditShared';
 
 const actions: Record<string, string> = { INSERT: 'Thêm mới', UPDATE: 'Cập nhật', DELETE: 'Xóa' };
+
+function EventDetail({ event }: { event: BusinessAudit }) {
+  const { rows, hidden } = auditChanges(event.entity, event.before, event.after);
+  return <div className="space-y-5">
+    <AuditMetadata>
+      <div><dt>Thời điểm</dt><dd>{auditTime(event.occurredAtUtc)}</dd></div>
+      <div><dt>Người thực hiện</dt><dd><ActorName id={event.actorId} /></dd></div>
+    </AuditMetadata>
+    {rows.length > 0 && <ul aria-label="Nội dung thay đổi" className="divide-y divide-slate-200 border-y border-slate-200 text-sm">{rows.map(row => <li key={row.key} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2">
+      <span className="text-slate-600">{row.label}</span>
+      <span className="min-w-0 break-all">{event.action === 'UPDATE' ? <>{row.before} → <strong className="font-semibold text-slate-950">{row.after}</strong></> : event.action === 'DELETE' ? row.before : row.after}</span>
+    </li>)}</ul>}
+    {hidden > 0 && <p className="text-sm text-slate-600">{hidden} nội dung được ẩn để bảo mật.</p>}
+    <AuditTechnical>
+      <AuditMetadata>
+        <div><dt>Mã sự kiện</dt><dd>{event.eventId}</dd></div>
+        <div><dt>Nguồn</dt><dd>{auditSources[event.source as keyof typeof auditSources] ?? event.source} ({event.schema}.{event.entity})</dd></div>
+        <div><dt>Mã người thực hiện</dt><dd>{event.actorId ?? '—'}</dd></div>
+        <div><dt>Địa chỉ IP</dt><dd>{event.clientIp ?? '—'}</dd></div>
+        <div><dt>Mã tra cứu</dt><dd>{event.traceId ?? '—'}</dd></div>
+      </AuditMetadata>
+      <JsonAuditBlock title="Dữ liệu gốc" value={event} />
+      <Button variant="outline" size="small" onClick={() => void copyAudit(event)}>Sao chép</Button>
+    </AuditTechnical>
+  </div>;
+}
+
 export function BusinessAuditEventsView() {
   const [filters, setFilters] = useState<AuditFilters>({ ...emptyAuditFilters });
   const [page, setPage] = useState(1);
@@ -14,17 +42,22 @@ export function BusinessAuditEventsView() {
   const list = useSystemAdministration('events', query, signal => api.events(query, signal));
   const detail = useSystemAdministration('event', id, signal => api.event(id, signal), !!id);
   const selected = !detail.isError ? detail.data : undefined;
-  return <section className="admin-card min-w-0 space-y-5 p-4 sm:p-6">
-    <div className="flex flex-wrap items-start justify-between gap-4"><div className="space-y-2"><h2 className="text-lg font-bold">Nhật ký nghiệp vụ toàn hệ thống</h2><p className="text-sm text-slate-600">Theo dõi thay đổi dữ liệu do các dịch vụ gửi về. Sự kiện có thể xuất hiện chậm sau khi thao tác hoàn tất.</p></div><RefreshButton loading={list.isFetching} onClick={() => void list.refetch()} /></div>
-    <AuditFilterForm business onApply={value => { setFilters(value); setPage(1); }} />
-    <SystemRequestStatus pending={list.isPending} error={list.error} fetching={list.isFetching} retry={() => void list.refetch()} />
-    {!list.isError && list.data && <><div className="admin-table-wrap"><table><thead><tr><th>Thời điểm</th><th>Nguồn</th><th>Thực thể</th><th>Hành động</th><th>Người thực hiện</th><th>Thao tác</th></tr></thead><tbody>{list.data.items.map(row => <tr key={row.eventId}><td className="whitespace-nowrap">{auditTime(row.occurredAtUtc)}</td><td>{auditSources[row.source as keyof typeof auditSources] ?? row.source}</td><td>{row.entity}</td><td><Badge variant={row.action === 'DELETE' ? 'danger' : row.action === 'INSERT' ? 'success' : 'info'}>{actions[row.action] ?? row.action}</Badge></td><td className="max-w-48 break-all">{row.actorId ?? 'Không có thông tin người thực hiện'}</td><td><Button variant="outline" size="small" aria-label={`Chi tiết sự kiện ${row.eventId}`} onClick={() => setId(row.eventId)}>Chi tiết</Button></td></tr>)}</tbody></table></div>
+  return <section aria-label="Nhật ký nghiệp vụ" className="admin-card min-w-0 space-y-5 p-4 sm:p-6">
+    <AuditFilterForm business onApply={value => { setFilters(value); setPage(1); }} actions={<RefreshButton loading={list.isFetching} onClick={() => void list.refetch()} />} />
+    <SystemRequestStatus pending={list.isPending} error={list.error} retry={() => void list.refetch()} />
+    {!list.isError && list.data && <><div className="admin-table-wrap"><table><thead><tr><th>Thời điểm</th><th>Hành động</th><th>Dữ liệu</th><th>Người thực hiện</th><th>Thao tác</th></tr></thead>
+      <tbody>{list.data.items.map(row => <tr key={row.eventId}>
+        <td className="whitespace-nowrap">{auditTime(row.occurredAtUtc)}</td>
+        <td><Badge variant={row.action === 'DELETE' ? 'danger' : row.action === 'INSERT' ? 'success' : 'info'}>{actions[row.action] ?? row.action}</Badge></td>
+        <td>{entityLabel(row.source, row.entity)}</td>
+        <td><ActorName id={row.actorId} /></td>
+        <td><Button variant="outline" size="small" className="whitespace-nowrap" aria-label={`Chi tiết sự kiện ${row.eventId}`} onClick={() => setId(row.eventId)}>Chi tiết</Button></td>
+      </tr>)}</tbody></table></div>
       {list.data.items.length === 0 && <EmptyState title="Không có sự kiện phù hợp với bộ lọc." />}
       <AuditPagination page={page} pageSize={pageSize} total={list.data.totalCount} busy={list.isFetching} onPage={setPage} onSize={value => { setSize(value); setPage(1); }} /></>}
-    <Modal open={!!id} onOpenChange={open => { if (!open) setId(''); }} title="Chi tiết sự kiện nghiệp vụ" description="Dữ liệu nhạy cảm đã được ẩn tại nguồn. Nhật ký không phải bản sao để khôi phục tài liệu." className="sm:max-w-4xl">
+    <Modal open={!!id} onOpenChange={open => { if (!open) setId(''); }} title={selected ? `${actions[selected.action] ?? selected.action}: ${entityLabel(selected.source, selected.entity)}` : 'Chi tiết sự kiện'}>
       <SystemRequestStatus pending={detail.isPending} error={detail.error} retry={() => void detail.refetch()} />
-      {selected && <div className="space-y-5"><AuditMetadata><div><dt>Mã sự kiện</dt><dd>{selected.eventId}</dd></div><div><dt>Thời điểm</dt><dd>{auditTime(selected.occurredAtUtc)}</dd></div><div><dt>Nguồn / Thực thể / Hành động</dt><dd>{selected.source} / {selected.schema}.{selected.entity} / {actions[selected.action] ?? selected.action}</dd></div><div><dt>Người thực hiện</dt><dd>{selected.actorId ?? 'Không có thông tin người thực hiện'}</dd></div><div><dt>Địa chỉ IP</dt><dd>{selected.clientIp ?? 'Không có thông tin'}</dd></div><div><dt>Mã tra cứu</dt><dd>{selected.traceId ?? 'Không có thông tin'}</dd></div></AuditMetadata>
-        <JsonAuditBlock title="Định danh thực thể" value={selected.entityKey} /><p className="text-sm text-slate-600">[Đã ẩn]: Dữ liệu nhạy cảm.</p><div className="grid min-w-0 gap-4 md:grid-cols-2"><JsonAuditBlock title="Trước thay đổi" value={selected.before} /><JsonAuditBlock title="Sau thay đổi" value={selected.after} /></div><details><summary className="cursor-pointer text-sm font-semibold">Xem dữ liệu gốc</summary><JsonAuditBlock title="Dữ liệu sự kiện" value={selected} /></details><Button variant="outline" onClick={() => void copyAudit(selected)}>Sao chép dữ liệu</Button></div>}
+      {selected && <EventDetail key={selected.eventId} event={selected} />}
     </Modal>
   </section>;
 }

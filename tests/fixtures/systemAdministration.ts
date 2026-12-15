@@ -20,6 +20,7 @@ const row = (key: string, group: string, label: string, unit: string, min: numbe
 export function catalog(): MockSetting[] {
   return [
     row('ai.dailyCitizenAssistPerUser', 'AI', 'Lượt AI rà soát hồ sơ của người dân mỗi ngày', 'lượt', 0, 1000, 3),
+    row('ai.dailyRequestsTotal', 'AI', 'Tổng lượt AI toàn hệ thống mỗi ngày', 'lượt', 0, 1000000, 500),
     row('ai.maxOutputTokens', 'AI', 'Độ dài tối đa câu trả lời AI', 'token', 256, 8192, 4096),
     row('ai.reviewTemperaturePercent', 'AI', 'Độ ngẫu nhiên khi AI rà soát', '% (0–200; -1 = mặc định Gemini)', -1, 200, 20),
     row('deadline.workingMinutes', 'DEADLINE', 'Thời hạn tiền kiểm', 'phút làm việc', 60, 100000, 2700),

@@ -6,7 +6,7 @@ import { SystemAuditLogsView } from './SystemAuditLogsView';
 
 export type AdminAuditTab = 'events' | 'settings' | 'iam';
 const tabs: { id: AdminAuditTab; label: string }[] = [
-  { id: 'events', label: 'Nghiệp vụ toàn hệ thống' }, { id: 'settings', label: 'Thay đổi cấu hình' }, { id: 'iam', label: 'Phân quyền' },
+  { id: 'events', label: 'Nghiệp vụ' }, { id: 'settings', label: 'Cấu hình' }, { id: 'iam', label: 'Phân quyền' },
 ];
 export function AdminAuditView({ tab, onTab }: { tab: AdminAuditTab; onTab: (tab: AdminAuditTab) => void }) {
   const user = useAuthStore(state => state.user);
