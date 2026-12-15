@@ -53,7 +53,7 @@ function notificationAnnouncements(items: NotificationDto[], workspace: Workspac
       const to = resolveNotificationUrl(item, ['FRONT_DESK_OFFICER']);
       if (to === '/officer?section=leaves' && item.content === 'Trạng thái đơn nghỉ đã thay đổi.') {
         announcement = { label: item.content, icon: CalendarCheck, to: to + '&view=submitted' };
-      } else if (to === '/officer?section=shifts&view=changes' && item.content === 'Đơn xin nghỉ theo ca đã có kết quả.') {
+      } else if (to === '/officer?section=leaves&view=changes' && item.content === 'Đơn xin nghỉ theo ca đã có kết quả.') {
         announcement = { label: item.content, icon: CalendarX, to };
       } else if (item.content === 'Lịch trực của bạn đã thay đổi.') {
         announcement = { label: item.content, icon: CalendarBlank, to };
@@ -151,7 +151,7 @@ export function HeaderAnnouncementTicker({ workspace }: { workspace: Workspace }
   const pendingLeaves = manager && !leaves.isError ? leaves.data?.filter(item => item.status === 'PENDING' && item.officerId !== user.id && Date.parse(item.endsAtUtc) > now).length : 0;
   if (pendingLeaves) announcements.push({ id: 'leave', label: countText.format(pendingLeaves) + ' đơn nghỉ phép trong tháng chờ duyệt', to: route + '?section=leaves', icon: CalendarCheck });
   if (manager && !shiftRequests.isError && shiftRequests.data?.items.some(item => item.status === 'PENDING' && item.officerId !== user.id && Date.parse(item.originalStart) > now)) {
-    announcements.push({ id: 'shift-leave', label: 'Có yêu cầu nghỉ theo ca chờ duyệt', to: route + '?section=shifts&view=changes', icon: CalendarX });
+    announcements.push({ id: 'shift-leave', label: 'Có yêu cầu nghỉ theo ca chờ duyệt', to: route + '?section=leaves&view=changes', icon: CalendarX });
   }
   if (recipientId === user.id) announcements.push(...notificationAnnouncements(items, workspace, user.permissions, today));
   const holidays = new Map<string, CalendarClosure>();

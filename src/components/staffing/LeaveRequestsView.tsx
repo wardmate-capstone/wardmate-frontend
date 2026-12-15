@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ClipboardText, FileDoc, Plus } from '@phosphor-icons/react';
 import { FileText, RefreshCw } from 'lucide-react';
-import { Badge, Button, Modal, RefreshButton, DateField, EmptyState, Pagination, UserAvatar } from '@/components/ui';
+import { Badge, Button, Modal, RefreshButton, DateField, EmptyState, Pagination, UserAvatar, Input } from '@/components/ui';
 import { describeLeavePeriod, durationText, leaveDateText, leaveKindLabel, shiftNameFor, weekdayText } from '@/lib/leavePeriod';
 import { staffingApi, type DispatchApplication, type Leave } from '@/lib/api/staffing';
 import { workScheduleApi } from '@/lib/api/workSchedules';
@@ -10,10 +10,12 @@ import { validStaffingRange } from '@/lib/staffingValidation';
 import { AssignDialog } from './DispatchView';
 import { LeaveDraftsView, WordViewer } from './LeaveDraftsView';
 import { LeaveTemplatesDialog } from './LeaveTemplatesDialog';
-import { LeavePeriodSummary, PersonalLeaveListToolbar, PersonalLeaveTable } from './PersonalLeaveList';
+import { PersonalLeaveListToolbar, PersonalLeaveTable } from './PersonalLeaveList';
 import { ShiftChangesView } from './ShiftChangesView';
-import { OfficerQuotaInline } from './LeaveQuotaPanels';
-import { ActionForm, dateText, fieldClass, QueryState, StaffHeading, StaffStatus, statusText, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
+import { LeaveQuotaPreview, useLeaveQuotaAssessment } from './LeaveQuotaPanels';
+import { DEFAULT_DAILY_MINUTES } from '@/lib/defaultStaffSchedule';
+import { leaveActionError } from '@/lib/api/staffingError';
+import { ActionForm, dateText, fieldClass, QueryState, StaffStatus, statusText, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
 import { useClientPagination } from '@/hooks/useClientPagination';
 
 const decisionCopy: Record<string, { title: string; description: string; submit: string }> = {
@@ -22,6 +24,10 @@ const decisionCopy: Record<string, { title: string; description: string; submit:
   CANCELLED: { title: 'Hủy đơn nghỉ phép?', description: 'Đơn chỉ chuyển sang Đã hủy sau khi hệ thống xác nhận. Không thể hoàn tác.', submit: 'Xác nhận hủy đơn' },
 };
 const timelineText: Record<string, string> = { APPROVED: 'Đã phê duyệt', REJECTED: 'Đã từ chối', CANCELLED: 'Đã hủy', PENDING: 'Chờ duyệt' };
+const leaveStatuses: Leave['status'][] = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'];
+const searchName = (value: string) => value.toLocaleLowerCase('vi-VN').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').trim();
+const submittedAt = (leave: Leave) => Date.parse(leave.createdAtUtc ?? '') || 0;
+const decisionSuccess: Record<string, string> = { APPROVED: 'Đã duyệt đơn nghỉ phép.', REJECTED: 'Đã từ chối đơn nghỉ phép.', CANCELLED: 'Đã hủy đơn nghỉ phép.' };
 const initialsOf = (value: string) => value.trim().split(/\s+/).filter(Boolean).slice(-2).map(w => w[0]?.toUpperCase()).join('') || 'CB';
 
 function InfoRow({ label, children, wide = false }: { label: string; children: ReactNode; wide?: boolean }) {
@@ -44,6 +50,7 @@ function LeaveDetail({ id, name, onClose }: { id: string; name: (id: string) => 
   const [word, setWord] = useState(false);
   const [decision, setDecision] = useState<{ leave: Leave; value: string }>();
   const item = query.data?.leave;
+  const approvalQuota = useLeaveQuotaAssessment(manage && item?.status === 'PENDING' ? { startsAt: item.startsAtUtc, endsAt: item.endsAtUtc } : {}, item?.officerId);
   const current = query.isSuccess && query.isFetchedAfterMount && !query.isFetching;
   const canDecide = Boolean(current && item && manage && item.officerId !== user?.id && item.status === 'PENDING' && Date.parse(item.endsAtUtc) > Date.now());
   // Đơn đã duyệt (APPROVED) là quyết định cuối; chỉ hủy được khi còn PENDING.
@@ -67,12 +74,12 @@ function LeaveDetail({ id, name, onClose }: { id: string; name: (id: string) => 
   </>;
   const footer = <>
     {canCancel && item && <Button variant="outline" className="mr-auto border-red-200 text-red-800 hover:bg-red-50" onClick={() => setDecision({ leave: item, value: 'CANCELLED' })}>Hủy đơn</Button>}
-    {canDecide && item && <><Button variant="outline" onClick={() => setDecision({ leave: item, value: 'REJECTED' })}>Từ chối</Button><Button onClick={() => setDecision({ leave: item, value: 'APPROVED' })}>Duyệt</Button></>}
+    {canDecide && item && <><Button variant="outline" onClick={() => setDecision({ leave: item, value: 'REJECTED' })}>Từ chối</Button><Button disabled={Boolean(approvalQuota.warning)} onClick={() => setDecision({ leave: item, value: 'APPROVED' })}>Duyệt</Button></>}
     <Button variant="ghost" className="border border-slate-200 bg-white text-slate-800 hover:text-slate-950" onClick={onClose}>Đóng</Button>
   </>;
 
-  return <Modal open title="Chi tiết nghỉ phép" description="Thông tin đơn và tiến trình phê duyệt." headerAside={headerAside} footer={footer}
-    className="sm:max-h-[90dvh] sm:max-w-[46rem]" bodyClassName="space-y-5 p-5 sm:p-6" onOpenChange={v => !v && onClose()}>
+  return <Modal open title="Chi tiết nghỉ phép" headerAside={headerAside} footer={footer}
+    className="sm:max-h-[90dvh] sm:max-w-[42rem]" bodyClassName="space-y-3 p-4 sm:p-5" headerClassName="px-4 py-3 pr-16" footerClassName="px-4 py-3" onOpenChange={v => !v && onClose()}>
     <QueryState query={query} />
     {shown && item && <>
       <div className="flex items-center gap-3">
@@ -113,7 +120,7 @@ function LeaveDetail({ id, name, onClose }: { id: string; name: (id: string) => 
       </section>
         : noDocx && !shiftSource && !sources.isPending && <p className="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-600">Đơn này không kèm tệp Word.</p>}
 
-      {manage && item.status === 'PENDING' && <OfficerQuotaInline officerId={item.officerId} at={item.startsAtUtc} period={{ startsAt: item.startsAtUtc, endsAt: item.endsAtUtc }} />}
+      {manage && item.status === 'PENDING' && <LeaveQuotaPreview assessment={approvalQuota} />}
       {manage && <><section className="space-y-3"><h3 className="text-sm font-semibold text-slate-950">Ca bị ảnh hưởng</h3><p className="text-sm text-slate-600">Giữ nguyên ca gốc; thời gian nghỉ chỉ ảnh hưởng phần giao nhau.</p><QueryState query={shifts} empty={!shifts.data?.length} />{!shifts.isError && shifts.data?.map(row => <div key={row.shiftId} className="rounded-lg border border-slate-200 p-3 text-sm"><p>Ca gốc: {dateText(row.shiftStartsAtUtc)} — {dateText(row.shiftEndsAtUtc)}</p><p className="mt-2 font-semibold">Phần nghỉ: {dateText(row.overlapStartsAtUtc)} — {dateText(row.overlapEndsAtUtc)}</p></div>)}</section>
         <section className="space-y-3"><h3 className="text-sm font-semibold text-slate-950">Hồ sơ cần xem xét bàn giao</h3><p className="text-sm text-slate-600">Hồ sơ cán bộ đang giữ, không phải dự báo theo ngày nghỉ. Duyệt nghỉ không tự chuyển hồ sơ.</p><QueryState query={impact} empty={!impact.data?.length} />{!impact.isError && impact.data?.map(app => <div key={app.id} className="rounded-lg border border-slate-200 p-3"><p className="break-words text-sm">{app.applicationCode || app.id} · {app.procedureTitle}</p>{can('workflow.dispatch.write') && <Button variant="outline" className="mt-3" onClick={() => setAssign(app)}>Bàn giao hồ sơ</Button>}</div>)}</section></>}
 
@@ -142,28 +149,42 @@ function LeaveDetail({ id, name, onClose }: { id: string; name: (id: string) => 
     </>}
     {assign && <AssignDialog application={assign} leave onClose={() => setAssign(undefined)} />}
     {word && query.data && !query.isError && <WordViewer title="Đơn nghỉ đã nộp — chỉ xem" load={async signal => { const latest = await workScheduleApi.leaveDetail(id, signal); if (!latest.hasSubmittedDocx || latest.submittedRevisionId !== query.data.submittedRevisionId) throw new Error('Tài liệu đã thay đổi. Đóng trình đọc và tải lại trạng thái.'); return workScheduleApi.submittedDocx(id, latest.sha256, signal); }} onClose={() => setWord(false)} />}
-    {decision && <ActionForm title={decisionCopy[decision.value].title} description={decisionCopy[decision.value].description} submitLabel={decisionCopy[decision.value].submit}
+    {decision && <ActionForm compact title={decisionCopy[decision.value].title} submitLabel={decisionCopy[decision.value].submit} successMessage={decisionSuccess[decision.value]} describeError={leaveActionError} submitDisabled={Date.parse(decision.leave.endsAtUtc) <= Date.now() || (decision.value === 'APPROVED' && Boolean(approvalQuota.warning))}
       fields={[{ name: 'reason', label: decision.value === 'CANCELLED' ? 'Lý do hủy đơn' : 'Lý do quyết định', type: 'textarea' }]} submit={async v => {
         const latest = await workScheduleApi.leaveDetail(id);
         if (latest.leave.version !== decision.leave.version || latest.leave.status !== decision.leave.status) throw new Error('Đơn đã thay đổi. Đóng biểu mẫu và tải lại trạng thái trước khi thao tác.');
         return staffingApi.decide(id, latest.leave.version, decision.value, v.reason);
-      }} onClose={() => { setDecision(undefined); refresh(); }} />}
+      }} onClose={() => { setDecision(undefined); refresh(); }}>
+      {period && <dl className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-3 text-sm">
+        <InfoRow label="Cán bộ">{officerName}</InfoRow>
+        <InfoRow label="Ngày nghỉ">{leaveDateText(period.startDate)}{period.endDate !== period.startDate ? ` – ${leaveDateText(period.endDate)}` : ''}</InfoRow>
+        <InfoRow label="Ca nghỉ">{period.kind === 'timed' ? `${shiftNameFor(period) ?? 'Theo giờ'} · ${period.startTime}–${period.endTime}` : 'Cả ngày'}</InfoRow>
+        <InfoRow label="Thời lượng">{period.kind === 'timed' ? durationText(period.minutes) : approvalQuota.scheduledMinutes > 0 ? durationText(Math.round(approvalQuota.scheduledMinutes)) : '—'}</InfoRow>
+      </dl>}
+      {decision.value === 'APPROVED' && <LeaveQuotaPreview assessment={approvalQuota} />}
+    </ActionForm>}
   </Modal>;
 }
 
-export function LeaveRequestsView({ initialLeaveId, createActionTarget, showSubmitted }: { initialLeaveId?: string; showSubmitted?: boolean; createActionTarget?: HTMLDivElement | null }) {
+export function LeaveRequestsView({ initialLeaveId, createActionTarget, initialTab = 'drafts' }: { initialLeaveId?: string; initialTab?: 'drafts' | 'submitted' | 'shifts'; createActionTarget?: HTMLDivElement | null }) {
   const { manager, officer, can, user } = useStaffAccess();
   const canRequestLeave = officer && can('workflow.leave.request');
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
   const [from, setFrom] = useState(today.slice(0, 7) + '-01');
   const [to, setTo] = useState(today.slice(0, 7) + '-' + new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0).getDate());
-  const [tab, setTab] = useState<'submitted' | 'drafts' | 'shifts'>(canRequestLeave && !initialLeaveId && !showSubmitted ? 'drafts' : 'submitted');
+  const [tab, setTab] = useState(initialLeaveId || (initialTab === 'drafts' && !canRequestLeave) ? 'submitted' : initialTab);
   const [createOpen, setCreateOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
   const [selected, setSelected] = useState(initialLeaveId);
+  const [search, setSearch] = useState('');
+  const [officerFilter, setOfficerFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
   const valid = validStaffingRange(from, to);
   const query = useStaffQuery(['leaves', from, to], signal => staffingApi.leaves(new Date(`${from}T00:00:00+07:00`).toISOString(), new Date(`${to}T23:59:59.999+07:00`).toISOString(), signal), valid && can('workflow.staffing.read') && tab === 'submitted');
+  const rangeFrom = valid ? Date.parse(`${from}T00:00:00+07:00`) : 0;
+  const rangeTo = valid ? Date.parse(`${to}T00:00:00+07:00`) + 86400000 : 0;
+  const shiftQuery = useStaffQuery(['leave-list-shifts', from, to], signal => staffingApi.shifts(new Date(rangeFrom).toISOString(), new Date(rangeTo).toISOString(), signal), valid && manager && tab === 'submitted');
   const capabilities = useStaffQuery(['capabilities'], signal => workScheduleApi.capabilities(signal), canRequestLeave);
   const template = useStaffQuery(['leave-template'], signal => workScheduleApi.template(signal), templateOpen && canRequestLeave);
   const directory = useStaffDirectory(manager);
@@ -173,7 +194,13 @@ export function LeaveRequestsView({ initialLeaveId, createActionTarget, showSubm
     const person = directory.data?.find(o => o.id.toLowerCase() === id.toLowerCase());
     return person?.fullName?.trim() || person?.username?.trim() || (directory.isPending ? 'Đang tải tên cán bộ…' : 'Chưa tìm thấy tên cán bộ');
   };
-  const leavePager = useClientPagination(query.data ?? [], 10, `${from}:${to}`);
+  const orders = query.data ?? [];
+  const officerOptions = [...new Set([...(directory.data ?? []).filter(person => person.roles.includes('FRONT_DESK_OFFICER')).map(person => person.id), ...orders.map(item => item.officerId)])]
+    .sort((a, b) => name(a).localeCompare(name(b), 'vi'));
+  const visibleOrders = manager ? orders.filter(item => (!officerFilter || item.officerId === officerFilter)
+    && (!statusFilter || item.status === statusFilter) && searchName(name(item.officerId)).includes(searchName(search)))
+    .sort((a, b) => Number(b.status === 'PENDING') - Number(a.status === 'PENDING') || submittedAt(b) - submittedAt(a) || a.id.localeCompare(b.id)) : orders;
+  const leavePager = useClientPagination(visibleOrders, 10, JSON.stringify([from, to, search, officerFilter, statusFilter]));
   const leavePagination = leavePager.paged && <Pagination className="staff-pager" page={leavePager.page} total={leavePager.total} pageSize={leavePager.pageSize} onPageChange={leavePager.setPage} unit="đơn" label="Phân trang đơn nghỉ phép" />;
   if (!can('workflow.staffing.read')) return <p role="alert">Bạn không có quyền xem nghỉ phép.</p>;
   if (officer) {
@@ -187,8 +214,8 @@ export function LeaveRequestsView({ initialLeaveId, createActionTarget, showSubm
       <FileText size={16} aria-hidden="true" />Mẫu đơn nghỉ phép
     </Button>;
     // Bộ chuyển cấp 2 (segmented control) nằm bên trái toolbar danh sách; nút phụ nằm bên phải.
-    const switcher = canRequestLeave && <div role="group" aria-label="Loại đơn nghỉ" className="inline-flex max-w-full flex-wrap gap-1 rounded-lg bg-slate-100 p-1">
-      {([['drafts', 'Đơn đang soạn'], ['submitted', 'Đơn đã gửi'], ['shifts', 'Yêu cầu nghỉ theo ca']] as const).map(([value, label]) =>
+    const switcher = <div role="group" aria-label="Loại đơn nghỉ" className="inline-flex max-w-full flex-wrap gap-1 rounded-lg bg-slate-100 p-1">
+      {([['drafts', 'Đơn đang soạn'], ['submitted', 'Đơn đã gửi'], ['shifts', 'Yêu cầu nghỉ theo ca']] as const).filter(([value]) => value !== 'drafts' || canRequestLeave).map(([value, label]) =>
         <Button key={value} size="small" variant="ghost" aria-pressed={tab === value} onClick={() => setTab(value)}
           className="flex-1 whitespace-nowrap rounded-md px-3 font-medium hover:text-slate-900 aria-pressed:bg-white aria-pressed:font-semibold aria-pressed:text-slate-950 aria-pressed:shadow-[0_1px_2px_rgba(15,23,42,.12)]">
           {label}
@@ -205,7 +232,7 @@ export function LeaveRequestsView({ initialLeaveId, createActionTarget, showSubm
         createOpen={createOpen} createAction={createAction} switcher={switcher} templateAction={templateAction} onCreateClose={() => setCreateOpen(false)}
         onSubmitted={id => { setTab('submitted'); setSelected(id); }} onShiftLeaveSent={() => setTab('shifts')} />}
       {/* Yêu cầu nghỉ theo ca dùng API riêng (shift-change-requests) với trạng thái và phân trang riêng; không gộp với đơn nghỉ phép. */}
-      {canRequestLeave && tab === 'shifts' && <div className="min-w-0 space-y-4">{switcher}<ShiftChangesView /></div>}
+      {tab === 'shifts' && <div className="min-w-0 space-y-4">{switcher}<ShiftChangesView /></div>}
       {tab === 'submitted' && <div className="min-w-0 space-y-4">
         <PersonalLeaveListToolbar title="Đơn đã gửi" switcher={switcher} templateAction={templateAction} fetching={query.isFetching}
           refreshDisabled={!valid} onRefresh={() => void query.refetch()} />
@@ -231,12 +258,48 @@ export function LeaveRequestsView({ initialLeaveId, createActionTarget, showSubm
     </section>;
   }
 
-  return <section className="staff-workspace"><StaffHeading title={manager ? 'Duyệt nghỉ phép' : 'Nghỉ phép của tôi'} description={manager ? 'Theo dõi đơn nghỉ, tài liệu Word và lịch sử. Kiểm tra hồ sơ cần bàn giao trước khi quyết định.' : 'Tạo đơn nghỉ phép mới, tiếp tục soạn đơn hoặc theo dõi kết quả duyệt.'}>
-      {canManageTemplates && <Button size="toolbar" variant="outline" onClick={() => setTemplatesOpen(true)}><FileDoc size={18} aria-hidden="true" />Mẫu đơn nghỉ phép</Button>}
-    </StaffHeading>
-    {tab === 'submitted' && <><div className="staff-filter"><div className="staff-filter-fields"><label>Từ ngày<DateField className={fieldClass} value={from} onChange={e => setFrom(e.target.value)} /></label><label>Đến ngày<DateField className={fieldClass} value={to} onChange={e => setTo(e.target.value)} /></label><RefreshButton loading={query.isFetching} disabled={!valid} onClick={() => void query.refetch()} /></div><p className="staff-hint">Thời gian theo giờ Việt Nam. Xem tối đa 93 ngày.</p></div>
-      {manager && directory.isError && <div className="space-y-2"><p className="text-sm text-slate-600">Chưa tải được tên cán bộ từ danh sách nhân sự.</p><QueryState query={directory} /></div>}
-      {!valid ? <p role="alert" className="text-sm text-red-800">Chọn khoảng ngày tăng dần, tối đa 93 ngày.</p> : <><QueryState query={query} empty={manager && !query.data?.length} />{!query.isError && <><div className="staff-grid">{leavePager.pageItems.map(item => <article key={item.id} className="staff-card"><div className="staff-card-heading"><div className="min-w-0"><span className="staff-meta">Cán bộ</span><h3>{name(item.officerId)}</h3></div><StaffStatus value={item.status} /></div><LeavePeriodSummary start={item.startsAtUtc} end={item.endsAtUtc} /><p className="staff-note">{item.reason}</p><div className="staff-card-footer"><Button variant="outline" onClick={() => setSelected(item.id)}>{manager ? 'Chi tiết / lịch sử / bàn giao' : 'Xem đơn và kết quả duyệt'}</Button></div></article>)}</div>{leavePagination}</>}</>}
+  return <section className="staff-workspace">
+    {canManageTemplates && <div className="flex justify-end"><Button size="toolbar" variant="outline" onClick={() => setTemplatesOpen(true)}><FileDoc size={18} aria-hidden="true" />Mẫu đơn nghỉ phép</Button></div>}
+    <div className="staff-filter"><div className="staff-filter-fields">
+      <label>Tìm theo tên cán bộ<Input type="search" value={search} placeholder="Nhập họ tên" onChange={e => setSearch(e.target.value)} /></label>
+      <label>Cán bộ<select className={fieldClass} value={officerFilter} onChange={e => setOfficerFilter(e.target.value)}><option value="">Tất cả cán bộ</option>{officerOptions.map(id => <option key={id} value={id}>{name(id)}</option>)}</select></label>
+      <label>Trạng thái đơn<select className={fieldClass} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">Tất cả trạng thái</option>{leaveStatuses.map(value => <option key={value} value={value}>{statusText(value)}</option>)}</select></label>
+      <label>Từ ngày<DateField className={fieldClass} value={from} onChange={e => setFrom(e.target.value)} /></label>
+      <label>Đến ngày<DateField className={fieldClass} value={to} onChange={e => setTo(e.target.value)} /></label>
+      <RefreshButton loading={query.isFetching || directory.isFetching || shiftQuery.isFetching} disabled={!valid} onClick={() => void Promise.all([query.refetch(), manager ? directory.refetch() : undefined, manager ? shiftQuery.refetch() : undefined])} />
+    </div></div>
+    {manager && directory.isError && <p className="text-sm text-slate-600">Chưa tải được tên cán bộ. Bấm Làm mới để thử lại.</p>}
+    {!valid ? <p role="alert" className="text-sm text-red-800">Chọn khoảng ngày tăng dần, tối đa 93 ngày.</p> : <>
+      <QueryState query={query} />
+      {query.data && !query.isError && (visibleOrders.length ? <section className="admin-card min-w-0 overflow-hidden">
+        <div className="overflow-x-auto" role="region" aria-label="Danh sách đơn nghỉ phép" tabIndex={0}>
+          <table className="w-full min-w-[48rem] text-left text-sm">
+            <caption className="sr-only">Đơn nghỉ phép của cán bộ</caption>
+            <thead className="bg-slate-50 text-xs text-slate-600"><tr>{['Cán bộ', 'Ngày nghỉ', 'Ca nghỉ', 'Số giờ nghỉ', 'Lý do', 'Trạng thái', 'Thao tác'].map(label =>
+              <th className="px-4 py-3 font-semibold" key={label} scope="col">{label}</th>)}</tr></thead>
+            <tbody className="divide-y divide-slate-100">{leavePager.pageItems.map(item => {
+              const period = describeLeavePeriod(item.startsAtUtc, item.endsAtUtc);
+              const date = period && (period.startDate === period.endDate ? leaveDateText(period.startDate) : leaveDateText(period.startDate) + ' – ' + leaveDateText(period.endDate));
+              const shift = period && (period.kind === 'timed' ? shiftNameFor(period) ?? 'Theo giờ' : 'Cả ngày');
+              const start = Date.parse(item.startsAtUtc), end = Date.parse(item.endsAtUtc);
+              const scheduled = start >= rangeFrom && end <= rangeTo && !shiftQuery.isError ? shiftQuery.data?.filter(shift =>
+                !shift.cancelledAtUtc && shift.officerId.toLowerCase() === item.officerId.toLowerCase()).reduce((sum, shift) =>
+                sum + Math.max(0, Math.min(end, Date.parse(shift.endsAtUtc)) - Math.max(start, Date.parse(shift.startsAtUtc))) / 60000, 0) : undefined;
+              const minutes = period?.kind === 'timed' ? period.minutes : scheduled || (period?.kind === 'single-day' ? DEFAULT_DAILY_MINUTES : undefined);
+              return <tr key={item.id} className="hover:bg-slate-50">
+                <th className="max-w-44 break-words px-4 py-3 font-semibold" scope="row">{name(item.officerId)}</th>
+                <td className="whitespace-nowrap px-4 py-3 tabular-nums">{date || '—'}</td>
+                <td className="whitespace-nowrap px-4 py-3">{shift || '—'}{period?.kind === 'timed' && <span className="block text-xs text-slate-500">{period.startTime} – {period.endTime}</span>}</td>
+                <td className="whitespace-nowrap px-4 py-3 tabular-nums">{minutes === undefined ? '—' : durationText(minutes)}</td>
+                <td className="max-w-52 px-4 py-3"><span className="line-clamp-2 break-words">{item.reason}</span></td>
+                <td className="px-4 py-3"><StaffStatus value={item.status} /></td>
+                <td className="px-4 py-3"><Button size="small" variant="outline" onClick={() => setSelected(item.id)}>Chi tiết</Button></td>
+              </tr>;
+            })}</tbody>
+          </table>
+        </div>
+        {leavePagination && <div className="border-t border-slate-100 px-4 py-3">{leavePagination}</div>}
+      </section> : <EmptyState icon={ClipboardText} title={orders.length ? 'Không có đơn khớp bộ lọc.' : 'Chưa có đơn nghỉ phép trong khoảng này.'} />)}
     </>}
     {selected && <LeaveDetail key={selected} id={selected} name={name} onClose={() => setSelected(undefined)} />}
     {canManageTemplates && templatesOpen && <LeaveTemplatesDialog onClose={() => setTemplatesOpen(false)} />}

@@ -1,5 +1,71 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-REVERT-SCHEDULE-CANCELLED-LEAVE — Gỡ phần giải thích và thêm lại ca trên lịch | 2026-12-15 18:30 UTC+07 (Asia/Saigon)
+
+- Hoàn tác phần frontend của `FE-SCHEDULE-CANCELLED-LEAVE-1215` theo yêu cầu. `src/components/staffing/MonthlyScheduleView.tsx` và `src/components/staffing/scheduleMonthData.ts` trở về luồng lịch trước đó. Gỡ hai ca kiểm thử của tính năng và hoàn tác thay đổi fixture riêng trong `tests/work-schedules.spec.ts` và `tests/fixtures/workSchedules.ts`.
+- Bản sửa trạng thái **Đơn nghỉ đã hủy** trong danh sách yêu cầu theo ca thuộc lượt trước. Không thay đổi API hay backend trong lượt hoàn tác này.
+- TypeScript và ESLint đạt. Đã kiểm tra mã và kiểm thử của phần hoàn tác không còn trong frontend.
+
+## FE-SCHEDULE-CANCELLED-LEAVE-1215 — Giải thích ca chưa được xếp lại sau khi hủy đơn nghỉ | 2026-12-15 18:26 UTC+07 (Asia/Saigon)
+
+- Mục lịch sử. Các thay đổi dưới đây đã được hoàn tác theo yêu cầu.
+- `src/components/staffing/scheduleMonthData.ts` và `src/components/staffing/MonthlyScheduleView.tsx` đối chiếu ca đã hủy trong tháng với yêu cầu nghỉ theo ca và đơn liên kết hủy. Ô lịch và chi tiết ngày hiện trạng thái ca cũ chưa được xếp lại, giờ ca cũ và lý do hủy nếu có. Bỏ ghi chú khi lịch đã công bố có ca thay thế giao với giờ cũ. Số ca chính thức và nút xin nghỉ tiếp tục lấy từ lịch đã công bố.
+- Quản lý có thể dùng **Thêm lại ca** trong màn sửa giờ để điền giờ cũ vào bản đang soạn. Lịch chính thức cập nhật sau khi Quản lý công bố qua luồng hiện có. Giữ kiểm tra ca đã bắt đầu, ca trùng, nghỉ phép, giới hạn giờ và xác nhận công bố.
+- Phạm vi frontend. Dùng các GET hiện có `staffing/shifts?from&to`, `staffing/leaves?from&to`, `staffing/shift-change-requests?page&pageSize&status=APPROVED`, `staffing/schedules/{month}` (không body, HTTP 200). Khi Quản lý xác nhận, tiếp tục dùng `PUT staffing/schedules/{month}/draft` (`expectedVersion`, `baseFingerprint`, `slots`, `reason`) và `POST staffing/schedules/{month}/publish` (`revisionId`, `expectedVersion`, `allowClosure`, `reason`), HTTP 200 khi thành công. Giữ DTO, token và ProblemDetails.
+- `tests/work-schedules.spec.ts` kiểm tra Cán bộ thấy lý do nhưng ca cũ không được tính làm việc, Quản lý điền lại giờ cũ, xác nhận công bố và thấy lịch đã có hai ca. `tests/fixtures/workSchedules.ts` trả đúng tháng của bản nháp. Build, TypeScript và ESLint đạt. Playwright báo 5 ca riêng biệt đạt với HTTP mô phỏng qua hai lượt. Lượt đầu 4 đạt, 1 lỗi vì fixture trả nhầm tháng; ca đó đạt khi chạy lại. Hai tiến trình dừng sau khi in kết quả vì chưa tự thoát. Chưa công bố ca thật hay triển khai.
+
+## FE-LINKED-SHIFT-LEAVE-STATUS-1215 — Hiển thị đúng trạng thái đơn nghỉ liên kết | 2026-12-15 18:14 UTC+07 (Asia/Saigon)
+
+- `src/components/staffing/ShiftChangesView.tsx` đối chiếu các yêu cầu `APPROVED` trong trang với đơn nghỉ theo `leaveId`. Thẻ ở **Nghỉ phép cá nhân** và **Duyệt nghỉ phép** hiện **Đơn nghỉ đã hủy** nếu đơn liên kết `CANCELLED`, kèm lý do hủy nếu có. Lần duyệt yêu cầu vẫn có trong lịch sử thẻ. Khi thiếu hoặc không đọc được đơn, thẻ hiện chưa xác minh. Nút Làm mới tải lại danh sách và đơn liên kết. Bộ lọc tiếp tục theo trạng thái của yêu cầu.
+- Phạm vi frontend. Dùng `GET /api/v1/staffing/shift-change-requests` và `GET /api/v1/staffing/leaves/{id}` (HTTP 200, không body), DTO, ProblemDetails và token hiện có. Phản hồi lỗi chi tiết được hiển thị là chưa xác minh. Không có thao tác xóa dữ liệu.
+- `tests/fixtures/workSchedules.ts` mô phỏng việc tạo đơn nghỉ khi duyệt yêu cầu. `tests/work-schedules.spec.ts` kiểm tra ca 22/12 đổi từ đã duyệt sang đơn nghỉ đã hủy sau khi làm mới, xử lý 404 của đơn liên kết, quyền hủy và thao tác duyệt/từ chối. Build frontend và ESLint đạt. 4 ca Playwright báo đạt, 0 lỗi với HTTP mô phỏng. Tiến trình dừng sau khi in kết quả từng ca vì chưa tự thoát. Chưa triển khai hay kiểm tra dữ liệu thật của ngày 22/12.
+
+## FE-MANAGER-HIDE-SCHEDULE-SHIFT-LEAVE-1215 — Ẩn yêu cầu nghỉ theo ca khỏi Lịch ca làm | 2026-12-15 18:00 UTC+07 (Asia/Saigon)
+
+- `src/components/staffing/StaffingView.tsx` bỏ tab **Yêu cầu nghỉ theo ca** khỏi Lịch ca làm của Quản lý. Danh sách, bộ lọc, duyệt và từ chối nằm tại **Duyệt nghỉ phép → Yêu cầu nghỉ theo ca**. Link cũ `/manager?section=shifts&view=changes` chuyển sang `/manager?section=leaves&view=changes`. `src/pages/manager/ManagerPage.tsx` xóa `view=changes` khi rời mục hiện tại để mở lại Lịch ca làm bình thường.
+- `src/lib/api/notifications.ts` và `src/components/notifications/HeaderAnnouncementTicker.tsx` mở danh sách tại Duyệt nghỉ phép từ thông báo. Phạm vi frontend. Giữ DTO, ProblemDetails và token. `GET /api/v1/staffing/shift-change-requests?page&pageSize&status` không body và `POST /api/v1/staffing/shift-change-requests/{id}/decision` nhận `{ decision, reason }`, trả HTTP 200 khi thành công.
+- `tests/work-schedules.spec.ts` kiểm tra đường dẫn cũ, điều hướng từ thông báo, ba tab lịch, duyệt và từ chối. Playwright báo 4 ca đạt, 0 lỗi với HTTP mô phỏng. Tiến trình dừng sau khi in kết quả từng ca vì chưa tự thoát. Build frontend và ESLint đạt. Vite còn cảnh báo annotation của thư viện phụ thuộc và kích thước chunk. Chưa triển khai.
+
+## FE-MANAGER-SHIFT-LEAVE-TAB-1215 — Thêm tab yêu cầu nghỉ theo ca vào Duyệt nghỉ phép | 2026-12-15 17:43 UTC+07 (Asia/Saigon)
+
+- `src/components/staffing/StaffingView.tsx` thêm **Yêu cầu nghỉ theo ca** sau **Hạn mức nghỉ phép** ở màn Quản lý. Tab dùng danh sách và thao tác hiện có, mở trực tiếp qua `/manager?section=leaves&view=changes`. Quản lý tiếp tục có thể truy cập từ Lịch ca làm.
+- Phạm vi frontend. `GET /api/v1/staffing/shift-change-requests?page&pageSize&status` (không body) và `POST /api/v1/staffing/shift-change-requests/{id}/decision` (`{ decision, reason }`) tiếp tục dùng hợp đồng hiện có, HTTP 200 khi thành công. Quyền, DTO, ProblemDetails và token giữ nguyên.
+- `tests/work-schedules.spec.ts` kiểm tra thứ tự bốn tab, mở tab ở 390px, duyệt từ đường dẫn mới và luồng từ chối hiện có. Build và ESLint đạt. Playwright báo 3 ca đạt, 0 lỗi với HTTP mô phỏng. Tiến trình dừng sau khi in kết quả từng ca vì chưa tự thoát. Chưa triển khai.
+
+## FE-HIDE-SHIFT-REQUEST-TABS-1215 — Bỏ vị trí trùng của yêu cầu nghỉ theo ca | 2026-12-15 17:41 UTC+07 (Asia/Saigon)
+
+- `src/components/staffing/StaffingView.tsx`, `src/components/staffing/LeaveRequestsView.tsx` và `src/pages/officer/OfficerPage.tsx`: Lịch ca làm của Cán bộ mở thẳng lịch tháng. Danh sách yêu cầu nằm tại Nghỉ phép cá nhân. Link cũ `?section=shifts&view=changes` chuyển sang `?section=leaves&view=changes`. Cán bộ có quyền đọc vẫn xem được danh sách, còn thao tác gửi/hủy theo quyền hiện có.
+- `src/lib/api/notifications.ts` và `src/components/notifications/HeaderAnnouncementTicker.tsx` điều hướng thông báo của Cán bộ về Nghỉ phép cá nhân. Màn Duyệt nghỉ phép của Quản lý trong mã hiện có đã gồm đúng ba tab Đơn nghỉ phép, Thống kê nghỉ phép, Hạn mức nghỉ phép. Quản lý tiếp tục xử lý yêu cầu nghỉ theo ca trong Lịch ca làm.
+- `tests/work-schedules.spec.ts` kiểm tra danh sách, link cũ, quyền thao tác và ba tab của Quản lý. `tests/ui-sweep-detail-1128.spec.ts` rà bố cục lịch và nghỉ phép ở 1440px và 390px. Tổng cộng 7 ca Playwright báo đạt, 0 lỗi với HTTP mô phỏng. Tiến trình dừng sau khi in kết quả từng ca vì chưa tự thoát. Build, TypeScript và ESLint đạt. Vite còn cảnh báo annotation trong thư viện phụ thuộc và kích thước chunk.
+- Phạm vi frontend. `GET /api/v1/staffing/shift-change-requests?page&pageSize&status` vẫn trả HTTP 200, không body. Hợp đồng DTO, ProblemDetails và token giữ nguyên. Chưa triển khai.
+
+## FE-LEAVE-QUOTA-EXISTING-API-1215 — Dùng API hiện có và giải thích hạn mức theo ca | 2026-12-15 17:34 UTC+07 (Asia/Saigon)
+
+- `src/lib/api/staffing.ts`, `src/lib/leaveDayEstimate.ts`, `src/components/staffing/LeaveQuotaPanels.tsx` và `src/components/staffing/LeaveDaysTable.tsx` bỏ phụ thuộc endpoint chuyên biệt đã bị gỡ. FE lấy ca từ `GET /api/v1/staffing/shifts?from&to`, xác minh ca đã hủy nếu có qua `GET /api/v1/staffing/leaves?from&to` và `GET /api/v1/staffing/shift-change-requests?page&pageSize&status=APPROVED`. Các GET trả 200, không body. Thống kê vẫn đối chiếu theo `leaveId` và dùng chi tiết đơn hiện có khi thiếu bản ghi.
+- FE giữ ca đã hủy trong căn cứ dự kiến nếu đơn nghỉ liên kết còn `APPROVED`, đúng cách backend hiện tại tính hạn mức. Khi đơn đã hủy và chỉ còn một ca hợp lệ, giao diện cho biết ca còn lại tính 1 ngày và vẫn hiện số dư tháng. `src/components/staffing/ShiftChangesView.tsx` hiện lý do chi tiết từ `400 schedule.quota_exceeded` và giữ nội dung đã nhập. `POST /api/v1/staffing/shift-change-requests` vẫn gửi `{ shiftId, expectedVersion, reason }`, thành công HTTP 200. Giữ DTO, ProblemDetails và token. Thay đổi chỉ ở frontend.
+- `tests/holiday-quota.spec.ts`, `tests/work-schedules.spec.ts`, `tests/fixtures/workSchedules.ts` kiểm tra cả trường hợp đơn liên kết còn hiệu lực (0,5 ngày) và đã hủy (1 ngày, backend mô phỏng từ chối, form giữ lý do), cùng các luồng thống kê. Playwright báo 8 ca đạt, 0 lỗi với HTTP mô phỏng. Build frontend và ESLint đạt. Vite còn cảnh báo annotation của thư viện phụ thuộc và kích thước chunk. Chưa xác minh dữ liệu thật hay triển khai.
+
+## LEAVE-QUOTA-CANCELLED-SHIFT-1215 — Tính đúng 0,5 ngày khi nghỉ ca còn lại | 2026-12-15 17:29 UTC+07 (Asia/Saigon)
+
+- Mục lịch sử. Cách tích hợp bên dưới đã được thay thế bằng mục `FE-LEAVE-QUOTA-EXISTING-API-1215` sau khi chủ dự án gỡ phần backend của bản sửa trước.
+- `src/lib/api/staffing.ts`, `src/components/staffing/LeaveQuotaPanels.tsx` và `src/components/staffing/LeaveDaysTable.tsx` đọc chung căn cứ từ `GET /api/v1/staffing/shifts/leave-quota?from&to` (200 `OfficerShift[]`, không body). Dữ liệu ca chỉ làm căn cứ hạn mức không được thêm vào danh sách xin nghỉ hoặc cộng vào giờ làm được nghỉ. Giữ DTO ca, ProblemDetails và token hiện có. FE và Workflow cần triển khai đồng bộ.
+- `tests/fixtures/workSchedules.ts`, `tests/holiday-quota.spec.ts`, `tests/work-schedules.spec.ts` kiểm tra riêng dữ liệu ca để chọn và ca để tính hạn mức. Ca hồi quy xác nhận còn 0,5 ngày, chọn được ca chiều và gửi đúng `shiftId` cùng `expectedVersion`.
+- Build frontend và ESLint đạt. Có 7 ca Playwright riêng biệt báo đạt với HTTP mô phỏng qua hai lượt. Lượt đầu 6 đạt, 1 lỗi vì locator dùng sai nhãn nút; ca đó báo đạt khi chạy lại. Tiến trình hai lượt được dừng sau khi in kết quả từng ca vì chưa tự thoát. Vite còn cảnh báo annotation trong dependency và kích thước chunk. Chưa xác minh trên môi trường triển khai.
+
+## FE-LEAVE-STATS-RECONCILE-1215 — Đối soát đơn nghỉ và giờ nghỉ theo ca | 2026-12-15 16:58 UTC+07 (Asia/Saigon)
+
+- `src/components/staffing/LeaveDaysTable.tsx`, `src/components/staffing/LeaveStatisticsView.tsx` và `src/lib/api/workSchedules.ts` dùng chung dữ liệu chi tiết cho thẻ, bảng và biểu đồ. Giờ nghỉ trọn ngày lấy theo lịch ca trong kỳ, bỏ giờ ngoài ca và gộp khoảng trùng. Ngày trọn ngày thiếu lịch hiển thị thiếu dữ liệu, chưa cộng giờ. Ngày nghỉ dùng số ca được nghỉ theo quy tắc 0,5 hoặc 1 ngày.
+- Đối soát yêu cầu theo ca đã duyệt bằng `leaveId`; lấy ca gốc của yêu cầu để tính giờ nghỉ sau khi ca đã bị hủy vì duyệt nghỉ. Đơn liên kết đã hủy được báo riêng và không tính. Khi đơn liên kết vắng trong danh sách, kiểm tra API chi tiết; nếu không tìm thấy thì báo chưa xác minh và chưa tính. Khi tải lỗi, FE có nút thử lại và chưa hiện số liệu đã duyệt.
+- FE dùng các API hiện có (GET, không body): `/api/v1/staffing/leaves/statistics?year&month&officerId`, `/api/v1/staffing/leaves?from&to`, `/api/v1/staffing/shifts?from&to`, `/api/v1/staffing/shift-change-requests?page&pageSize&status=APPROVED` và `/api/v1/staffing/leaves/{id}`. Thành công HTTP 200. API chi tiết trả 404 được hiển thị là chưa xác minh. Giữ DTO, ProblemDetails và cơ chế token hiện có. Không thay đổi backend.
+- Build frontend (gồm TypeScript) và ESLint đạt. Vite còn cảnh báo annotation của thư viện phụ thuộc và kích thước chunk. `tests/work-schedules.spec.ts` có 5 ca Playwright báo đạt, 0 lỗi với HTTP mô phỏng, gồm đơn liên kết ở trang sau, kiểm tra chi tiết khi thiếu trong danh sách, đơn đã hủy, giờ ca khác mặc định, chọn kỳ và lỗi tải. Tiến trình Playwright được dừng sau khi đã in kết quả từng ca vì chưa tự thoát. Chưa đối chiếu dữ liệu thật của tài khoản trong ảnh.
+
+## FE-OFFICER-LEAVE-STATS-1215 — Thu gọn Thống kê nghỉ phép của Cán bộ | 2026-12-15 16:39 UTC+07 (Asia/Saigon)
+
+- `src/components/staffing/LeaveStatisticsView.tsx` bỏ hàng tổng số yêu cầu, chờ duyệt, từ chối và đã hủy trên màn Cán bộ. `src/components/staffing/LeaveDaysTable.tsx` ẩn tiêu đề khỏi giao diện, bỏ số dòng và câu mô tả trên bảng. Trình đọc màn hình vẫn nhận tên bảng. Ba thẻ số liệu đã duyệt, bộ lọc và bảng chi tiết vẫn hiển thị. Màn Quản lý tiếp tục hiển thị phần tổng hợp và tiêu đề bảng.
+- Frontend tiếp tục dùng `GET /api/v1/staffing/leaves/statistics?year&month` và `GET /api/v1/staffing/leaves?from&to` (HTTP 200, không body), với DTO, ProblemDetails và token hiện có.
+- `tests/work-schedules.spec.ts` xác minh phần bị ẩn, ba thẻ đã duyệt, dữ liệu trong bảng Cán bộ và phần tổng hợp của Quản lý. Playwright với HTTP mô phỏng báo 3 đạt và 1 lỗi ở lượt đầu. Ca Cán bộ báo đạt khi chạy lại sau khi sửa kỳ vọng thứ tự menu theo mục Lịch ngày nghỉ đã có. Hai lượt được dừng sau khi đã in kết quả từng ca vì tiến trình chưa thoát. Lượt chạy rộng hơn dừng sau khi một ca kiểm tra bố cục trang Nghỉ phép cá nhân hết thời gian chờ.
+- ESLint và build frontend (gồm TypeScript) đạt. Vite báo cảnh báo annotation trong thư viện phụ thuộc và kích thước chunk. Chưa xác minh trên môi trường triển khai.
+
 ## FE-DISPATCH-REFRESH-1215 — Đặt lại vị trí và sửa Làm mới ở Điều phối hồ sơ | 2026-12-15 00:23:29 UTC+07 (Asia/Saigon)
 
 - `src/components/staffing/DispatchView.tsx` đặt **Làm mới** ngay sau **Tất cả trạng thái**. Trên màn hẹp, ô tìm kiếm nằm hàng trên, bộ lọc trạng thái và nút làm mới nằm cùng hàng dưới.

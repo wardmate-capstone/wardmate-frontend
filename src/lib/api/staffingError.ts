@@ -114,12 +114,28 @@ export const isQuotaExceeded = (error: unknown) => ['staffing.quota_exceeded', '
 export function leaveQuotaWarning(error: unknown): string {
   if (!isQuotaExceeded(error)) return '';
   const title = errorData(error).data?.title;
-  const period = typeof title === 'string' ? title.match(/^Tổng số ngày nghỉ (tháng \d{2}\/\d{4}|năm \d{4})/)?.[1] : undefined;
-  return period ? `Bạn đã vượt hạn mức nghỉ phép ${period}.` : 'Bạn đã vượt hạn mức nghỉ phép.';
+  if (typeof title === 'string' && /^Tổng số ngày nghỉ tháng /i.test(title)) return 'Không đủ hạn mức nghỉ phép trong tháng.';
+  if (typeof title === 'string' && /^Tổng số ngày nghỉ năm /i.test(title)) return 'Không đủ hạn mức nghỉ phép trong năm.';
+  return 'Không đủ hạn mức nghỉ phép.';
+}
+
+export function leaveActionError(error: unknown): string {
+  const { status, code } = errorData(error);
+  const quota = leaveQuotaWarning(error);
+  if (quota) return quota;
+  if (code === 'schedule.changed' || code === 'staffing.version_or_status') return 'Đơn hoặc ca làm đã thay đổi. Hãy tải lại.';
+  if (code === 'leave.no_scheduled_shift' || code === 'staffing.no_scheduled_shift') return 'Khoảng nghỉ có ngày chưa được xếp ca.';
+  if (status === 403) return 'Bạn không có quyền thực hiện thao tác này.';
+  if (status === 404) return 'Không tìm thấy đơn nghỉ.';
+  if (status === 400 || status === 422) return 'Kiểm tra lại thời gian và lý do nghỉ.';
+  if (status === 409) return 'Thông tin đã thay đổi. Hãy tải lại.';
+  return 'Chưa thực hiện được thao tác. Vui lòng thử lại.';
 }
 
 /** Nội dung dành cho form nghỉ phép, dùng mã để chọn câu tiếng Việt. */
 export function leaveFormError(error: unknown): string {
+  const quota = leaveQuotaWarning(error);
+  if (quota) return quota;
   if (!axios.isAxiosError(error)) return staffingError(error);
   const { status, code } = errorData(error);
   if (status === 403 || status === 404) return staffingError(error);

@@ -135,7 +135,9 @@ for (const width of widths) {
       await check(page, 'officer-shifts-month', width, report);
     });
     await step('officer-shift-change', report, async () => {
-      await page.getByRole('button', { name: 'Yêu cầu nghỉ theo ca', exact: true }).click({ timeout: 10_000 });
+      await expect(page.getByRole('button', { name: 'Yêu cầu nghỉ theo ca', exact: true })).toHaveCount(0);
+      await page.goto('/officer?section=leaves&view=changes');
+      await expect(page.getByRole('button', { name: 'Yêu cầu nghỉ theo ca', exact: true })).toHaveAttribute('aria-pressed', 'true');
       await check(page, 'officer-shift-requests', width, report);
     });
     await step('officer-leave-create', report, async () => {

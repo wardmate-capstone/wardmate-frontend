@@ -53,6 +53,7 @@ export const ManagerPage: React.FC = () => {
       const next = new URLSearchParams(prev);
       next.set('section', section);
       next.delete('applicationId');
+      if (prev.get('section') !== section && next.get('view') === 'changes') next.delete('view');
       return next;
     });
   };

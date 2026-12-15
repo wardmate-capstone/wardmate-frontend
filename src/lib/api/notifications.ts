@@ -84,7 +84,7 @@ export function resolveNotificationUrl(
     const home = isManager ? '/manager' : isOfficer ? '/officer' : '/citizen';
     if (!isManager && !isOfficer) return home;
     // Xin nghỉ theo ca (1207): "Có đơn xin nghỉ theo ca cần xem xét." / "Đơn xin nghỉ theo ca đã có kết quả."; giữ "đổi giờ ca" cho thông báo cũ.
-    if (notification.content?.includes('nghỉ theo ca') || notification.content?.includes('đổi giờ ca')) return `${home}?section=shifts&view=changes`;
+    if (notification.content?.includes('nghỉ theo ca') || notification.content?.includes('đổi giờ ca')) return `${home}?section=leaves&view=changes`;
     if (notification.content?.includes('đơn nghỉ')) return `${home}?section=leaves`;
     return `${home}?section=shifts&view=month`;
   }

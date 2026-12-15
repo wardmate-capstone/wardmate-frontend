@@ -159,7 +159,17 @@ export async function mockWorkSchedules(page: Page, manager = false) {
       if (!value) return fail('schedule.not_found', 404);
       if (value.status !== 'PENDING') return fail('schedule.changed');
       Object.assign(value, { status: body.decision, decisionReason: body.reason, decidedBy: manager ? ids.manager : ids.officer, decidedAtUtc: '2026-11-06T02:30:00Z' });
-      if (body.decision === 'APPROVED') { state.cancelledShifts.push(String(value.shiftId)); state.slots = state.slots.filter(s => s.shiftId !== value.shiftId); value.leaveId = ids.leave; }
+      if (body.decision === 'APPROVED') {
+        state.cancelledShifts.push(String(value.shiftId));
+        state.slots = state.slots.filter(s => s.shiftId !== value.shiftId);
+        value.leaveId = ids.leave;
+        state.submitted = true;
+        state.status = 'APPROVED';
+        state.leaveVersion = 1;
+        state.startsAtUtc = String(value.originalStart);
+        state.endsAtUtc = String(value.originalEnd);
+        state.reason = String(value.reason);
+      }
       return ok(value);
     }
     if (path.endsWith('/shifts')) return ok(state.slots.map(s => ({ id: s.shiftId, officerId: s.officerId, wardCode: 'P01', startsAtUtc: s.startsAt, endsAtUtc: s.endsAt, version: s.shiftVersion })));

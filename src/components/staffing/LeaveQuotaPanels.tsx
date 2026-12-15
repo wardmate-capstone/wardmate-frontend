@@ -1,11 +1,10 @@
 import { Warning } from '@phosphor-icons/react';
-import { Badge, Skeleton } from '@/components/ui';
-import { staffingApi } from '@/lib/api/staffing';
-import { staffingError } from '@/lib/api/staffingError';
+import { Skeleton } from '@/components/ui';
 import { formatDays, leaveQuotasApi } from '@/lib/api/leaveQuotas';
 import { addCalendarDays } from '@/lib/calendarRules';
-import { estimateLeaveDays } from '@/lib/leaveDayEstimate';
+import { estimateLeaveDays, loadLeaveQuotaSchedule } from '@/lib/leaveDayEstimate';
 import { calendarDate, scheduleDay } from '@/lib/scheduleCalendar';
+import { durationText } from '@/lib/leavePeriod';
 import { vietnamLocal } from '@/lib/staffingValidation';
 import { useStaffAccess, useStaffQuery } from './shared';
 
@@ -25,95 +24,81 @@ export function quotaTone(limit: number | null, remaining: number | null): Quota
   return { variant: 'success', label: 'Còn hạn mức' };
 }
 
-/**
- * Khung "trước khi gửi" trong các form xin nghỉ của cán bộ: số ngày dự kiến theo lịch làm thực tế,
- * hạn mức còn lại từng tháng/năm (BE) và cảnh báo khả năng vượt. Không chặn gửi; BE quyết định.
- */
-export function LeaveQuotaPreview({ startsAt, endsAt, serverWarning }: { startsAt?: string; endsAt?: string; serverWarning?: string }) {
-  const { user } = useStaffAccess();
+export type QuotaPeriod = { startsAt?: string; endsAt?: string };
+
+export function useLeaveQuotaAssessment({ startsAt, endsAt }: QuotaPeriod, decidingOfficerId?: string, requireActiveShift = false) {
+  const { user, manager, can } = useStaffAccess();
+  const officerId = decidingOfficerId ?? user?.id;
+  const approval = decidingOfficerId !== undefined;
   const start = startsAt ? Date.parse(startsAt) : NaN, end = endsAt ? Date.parse(endsAt) : NaN;
-  const valid = Number.isFinite(start) && Number.isFinite(end) && end > start && end - start <= 93 * 86400000;
+  const valid = Boolean(officerId) && Number.isFinite(start) && Number.isFinite(end) && end > start
+    && end - start <= 93 * 86400000 && (!approval || (manager && can('workflow.staffing.manage')));
   const firstDay = valid ? scheduleDay(new Date(start).toISOString()) : '';
   const lastDay = valid ? scheduleDay(new Date(end - 1).toISOString()) : '';
-  const from = valid ? new Date(Date.parse(`${firstDay}T00:00:00+07:00`)).toISOString() : '';
-  const to = valid ? new Date(Date.parse(`${addCalendarDays(lastDay, 1)}T00:00:00+07:00`)).toISOString() : '';
-  const shifts = useStaffQuery(['leave-quota-preview', 'shifts', from, to], signal => staffingApi.shifts(from, to, signal), valid);
+  const from = valid ? new Date(Date.parse(firstDay + 'T00:00:00+07:00')).toISOString() : '';
+  const to = valid ? new Date(Date.parse(addCalendarDays(lastDay, 1) + 'T00:00:00+07:00')).toISOString() : '';
   const months: string[] = [];
-  if (valid) for (let day = firstDay; day <= lastDay; day = addCalendarDays(day, 1)) if (!months.includes(day.slice(0, 7))) months.push(day.slice(0, 7));
-  const balances = useStaffQuery(['leave-quota', 'my-months', months.join(',')],
-    signal => Promise.all(months.map(m => leaveQuotasApi.my({ year: Number(m.slice(0, 4)), month: Number(m.slice(5, 7)) }, signal))), valid && months.length > 0);
-  if (!valid) return null;
-  const own = shifts.data?.filter(s => !s.cancelledAtUtc && s.officerId.toLowerCase() === user?.id.toLowerCase())
-    .map(s => ({ startsAt: s.startsAtUtc, endsAt: s.endsAtUtc }));
-  const estimate = own ? estimateLeaveDays(new Date(start).toISOString(), new Date(end).toISOString(), own) : undefined;
-  const configured = balances.data?.filter(b => b.isQuotaConfigured) ?? [];
-  const yearTotals = new Map<number, number>();
-  for (const [key, value] of Object.entries(estimate?.byMonth ?? {})) {
-    const year = Number(key.slice(0, 4));
-    yearTotals.set(year, (yearTotals.get(year) ?? 0) + value);
+  if (valid) for (let day = firstDay; day <= lastDay; day = addCalendarDays(day, 1)) {
+    if (!months.includes(day.slice(0, 7))) months.push(day.slice(0, 7));
   }
+  const schedule = useStaffQuery(['leave-quota-preview', from, to, officerId, approval],
+    signal => loadLeaveQuotaSchedule(from, to, officerId!, !approval, signal), valid);
+  const balances = useStaffQuery(['leave-quota', 'preview-balances', officerId, approval, ...months], signal =>
+    Promise.all(months.map(async key => {
+      const period = { year: Number(key.slice(0, 4)), month: Number(key.slice(5, 7)) };
+      if (!approval) return leaveQuotasApi.my(period, signal);
+      return (await leaveQuotasApi.ward(period, signal)).officers.find(row => row.officerId.toLowerCase() === officerId?.toLowerCase());
+    })), valid);
+  const scheduleReady = valid && schedule.isSuccess && !schedule.isFetching;
+  const ready = scheduleReady && balances.isSuccess && !balances.isFetching;
+  const estimate = scheduleReady && schedule.data
+    ? estimateLeaveDays(new Date(start).toISOString(), new Date(end).toISOString(), schedule.data.shifts, schedule.data.existing) : undefined;
+  const rows = ready ? balances.data?.flatMap((balance, index) => balance ? [{ key: months[index], balance }] : []) ?? [] : [];
+  const monthly = rows.filter(row => row.balance.isQuotaConfigured).map(({ key, balance }) => ({
+    label: 'Tháng ' + balance.month + '/' + balance.year,
+    limit: balance.maxMonthlyDays, approved: balance.monthlyApprovedDays, pending: balance.monthlyPendingDays,
+    remaining: balance.monthlyRemainingDays, requested: estimate?.byMonth[key] ?? 0,
+  }));
+  const yearly = [...new Map(rows.filter(row => row.balance.isQuotaConfigured).map(({ balance }) => [balance.year, balance])).values()]
+    .map(balance => ({
+      label: 'Năm ' + balance.year,
+      limit: balance.maxYearlyDays, approved: balance.yearlyApprovedDays, pending: balance.yearlyPendingDays,
+      remaining: balance.yearlyRemainingDays,
+      requested: Object.entries(estimate?.byMonth ?? {}).reduce((sum, [key, value]) => sum + (Number(key.slice(0, 4)) === balance.year ? value : 0), 0),
+    }));
+  const exceeds = (row: (typeof monthly)[number]) => row.limit !== null
+    && row.approved + (approval ? 0 : row.pending) + row.requested > row.limit;
+  const missing = requireActiveShift && scheduleReady && schedule.data
+    ? estimateLeaveDays(new Date(start).toISOString(), new Date(end).toISOString(), schedule.data.activeShifts).days.find(day => day.covered === 0)
+    : undefined;
+  const warning = missing ? `Ngày ${calendarDate(missing.date)} chưa có ca làm trong khoảng nghỉ.`
+    : yearly.some(exceeds) ? 'Không đủ hạn mức nghỉ phép trong năm.'
+    : monthly.some(exceeds) ? 'Không đủ hạn mức nghỉ phép trong tháng.' : undefined;
+  const scheduledMinutes = scheduleReady && schedule.data ? schedule.data.shifts.reduce((sum, shift) =>
+    sum + Math.max(0, Math.min(end, Date.parse(shift.endsAt)) - Math.max(start, Date.parse(shift.startsAt))) / 60000, 0) : 0;
+  const reserved = !warning && approval && [...monthly, ...yearly].some(row =>
+    row.limit !== null && row.remaining === 0 && row.pending > 0);
+  return { valid, estimate, monthly, yearly, warning, reserved, scheduledMinutes, loading: valid && (schedule.isFetching || balances.isFetching),
+    unavailable: schedule.isError || balances.isError || (ready && rows.length < months.length) };
+}
 
-  let warning = serverWarning;
-  let remaining: string | undefined;
-  if (!warning && estimate && !balances.isError) {
-    for (const balance of configured) {
-      const { year, month, yearlyRemainingDays, monthlyRemainingDays } = balance;
-      const requested = estimate.byMonth[`${year}-${String(month).padStart(2, '0')}`] ?? 0;
-      if (yearlyRemainingDays !== null && (yearTotals.get(year) ?? 0) > yearlyRemainingDays) {
-        warning = `Số ngày xin nghỉ vượt hạn mức còn lại của năm ${year}.`;
-        break;
-      }
-      if (monthlyRemainingDays !== null && requested > monthlyRemainingDays) {
-        warning = monthlyRemainingDays <= 0
-          ? `Bạn đã hết hạn mức nghỉ phép tháng ${month}/${year}.`
-          : `Bạn xin nghỉ ${days(requested)} nhưng chỉ còn ${days(monthlyRemainingDays)} phép trong tháng ${month}/${year}.`;
-        break;
-      }
-    }
-    const monthly = configured[0]?.monthlyRemainingDays;
-    if (months.length === 1 && monthly != null) remaining = `Còn ${days(monthly)} phép trong tháng.`;
-  }
-
-  const balanceText = remaining ?? (configured.length === 0 ? 'Kỳ nghỉ này chưa áp dụng hạn mức.' : undefined);
-  return <section aria-label="Hạn mức nghỉ phép dự kiến" className={`space-y-1 rounded-lg border px-3 py-2.5 text-sm ${warning ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-slate-50'}`}>
-    <div role="status">
-      {estimate ? <p className="font-semibold text-slate-900">Số ngày nghỉ dự kiến tính vào hạn mức: <span className="tabular-nums">{days(estimate.total)}</span></p>
-        : shifts.isPending ? <p className="text-slate-600">Đang tính số ngày nghỉ…</p> : null}
-      {shifts.isError || balances.isError ? <p className="text-slate-600">Chưa tải đủ dữ liệu hạn mức. Hệ thống sẽ kiểm tra khi nhận đơn.</p>
-        : balances.isPending && estimate ? <p className="text-slate-600">Đang tải hạn mức…</p>
-        : !warning && estimate && balanceText && <p className="text-slate-600">{balanceText}</p>}
-    </div>
-    {warning && <p role="alert" className="flex items-start gap-2 text-amber-950"><Warning size={16} className="mt-0.5 shrink-0" aria-hidden="true" />{warning}</p>}
-    {estimate && estimate.unscheduled.length > 0 && <p className="text-xs text-slate-700">Chưa có ca làm ngày {calendarDate(estimate.unscheduled[0])}{estimate.unscheduled.length > 1 ? ' và ' + (estimate.unscheduled.length - 1) + ' ngày khác' : ''}.</p>}
+export function LeaveQuotaPreview({ assessment, serverWarning, showHours = false }: {
+  assessment: ReturnType<typeof useLeaveQuotaAssessment>; serverWarning?: string; showHours?: boolean;
+}) {
+  if (!assessment.valid) return null;
+  const { estimate, monthly, yearly, warning, reserved, loading, unavailable } = assessment;
+  const message = serverWarning || warning;
+  return <section aria-label="Hạn mức nghỉ phép dự kiến" className="space-y-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm">
+    {estimate && <p className="font-semibold">Tính vào hạn mức: {days(estimate.total)}{showHours && assessment.scheduledMinutes > 0 ? ` · ${durationText(Math.round(assessment.scheduledMinutes))} theo lịch ca` : ''}</p>}
+    {loading && <Skeleton className="h-5 w-full" />}
+    {unavailable && <p role="status" className="text-slate-600">Chưa kiểm tra được hạn mức.</p>}
+    {[...monthly, ...yearly].filter(row => row.limit !== null).map(row => <div key={row.label} className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs tabular-nums text-slate-600">
+      <span className="font-semibold text-slate-800">{row.label}</span><span>Hạn mức {days(row.limit!)}</span>
+      <span>Đã duyệt {days(row.approved)}</span><span>Chờ {days(row.pending)}</span>
+      {row.remaining !== null && <span className="font-medium text-slate-800">Bạn còn {days(row.remaining)} phép trong {row.label.startsWith('Tháng') ? 'tháng' : 'năm'}.</span>}
+    </div>)}
+    {reserved && !message && <p className="text-slate-600">Phần đang chờ chưa trừ vào hạn mức khi duyệt đơn này.</p>}
+    {message && <p role="alert" className="flex items-center gap-2 text-red-800"><Warning size={16} className="shrink-0" aria-hidden="true" />{message}</p>}
   </section>;
 }
 
-/** Manager xem nhanh hạn mức của cán bộ khi duyệt đơn (dùng chung dữ liệu GET /leave-quotas/ward). */
-export function OfficerQuotaInline({ officerId, at, period }: { officerId: string; at: string; period?: { startsAt: string; endsAt: string } }) {
-  const { manager, can } = useStaffAccess();
-  const day = Number.isFinite(Date.parse(at)) ? scheduleDay(at) : '';
-  const year = Number(day.slice(0, 4)), month = Number(day.slice(5, 7));
-  const enabled = manager && can('workflow.staffing.manage') && Boolean(day);
-  const query = useStaffQuery(['leave-quota', 'ward', year, month], signal => leaveQuotasApi.ward({ year, month }, signal), enabled);
-  // Số ngày của đơn đang xem theo ca thực tế của cán bộ (Manager đọc được ca toàn phường).
-  const start = period ? Date.parse(period.startsAt) : NaN, end = period ? Date.parse(period.endsAt) : NaN;
-  const ranged = enabled && Number.isFinite(start) && Number.isFinite(end) && end > start && end - start <= 93 * 86400000;
-  const from = ranged ? new Date(Date.parse(`${scheduleDay(new Date(start).toISOString())}T00:00:00+07:00`)).toISOString() : '';
-  const to = ranged ? new Date(Date.parse(`${addCalendarDays(scheduleDay(new Date(end - 1).toISOString()), 1)}T00:00:00+07:00`)).toISOString() : '';
-  const shifts = useStaffQuery(['leave-quota-preview', 'shifts', from, to], signal => staffingApi.shifts(from, to, signal), ranged);
-  const estimate = ranged && shifts.data ? estimateLeaveDays(new Date(start).toISOString(), new Date(end).toISOString(),
-    shifts.data.filter(s => !s.cancelledAtUtc && s.officerId.toLowerCase() === officerId.toLowerCase()).map(s => ({ startsAt: s.startsAtUtc, endsAt: s.endsAtUtc }))) : undefined;
-  if (!enabled) return null;
-  if (query.isPending) return <Skeleton className="h-16 rounded-xl" />;
-  if (query.isError) return <p className="text-sm text-slate-600">Chưa tải được hạn mức nghỉ phép của cán bộ. {staffingError(query.error)}</p>;
-  const row = query.data.officers.find(o => o.officerId.toLowerCase() === officerId.toLowerCase());
-  if (!row || !row.isQuotaConfigured) return <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">Năm {year} chưa áp dụng hạn mức nghỉ phép cho cán bộ này.</p>;
-  const monthTone = quotaTone(row.maxMonthlyDays, row.monthlyRemainingDays), yearTone = quotaTone(row.maxYearlyDays, row.yearlyRemainingDays);
-  return <section aria-label="Hạn mức nghỉ phép của cán bộ" className="space-y-2 rounded-xl border border-slate-200 p-3 text-sm">
-    <h4 className="font-semibold text-slate-900">Hạn mức nghỉ phép của cán bộ</h4>
-    {estimate && <p className="tabular-nums text-slate-800">Đơn này tính khoảng <strong>{days(estimate.total)}</strong> theo ca thực tế{estimate.days.some(d => d.weight === 0.5) ? ' (ngày có 2 ca, nghỉ 1 ca tính 0,5 ngày)' : ''}.</p>}
-    {([[`Tháng ${month}/${year}`, row.maxMonthlyDays, row.monthlyApprovedDays, row.monthlyPendingDays, row.monthlyRemainingDays, monthTone], [`Năm ${year}`, row.maxYearlyDays, row.yearlyApprovedDays, row.yearlyPendingDays, row.yearlyRemainingDays, yearTone]] as const).map(([label, limit, approved, pending, remaining, tone]) =>
-      <p key={label} className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums"><span className="font-medium text-slate-800">{label}</span><span>Hạn mức {limit === null ? '—' : days(limit)}</span><span>Đã duyệt {days(approved)}</span><span>Đang chờ {days(pending)}</span><span>Còn lại {remaining === null ? '—' : days(remaining)}</span><Badge variant={tone.variant}>{tone.label}</Badge></p>)}
-    <p className="text-xs text-slate-500">Số đang chờ gồm cả đơn đang xem. Khi duyệt, hệ thống kiểm tra lại hạn mức.</p>
-  </section>;
-}

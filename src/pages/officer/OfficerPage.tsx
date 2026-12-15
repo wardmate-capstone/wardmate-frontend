@@ -97,7 +97,7 @@ export const OfficerPage: React.FC = () => {
       next.set('section', section);
       next.delete('applicationId');
       next.delete('date');
-      if (next.get('view') === 'statistics') next.delete('view');
+      if (next.get('view') === 'statistics' || next.get('view') === 'changes') next.delete('view');
       return next;
     });
   };

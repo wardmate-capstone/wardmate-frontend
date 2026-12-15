@@ -188,7 +188,7 @@ export const workScheduleApi = {
   history: (month: string, signal?: AbortSignal) => read(`/schedules/${monthSchema.parse(month)}/history`, z.array(revisionSchema), signal),
   confirm: (month: string, fingerprint: string) => write('post', `/schedules/${monthSchema.parse(month)}/confirm`, { fingerprint: hash.parse(fingerprint) }, z.object({ id: guid, officerId: guid, month: date, fingerprint: hash, confirmedAtUtc: time })),
   // Xin nghỉ theo ca: status tùy chọn; xem tất cả thì bỏ hẳn tham số.
-  changes: (p: number, status?: ShiftChangeStatus, signal?: AbortSignal) => read('/shift-change-requests', page(changeSchema), signal, { page: p, pageSize: 20, ...(status ? { status: z.enum(shiftChangeStatuses).parse(status) } : {}) }),
+  changes: (p: number, status?: ShiftChangeStatus, signal?: AbortSignal, pageSize = 20) => read('/shift-change-requests', page(changeSchema), signal, { page: p, pageSize, ...(status ? { status: z.enum(shiftChangeStatuses).parse(status) } : {}) }),
   // Body chỉ gồm shiftId, expectedVersion (version thật của ca) và lý do; không gửi startsAt/endsAt.
   requestChange: async (input: { shiftId: string; expectedVersion: number; reason: string }) => {
     const body = z.object({ shiftId: guid, expectedVersion: natural, reason }).strict().parse(input);

@@ -55,7 +55,7 @@ export function useStaffQuery<T>(key: readonly unknown[], fn: (signal: AbortSign
   return useQuery({ queryKey: ['staffing', user?.id, user?.wardId, user?.roles.slice().sort().join('|'), user?.permissions.slice().sort().join('|'), ...key], queryFn: ({ signal }) => fn(signal), enabled: Boolean(user) && enabled, retry: false, refetchOnMount: 'always', refetchInterval });
 }
 /** `name`: tra tên cán bộ để diễn giải mã vi phạm giờ làm (DAILY_HOURS_INSUFFICIENT/WEEKLY_HOURS_EXCEEDED). */
-export function useStaffOperation(name?: OfficerNameLookup, describeError = staffingError) {
+export function useStaffOperation(name?: OfficerNameLookup, describeError = staffingError, successMessage = 'Đã lưu thay đổi.') {
   const client = useQueryClient();
   const lock = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -68,7 +68,7 @@ export function useStaffOperation(name?: OfficerNameLookup, describeError = staf
     try {
       const result = await fn();
       if (!readOnly) await refresh(); setReview(false); success?.(result);
-      if (!readOnly) toast.success('Đã lưu thay đổi.');
+      if (!readOnly) toast.success(successMessage);
       return result;
     } catch (e) {
       const status = axios.isAxiosError(e) ? e.response?.status : undefined;
@@ -107,11 +107,12 @@ export function Pager({ page, total, setPage, pageSize = 20 }: { page: number; t
 const SEARCH_THRESHOLD = LIST_SEARCH_THRESHOLD;
 // 'listbox': ô chọn tùy biến (ListSelect) cho lựa chọn cần nhiều dòng thông tin, danh sách nằm trong hộp thoại
 type Field = { name: string; label: string; type?: 'text' | 'textarea' | 'time' | 'datetime-local' | 'select' | 'listbox'; options?: ListSelectOption[]; max?: number; placeholder?: string };
-export function ActionForm({ title, description, fields, validate, beforeSubmit, submit, onClose, children, defaultValues, inline = false, onDirtyChange, submitLabel = 'Xác nhận', submitDisabled = false, describeError }: {
+export function ActionForm({ title, description, fields, validate, beforeSubmit, submit, onClose, children, defaultValues, inline = false, compact = false, onDirtyChange, submitLabel = 'Xác nhận', submitDisabled = false, successMessage = 'Đã lưu thay đổi.', describeError }: {
   title: string; description?: string; fields: Field[]; validate?: (values: Record<string, string>) => string | undefined;
   submit: (values: Record<string, string>) => Promise<unknown>; onClose: () => void; children?: ReactNode; defaultValues?: Record<string, string>;
   beforeSubmit?: () => Promise<boolean>;
   inline?: boolean; onDirtyChange?: (dirty: boolean) => void;
+  compact?: boolean; successMessage?: string;
   /** Nhãn nút lưu (mặc định "Xác nhận") và khóa nút khi chưa có lựa chọn hợp lệ */
   submitLabel?: string; submitDisabled?: boolean;
   /** Thông báo lỗi riêng cho màn hình; trả undefined để dùng thông báo chung. */
@@ -140,7 +141,7 @@ export function ActionForm({ title, description, fields, validate, beforeSubmit,
       if (beforeSubmit && !await beforeSubmit()) return;
       await submit(values);
       await Promise.all(['staffing', 'workflow', 'document-form'].map(key => client.invalidateQueries({ queryKey: [key] })));
-      toast.success('Đã lưu thay đổi.');
+      toast.success(successMessage);
       if (inline) form.reset(values);
       onClose();
     } catch (e) {
@@ -151,7 +152,7 @@ export function ActionForm({ title, description, fields, validate, beforeSubmit,
           for (const [key, messages] of Object.entries(errors)) {
             const name = fields.find(f => f.name.toLowerCase() === key.replace(/^\$\./, '').toLowerCase())?.name;
             if (name && Array.isArray(messages) && typeof messages[0] === 'string') {
-              form.setError(name, { message: messages[0] });
+              form.setError(name, { message: compact ? 'Kiểm tra lại thông tin đã nhập.' : messages[0] });
               pendingFocus.current ??= name;
             }
           }
@@ -168,16 +169,18 @@ export function ActionForm({ title, description, fields, validate, beforeSubmit,
   });
   // Ô nhập dài (textarea có giới hạn) hiện bộ đếm ký tự thay vì ghi "(tối đa … ký tự)" vào nhãn
   const counter = (f: Field) => f.type === 'textarea' && f.max ? <span className="justify-self-end text-xs font-normal tabular-nums text-slate-500" aria-live="polite">{(form.watch(f.name) ?? '').length}/{f.max} ký tự</span> : null;
-  const content = <div className="grid gap-5">{children}<form id={formId} onSubmit={e => void handle(e)} noValidate className={`grid gap-5 ${inline ? 'sm:grid-cols-2' : ''}`}>{fields.map(f => f.type === 'listbox' ? <div key={f.name} className={`grid gap-1.5 text-sm font-semibold text-slate-800 ${inline ? 'sm:col-span-2' : ''}`}>
+  const content = <div className={compact ? 'grid gap-3' : 'grid gap-5'}>{children}<form id={formId} onSubmit={e => void handle(e)} noValidate className={`grid ${compact ? 'gap-3' : 'gap-5'} ${inline ? 'sm:grid-cols-2' : ''}`}>{fields.map(f => f.type === 'listbox' ? <div key={f.name} className={`grid gap-1.5 text-sm font-semibold text-slate-800 ${inline ? 'sm:col-span-2' : ''}`}>
       {/* Không bọc trong <label>: label chuyển cú bấm về nút làm danh sách mở lại khi chọn */}
       <label htmlFor={`${formId}-${f.name}`}>{f.label}<span className="sr-only"> (bắt buộc)</span></label>
       <Controller control={form.control} name={f.name} render={({ field }) => <ListSelect id={`${formId}-${f.name}`} value={field.value ?? ''} onChange={field.onChange} onBlur={field.onBlur} options={f.options ?? []} searchable={(f.options?.length ?? 0) > SEARCH_THRESHOLD} searchPlaceholder="Tìm theo tên…" placeholder={f.placeholder ?? 'Chọn…'} disabled={busy || conflict} invalid={Boolean(form.formState.errors[f.name])} describedBy={form.formState.errors[f.name] ? `${formId}-${f.name}-error` : undefined} />} />
       {form.formState.errors[f.name] && <span id={`${formId}-${f.name}-error`} role="alert" className="text-xs font-medium text-red-700">{form.formState.errors[f.name]?.message}</span>}
     </div> : <label key={f.name} className={`grid gap-1.5 text-sm font-semibold text-slate-800 ${inline && f.type === 'textarea' ? 'sm:col-span-2' : ''}`}>{f.label}<span className="sr-only"> (bắt buộc)</span>
-      {f.type === 'textarea' ? <textarea rows={4} maxLength={f.max ?? 2000} placeholder={f.placeholder} className={`${fieldClass} resize-y font-normal leading-relaxed placeholder:text-slate-400`} disabled={busy || conflict} {...form.register(f.name)} aria-invalid={Boolean(form.formState.errors[f.name])} aria-describedby={form.formState.errors[f.name] ? `${formId}-${f.name}-error` : undefined} /> : f.type === 'select' ? <select className={fieldClass} disabled={busy || conflict} {...form.register(f.name)} aria-invalid={Boolean(form.formState.errors[f.name])} aria-describedby={form.formState.errors[f.name] ? `${formId}-${f.name}-error` : undefined}><option value="">Chọn…</option>{f.options?.map(o => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}</select> : <input type={f.type ?? 'text'} className={fieldClass} disabled={busy || conflict} {...form.register(f.name)} aria-invalid={Boolean(form.formState.errors[f.name])} aria-describedby={form.formState.errors[f.name] ? `${formId}-${f.name}-error` : undefined} />}
+      {f.type === 'textarea' ? <textarea rows={compact ? 2 : 4} maxLength={f.max ?? 2000} placeholder={f.placeholder} className={`${fieldClass} resize-y font-normal leading-relaxed placeholder:text-slate-400`} disabled={busy || conflict} {...form.register(f.name)} aria-invalid={Boolean(form.formState.errors[f.name])} aria-describedby={form.formState.errors[f.name] ? `${formId}-${f.name}-error` : undefined} /> : f.type === 'select' ? <select className={fieldClass} disabled={busy || conflict} {...form.register(f.name)} aria-invalid={Boolean(form.formState.errors[f.name])} aria-describedby={form.formState.errors[f.name] ? `${formId}-${f.name}-error` : undefined}><option value="">Chọn…</option>{f.options?.map(o => <option key={o.value} value={o.value} disabled={o.disabled}>{o.label}</option>)}</select> : <input type={f.type ?? 'text'} className={fieldClass} disabled={busy || conflict} {...form.register(f.name)} aria-invalid={Boolean(form.formState.errors[f.name])} aria-describedby={form.formState.errors[f.name] ? `${formId}-${f.name}-error` : undefined} />}
       {form.formState.errors[f.name] ? <span id={`${formId}-${f.name}-error`} role="alert" className="text-xs font-medium text-red-700">{form.formState.errors[f.name]?.message}</span> : counter(f)}</label>)}{error && <p role="alert" className={`rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 ${inline ? 'sm:col-span-2' : ''}`}>{error}</p>}</form></div>;
   if (inline) return <div className="space-y-3">{content}<div className="flex flex-wrap items-center gap-3"><Button type="submit" form={formId} disabled={busy || conflict || !dirty}>{busy ? 'Đang lưu…' : 'Lưu thông tin nghỉ'}</Button><p className="text-sm text-slate-600" role="status">{dirty ? 'Có thay đổi chưa lưu. Lưu trước khi soạn Word.' : 'Thông tin đã lưu. Bạn có thể tiếp tục soạn Word.'}</p></div></div>;
-  return <Modal open onOpenChange={open => !open && !busy && onClose()} title={title} description={description} footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Đóng</Button><Button type="submit" form={formId} disabled={busy || conflict || submitDisabled}>{busy ? 'Đang lưu…' : submitLabel}</Button></>}>
+  return <Modal open onOpenChange={open => !open && !busy && onClose()} title={title} description={description}
+    headerClassName={compact ? 'px-4 py-3 pr-16' : undefined} bodyClassName={compact ? 'flex-none p-4' : undefined} footerClassName={compact ? 'shrink-0 px-4 py-3' : undefined}
+    footer={<><Button variant="outline" disabled={busy} onClick={onClose}>Đóng</Button><Button type="submit" form={formId} disabled={busy || conflict || submitDisabled}>{busy ? 'Đang lưu…' : submitLabel}</Button></>}>
     {content}
   </Modal>;
 }

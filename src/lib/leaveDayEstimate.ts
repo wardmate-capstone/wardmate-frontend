@@ -1,4 +1,6 @@
 import { addCalendarDays } from './calendarRules';
+import { staffingApi } from './api/staffing';
+import { workScheduleApi } from './api/workSchedules';
 import { scheduleDay } from './scheduleCalendar';
 
 /**
@@ -19,18 +21,78 @@ export type LeaveDayEstimate = {
 };
 
 const dayStart = (day: string) => Date.parse(`${day}T00:00:00+07:00`);
+const asUtc = (value: string) => /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : `${value}Z`;
 
-export function estimateLeaveDays(startsAt: string, endsAt: string, shifts: readonly ShiftInterval[]): LeaveDayEstimate {
+async function loadShiftChanges(status: 'APPROVED' | 'PENDING', signal: AbortSignal) {
+  const pageSize = 100;
+  const first = await workScheduleApi.changes(1, status, signal, pageSize);
+  const items = [...first.items];
+  for (let page = 2; (page - 1) * first.pageSize < first.total; page++) {
+    const result = await workScheduleApi.changes(page, status, signal, pageSize);
+    items.push(...result.items);
+  }
+  return items;
+}
+export const loadApprovedShiftChanges = (signal: AbortSignal) => loadShiftChanges('APPROVED', signal);
+
+export async function loadLeaveQuotaSchedule(from: string, to: string, officerId: string, includePending: boolean, signal: AbortSignal) {
+  const match = (id: string) => id.toLowerCase() === officerId.toLowerCase();
+  // Giới hạn 93 ngày của API áp dụng sau khi mở rộng khoảng đến ranh giới ngày Việt Nam.
+  const ranges = [[from, new Date(Math.min(Date.parse(to), Date.parse(from) + 93 * 86400000)).toISOString()]];
+  if (Date.parse(ranges[0][1]) < Date.parse(to)) ranges.push([ranges[0][1], to]);
+  const [batches, pending] = await Promise.all([
+    Promise.all(ranges.map(([start, end]) => Promise.all([staffingApi.shifts(start, end, signal), staffingApi.leaves(start, end, signal)]))),
+    includePending ? loadShiftChanges('PENDING', signal) : [],
+  ]);
+  const shifts = [...new Map(batches.flatMap(([items]) => items.filter(shift => match(shift.officerId)).map(shift => [shift.id, shift]))).values()];
+  const leaves = batches.flatMap(([, items]) => items).filter(leave => match(leave.officerId));
+  const cancelled = shifts.filter(shift => shift.cancelledAtUtc);
+  const approvedShiftIds = new Set<string>();
+  if (cancelled.length) {
+    const changes = await loadApprovedShiftChanges(signal);
+    const approvedLeaveIds = new Set(leaves.filter(leave => leave.status === 'APPROVED' && leave.officerId.toLowerCase() === officerId.toLowerCase())
+      .map(leave => leave.id.toLowerCase()));
+    for (const change of changes) {
+      if (change.status === 'APPROVED' && change.leaveId && change.officerId.toLowerCase() === officerId.toLowerCase() && approvedLeaveIds.has(change.leaveId.toLowerCase())) {
+        approvedShiftIds.add(change.shiftId.toLowerCase());
+      }
+    }
+  }
+  const included = shifts.filter(shift => !shift.cancelledAtUtc || approvedShiftIds.has(shift.id.toLowerCase()));
+  return {
+    shifts: included.map(shift => ({ startsAt: asUtc(shift.startsAtUtc), endsAt: asUtc(shift.endsAtUtc) })),
+    activeShifts: included.filter(shift => !shift.cancelledAtUtc).map(shift => ({ startsAt: asUtc(shift.startsAtUtc), endsAt: asUtc(shift.endsAtUtc) })),
+    existing: leaves.filter(leave => leave.status === 'APPROVED' || (includePending && leave.status === 'PENDING'))
+      .map(leave => ({ startsAt: asUtc(leave.startsAtUtc), endsAt: asUtc(leave.endsAtUtc) }))
+      .concat(pending.filter(change => change.status === 'PENDING' && match(change.officerId))
+        .map(change => ({ startsAt: asUtc(change.originalStart), endsAt: asUtc(change.originalEnd) }))),
+    excluded: cancelled.filter(shift => !approvedShiftIds.has(shift.id.toLowerCase()))
+      .map(shift => ({ startsAt: asUtc(shift.startsAtUtc), endsAt: asUtc(shift.endsAtUtc) })),
+  };
+}
+
+export function singleShiftAfterCancellation(estimate: LeaveDayEstimate | undefined, excluded: readonly ShiftInterval[]): string | undefined {
+  return estimate?.days.find(day => day.shifts === 1 && day.covered === 1 && excluded.some(shift =>
+    Date.parse(shift.startsAt) < dayStart(addCalendarDays(day.date, 1)) && Date.parse(shift.endsAt) > dayStart(day.date)))?.date;
+}
+
+export function estimateLeaveDays(startsAt: string, endsAt: string, shifts: readonly ShiftInterval[], existing: readonly ShiftInterval[] = []): LeaveDayEstimate {
   const start = Date.parse(startsAt), end = Date.parse(endsAt);
   const result: LeaveDayEstimate = { total: 0, byMonth: {}, days: [], unscheduled: [] };
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return result;
   const intervals = shifts.map(s => ({ start: Date.parse(s.startsAt), end: Date.parse(s.endsAt) })).filter(s => Number.isFinite(s.start) && s.end > s.start);
+  const reserved = existing.map(s => ({ start: Date.parse(s.startsAt), end: Date.parse(s.endsAt) }));
   for (let day = scheduleDay(new Date(start).toISOString()); dayStart(day) < end; day = addCalendarDays(day, 1)) {
-    const from = Math.max(start, dayStart(day)), to = Math.min(end, dayStart(addCalendarDays(day, 1)));
+    const midnight = dayStart(day), tomorrow = dayStart(addCalendarDays(day, 1));
+    const from = Math.max(start, midnight), to = Math.min(end, tomorrow);
     if (to <= from) continue;
-    const dayShifts = intervals.filter(s => s.end > dayStart(day) && s.start < dayStart(addCalendarDays(day, 1)));
+    const dayShifts = intervals.filter(s => s.end > midnight && s.start < tomorrow);
     const covered = dayShifts.filter(s => s.start < to && s.end > from).length;
-    const weight = dayShifts.length >= 2 ? (covered === 0 ? 0 : covered < dayShifts.length ? 0.5 : 1) : 1;
+    const previous = reserved.map(s => ({ start: Math.max(s.start, midnight), end: Math.min(s.end, tomorrow) })).filter(s => s.end > s.start);
+    const previousCount = dayShifts.filter(s => previous.some(p => p.start < s.end && p.end > s.start)).length;
+    const combinedCount = dayShifts.filter(s => (s.start < to && s.end > from) || previous.some(p => p.start < s.end && p.end > s.start)).length;
+    const weightFor = (count: number) => count === 0 ? 0 : count < dayShifts.length ? 0.5 : 1;
+    const weight = dayShifts.length >= 2 ? weightFor(combinedCount) - weightFor(previousCount) : previous.length ? 0 : 1;
     if (!dayShifts.length) result.unscheduled.push(day);
     result.days.push({ date: day, shifts: dayShifts.length, covered, weight });
     result.total += weight;
