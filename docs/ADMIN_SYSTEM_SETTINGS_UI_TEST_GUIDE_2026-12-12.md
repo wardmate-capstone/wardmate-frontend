@@ -2,7 +2,9 @@
 
 Ngày: 12/12/2026. Áp dụng cho bản web có màn "Cấu hình hệ thống" mới. Mobile không có chức năng này.
 
-> **Cập nhật 15/12/2026:** Ca 4 và Ca 5 (bước 3) **đang chờ BE sửa** lỗi 500 (`docs/BE_REQUEST_2026-12-15_SYSTEM_SETTINGS_DB_CONSTRAINT.md`). Hiện BE chỉ lưu được giá trị từ 1 đến 366. Ca 3 đã viết lại cách thử; Ca 6 thêm cách kiểm tra ngày làm việc.
+> **Cập nhật 16/12/2026:** BE đã sửa lỗi 500 và deploy. **Ca 4 và Ca 5 test lại được.** Không trường hợp nào được phép báo lỗi 500 nữa.
+>
+> **Cấu hình dùng chung cho cả hệ thống:** sửa khi test thì hồ sơ thật cũng bị ảnh hưởng sau khoảng 30 giây. Test xong mỗi ca nên bấm **Về mặc định** ngay.
 
 ## Chuẩn bị
 
@@ -73,15 +75,18 @@ Cách vào màn: đăng nhập IT_ADMIN → menu trái **Cấu hình hệ thốn
 **Đạt khi:** hồ sơ mới có hạn xa hơn, hồ sơ cũ giữ hạn cũ.
 
 7. Màn chi tiết hồ sơ của người dân ghi "Thời hạn phản hồi:" + ngày giờ, **không** còn chữ "45 giờ".
+8. IT_ADMIN bấm **Về mặc định** ở "Thời hạn tiền kiểm" → dòng trở lại "45 giờ làm việc", mất nhãn **Đã sửa**.
 
-## Ca 5 — Giờ bắt đầu sau giờ kết thúc bị chặn
+## Ca 5 — Giờ bắt đầu làm việc: lưu 08:00 và chặn giờ sai
 
 1. Tab **Tiền kiểm và giờ làm** → "Giờ bắt đầu làm việc" → **Sửa**.
-2. Chọn giờ `17:00` (giờ kết thúc đang là 16:30) → lý do → **Lưu thay đổi**.
+2. Chọn `08:00` → lý do → **Lưu thay đổi** → lưu được, dòng hiện "08:00" và nhãn **Đã sửa**. (Trước 16/12 bước này báo lỗi 500.)
+3. Bấm **Sửa** lại, chọn `17:00` (giờ kết thúc đang là 16:30) → lý do → **Lưu thay đổi**.
    - Hiện "Giờ bắt đầu phải trước giờ kết thúc (hiện là 16:30)." Không có gì được lưu.
-3. (Tùy chọn, thử BE chặn) Mở 2 tab cùng tài khoản IT_ADMIN: tab A sửa "Giờ kết thúc" thành `08:00` rồi lưu; tab B (chưa tải lại) sửa "Giờ bắt đầu" thành `09:00` rồi lưu → BE trả lỗi, hộp hiện câu báo lỗi của BE (nói rõ giờ bắt đầu phải nhỏ hơn giờ kết thúc). Sau đó trả hai giờ về mặc định.
+4. Bấm **Hủy**, rồi **Về mặc định** dòng "Giờ bắt đầu làm việc" → trở lại "07:30".
+5. (Tùy chọn, thử BE chặn) Mở 2 tab cùng tài khoản IT_ADMIN, cùng vào màn này: tab A sửa "Giờ kết thúc" thành `08:00` rồi lưu; tab B (chưa tải lại) sửa "Giờ bắt đầu" thành `09:00` rồi lưu → BE trả lỗi, hộp hiện câu báo lỗi của BE (nói rõ giờ bắt đầu phải nhỏ hơn giờ kết thúc). Sau đó trả hai giờ về mặc định.
 
-**Đạt khi:** không lưu được giờ bắt đầu ≥ giờ kết thúc; có thông báo dễ hiểu.
+**Đạt khi:** lưu được 08:00; không lưu được giờ bắt đầu ≥ giờ kết thúc; có thông báo dễ hiểu.
 
 ## Ca 6 — Các ô nhập đặc biệt
 
@@ -132,8 +137,17 @@ Sau ca này bấm **Về mặc định** cho các dòng vừa sửa (xem Ca 8).
 
 ## Dọn dẹp sau khi test
 
-- Dòng nào còn nhãn **Đã sửa** thì bấm **Về mặc định**, cho tới khi cả 3 tab đều hết.
+- **Bắt buộc:** dòng nào còn nhãn **Đã sửa** thì bấm **Về mặc định**, cho tới khi cả 3 tab đều hết. Không có nút đặt lại tất cả một lần.
+- Kiểm riêng "Lượt AI rà soát hồ sơ của người dân mỗi ngày" (tab AI) phải là **3 lượt**; mục này từng bị để lại giá trị thử.
 - Hủy các hồ sơ thử nếu không cần giữ.
+
+## Nếu vẫn gặp lỗi 500 khi lưu
+
+Hộp sửa hiện khung vàng "Chưa chắc thay đổi đã được lưu…". Mở F12 → **Network**, bấm yêu cầu màu đỏ và gửi BE: tên mục, giá trị đã nhập, giờ bấm lưu (giờ Việt Nam) và `traceId` trong phần Response.
+
+## Hai kịch bản của BE không test được trên giao diện
+
+Mục "Tạm dừng khi chờ bổ sung" (`deadline.pauseOnRevision`) và "nhiệt độ AI" (`ai.reviewTemperaturePercent`) đang **ẩn** vì màn hình chỉ giữ 12 mục cần thiết, nên kịch bản 4 và 5 trong file BE ngày 16/12 phải thử bằng API. Nhờ BE nghiệm thu hai mục này.
 
 ## Ghi kết quả
 
@@ -143,7 +157,7 @@ Sau ca này bấm **Về mặc định** cho các dòng vừa sửa (xem Ca 8).
 | 2 Nhập sai | | |
 | 3 Lượt AI 3 → 5 | | |
 | 4 Hạn tiền kiểm 54 giờ | | |
-| 5 Giờ bắt đầu > kết thúc | | |
+| 5 Giờ bắt đầu 08:00 / chặn giờ sai | | |
 | 6 Ô nhập đặc biệt | | |
 | 7 Xung đột | | |
 | 8 Về mặc định + nhật ký | | |

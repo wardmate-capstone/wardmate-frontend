@@ -16,6 +16,31 @@
 - Playwright trên Edge với HTTP mô phỏng ghi nhận 77 ca đạt, 11 ca lỗi theo kết quả từng ca. Tiến trình phải dừng ở bước thoát sau khi in kết quả từng ca. Kiểm tra riêng xác nhận phần khoanh đỏ đã ẩn với dữ liệu có đơn liên kết đã hủy, cùng ba thao tác duyệt, từ chối và hủy đơn thường. Build và ESLint cùng lỗi vì import `Warning` không dùng trong `LeaveDraftsView.tsx`.
 - Các vấn đề còn chờ chủ dự án xem trước khi sửa gồm số liệu tổng hợp và hạn mức lấy từ các tập dữ liệu khác nhau, kiểm tra đơn trùng và tải lại hạn mức chưa đầy đủ, lịch giữ dữ liệu cũ, hai thông báo sau khi nộp Word và trạng thái ca vẫn bị hủy khi backend hủy đơn nghỉ liên kết. Các bộ kiểm thử còn lỗi ở bố cục, câu chữ, dữ liệu mô phỏng Word và hạn mức. Chưa xác minh dữ liệu ngày 22/12 trên hệ thống thật.
 
+## FE-AI-REVIEW-GROUPED-1216 — Kết quả AI rà soát hiện theo từng mục | 2026-12-16 (Asia/Saigon)
+
+- Theo người dùng: AI trả lời thành một đoạn dài, khó thấy chỗ cần lưu ý. Áp dụng thẻ AI của cán bộ và của người dân; không đổi API, không đổi câu chữ của AI (chỉ thay tên mục lặp lại bằng "mục này").
+- Các điểm gom theo từng mục hồ sơ, tên mục in đậm làm tiêu đề, điểm chung xếp cuối ("Chung cho cả hồ sơ"). Câu nhiều ý tách thành gạch đầu dòng, tên trong ngoặc in đậm (`AiTextList.tsx`, `aiReviewText.ts`). Đã có điểm theo mục thì tóm tắt nằm trong phần thu gọn; không có điểm thì tóm tắt hiện ngay dạng gạch đầu dòng.
+- Theo người dùng, người dân và cán bộ dùng chung một thẻ `AiReviewPanel.tsx` (cùng tiêu đề, màu, nhãn, câu kết luận, phần thu gọn). Cán bộ chỉ khác nút Rà soát ở đầu thẻ và phần nhận xét ("Thêm nhận xét", "Thêm N nhận xét", "Đã thêm"). Sửa giao diện thì sửa ở `AiReviewPanel`.
+- Kiểm tra: ESLint đạt; typecheck chỉ còn lỗi có sẵn ở `LeaveDraftsView.tsx`; Playwright (mock) `ai-review-grouped` (mới), `officer-ai-comments-deadline`, `officer-ai-review-jump`, `citizen-ai-review-jump` đạt. `officer-dossier-assist` đã cũ so với giao diện từ trước, không chạy. Chưa thử với AI thật.
+
+## FE-SETTINGS-FIX-1216 — BE đã sửa lỗi 500 khi lưu Cấu hình hệ thống | 2026-12-16 (Asia/Saigon)
+
+- Theo handoff BE `fe-handoff-2026-12-16-settings-fix.md`: ràng buộc DB đổi từ 1–366 thành -1 đến 1000000, đã deploy. Đối chiếu code FE (đổi đơn vị, 400 hiện `detail`, 409 tải lại giá trị, về mặc định từng mục): khớp, không sửa code.
+- Cập nhật `docs/ADMIN_SYSTEM_SETTINGS_UI_TEST_GUIDE_2026-12-12.md` (mở lại Ca 4, Ca 5; dọn dẹp; cách báo lỗi 500) và trạng thái `docs/BE_REQUEST_2026-12-15_SYSTEM_SETTINGS_DB_CONSTRAINT.md`.
+- Còn lại: IT_ADMIN test tay trên Azure rồi đưa mọi mục về mặc định. `deadline.pauseOnRevision` và `ai.reviewTemperaturePercent` đang ẩn trên giao diện nên cần BE thử bằng API.
+
+## FE-AI-USAGE-GUIDE-1215 — Hướng dẫn kiểm thử thống kê lượt dùng AI | 2026-12-15 (Asia/Saigon)
+
+- Đối chiếu lại handoff AI-USAGE-STATS-1213: giao diện đã làm đủ ở `ea4e7af`, không sửa code. Thêm `docs/AI_USAGE_STATS_UI_TEST_GUIDE_2026-12-15.md` (10 ca). Chưa thử với BE thật; không chạy lại test.
+
+## FE-REVIEW-SIMPLE-UI-1215 — Đơn giản hóa nhận xét từ gợi ý AI và nhãn hạn tiền kiểm | 2026-12-15 (Asia/Saigon)
+
+- Theo người dùng: giao diện FE-REVIEW-AI-DEADLINE-1213 cần đơn giản, dễ dùng. Không đổi API. Mục này thay phần mô tả giao diện ở mục FE-REVIEW-AI-DEADLINE-1213.
+- Thẻ AI của cán bộ: mỗi điểm gồm một dòng nhãn + tên mục, nội dung và một hàng nút (Thêm nhận xét, Đến mục này); điểm đã thêm chuyển nền xám. "Thêm N nhận xét" nằm cạnh dòng kết luận, chỉ hiện khi còn từ 2 điểm. Sửa lỗi điểm "Thông tin lệch" lấy từ `findings` hiện bảng Tờ khai/Giấy tờ trống.
+- Hộp thêm nhận xét: bỏ chú thích thừa; nút Lưu luôn bấm được và báo rõ còn thiếu gì; số ký tự chỉ hiện khi gần giới hạn.
+- Hạn tiền kiểm: danh sách chỉ gắn nhãn đỏ cho "Quá hạn" và "Hoàn thành trễ"; hồ sơ trong hạn ghi chữ xám "Hạn …", xong đúng hạn không ghi. Chi tiết gộp thành một dòng. Bộ lọc cán bộ còn Tất cả / Đang quá hạn / Hoàn thành trễ (bỏ "Từng quá hạn"); mục hồ sơ đang xử lý chỉ có "Đang quá hạn", mục đã xong chỉ có "Hoàn thành trễ", đổi mục thì bộ lọc về "Tất cả". Manager bỏ ô chọn hạn vì trùng chip, thêm chip "Hoàn thành trễ".
+- Kiểm tra: ESLint đạt; typecheck chỉ còn lỗi có sẵn ở `LeaveDraftsView.tsx` (import `Warning` thừa); Playwright (mock) `officer-ai-comments-deadline`, `officer-ai-review-jump` đạt. Đã xem ảnh thẻ AI, hai hộp thoại và danh sách cán bộ; chưa xem màn Manager và dòng hạn ở chi tiết trên trình duyệt.
+
 ## FE-ADMIN-SIMPLE-UI-1215 — Đơn giản hóa Cấu hình hệ thống và Nhật ký hoạt động | 2026-12-15 (Asia/Saigon)
 
 - Theo người dùng: hai màn quá nhiều chữ và chữ phụ, khó dùng. Chỉ đổi giao diện; API, kiểm tra nhập, xử lý xung đột/mất kết nối giữ nguyên.

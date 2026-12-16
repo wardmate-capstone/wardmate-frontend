@@ -4,7 +4,7 @@
 - **Người gửi:** FE (Web)
 - **API:** `PUT /api/v1/system/settings/{key}` (AnalyticsSystem)
 - **Mức độ:** Cao. IT_ADMIN không đổi được thời hạn tiền kiểm, giờ làm việc, tạm dừng hạn và nhiều hạn mức khác.
-- **Trạng thái:** Chờ BE sửa, chạy migration và deploy. FE không cần sửa code.
+- **Trạng thái:** BE đã sửa, chạy migration và deploy ngày 16/12/2026 (SYS-SETTINGS-FIX-1216, DEPLOY-1216); ràng buộc DB nay là -1 đến 1000000. FE không sửa code. **Chưa nghiệm thu bằng IT_ADMIN** (mục 6).
 
 ## 1. Hiện tượng (test tay trên web)
 
