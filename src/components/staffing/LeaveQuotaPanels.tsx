@@ -1,5 +1,5 @@
 import { Warning } from '@phosphor-icons/react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Skeleton } from '@/components/ui';
 import { formatDays, leaveQuotasApi } from '@/lib/api/leaveQuotas';
 import { addCalendarDays } from '@/lib/calendarRules';
@@ -128,17 +128,21 @@ export function LeaveQuotaPreview({ assessment, serverWarning, onQuotaReload, sh
   assessment: ReturnType<typeof useLeaveQuotaAssessment>; serverWarning?: string; onQuotaReload?: () => void; showHours?: boolean;
   hideTotal?: boolean; note?: string;
 }) {
-  const [reloadFailed, setReloadFailed] = useState(false);
+  // BE báo vượt hạn mức: tự tải lại hạn mức (thay nút "Kiểm tra lại hạn mức" đã bỏ) để bảng và nút gửi phản ánh số mới.
+  const latest = useRef({ assessment, onQuotaReload });
+  latest.current = { assessment, onQuotaReload };
+  useEffect(() => {
+    if (!serverWarning || !latest.current.onQuotaReload) return;
+    void latest.current.assessment.refresh().then(ok => { if (ok) latest.current.onQuotaReload?.(); });
+  }, [serverWarning]);
   if (!assessment.valid) return null;
   const { estimate, monthly, yearly, warning, reserved, loading, unavailable } = assessment;
   const message = serverWarning || warning;
   const rows = [...monthly, ...yearly].filter(row => row.limit !== null);
-  const reload = onQuotaReload && <button type="button" disabled={loading} className="font-semibold underline underline-offset-2 hover:text-red-950 disabled:opacity-50"
-    onClick={() => void assessment.refresh().then(ok => { setReloadFailed(!ok); if (ok) onQuotaReload(); })}>Kiểm tra lại hạn mức</button>;
   const line = message ? <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-red-800">
-      <p role="alert" className="flex items-center gap-2"><Warning size={16} className="shrink-0" aria-hidden="true" />{message}</p>{reload}
+      <p role="alert" className="flex items-center gap-2"><Warning size={16} className="shrink-0" aria-hidden="true" />{message}</p>
     </div>
-    : unavailable || reloadFailed ? <p role="status" className="text-slate-600">Chưa kiểm tra được hạn mức.</p>
+    : unavailable ? <p role="status" className="text-slate-600">Chưa kiểm tra được hạn mức.</p>
     : reserved ? <p className="text-slate-600">Còn đơn khác đang chờ; hạn mức vẫn đủ để duyệt đơn này.</p>
     : note && !loading ? <p className="text-slate-600">{note}</p> : null;
   // Chưa đặt hạn mức và không có gì để báo: không vẽ khung rỗng.

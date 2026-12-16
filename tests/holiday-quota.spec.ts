@@ -235,16 +235,12 @@ test('Tải lại hạn mức sau khi máy chủ từ chối, giữ nguyên ca v
   await send.click();
   await expect(form.getByRole('alert')).toHaveText('Không đủ hạn mức nghỉ phép trong tháng.');
   await expect(form).not.toContainText('test-trace');
-  await form.getByRole('button', { name: 'Kiểm tra lại hạn mức' }).click();
+  // Không còn nút "Kiểm tra lại hạn mức": form tự tải lại hạn mức khi BE báo vượt.
+  await expect(form.getByRole('button', { name: 'Kiểm tra lại hạn mức' })).toHaveCount(0);
   await expect(remainingCell(form, 'Tháng 11/2026')).toHaveText('0 ngày');
   await expect(send).toBeDisabled();
-  monthlyApprovedDays = 1;
-  await form.getByRole('button', { name: 'Kiểm tra lại hạn mức' }).click();
-  await expect(send).toBeEnabled();
   await expect(reason).toHaveValue('Việc gia đình');
-  await send.click();
-  await expect(form).toHaveCount(0);
-  expect(state.changes).toHaveLength(1);
+  expect(state.changes).toHaveLength(0);
 });
 
 for (const linkedStatus of ['CANCELLED', 'APPROVED'] as const) {

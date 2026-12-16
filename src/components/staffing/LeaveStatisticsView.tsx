@@ -61,6 +61,9 @@ export function LeaveStatisticsView() {
   const rows = details?.rows;
   const totals = data?.totals;
   const hours = rows && (rows.length || !totals?.approvedRequests) ? sumLeaveHours(rows) : undefined;
+  // Chỉ giữ "Ngày còn lại" của hạn mức, gộp vào hàng tổng hợp phía trên (cán bộ tự xem hoặc Manager chọn một cán bộ).
+  const showRemaining = officer || Boolean(target);
+  const remaining = showRemaining ? quotaValues(officer ? (myQuota.isError ? undefined : myQuota.data) : quotaByOfficer.get(target!.toLowerCase()))[3] : undefined;
   const months = data?.monthlyBreakdown.map(item => {
     const monthRows = rows?.filter(row => Number(row.date.slice(5, 7)) === item.month);
     return { ...item, approvedHours: monthRows && (monthRows.length || !item.approvedRequests) ? sumLeaveHours(monthRows) : null };
@@ -91,22 +94,17 @@ export function LeaveStatisticsView() {
       : query.isError ? <ErrorAlert onRetry={() => void query.refetch()}>{statisticsError(query.error)}</ErrorAlert>
       : data && <div className={`space-y-5 transition-opacity ${query.isFetching ? 'opacity-60' : ''}`} aria-busy={query.isFetching || daysQuery.isFetching}>
         <section aria-label={`Tổng hợp nghỉ phép ${period}`} className="space-y-3">
-          <dl className={officer ? 'grid gap-3 min-[480px]:grid-cols-2 md:grid-cols-3' : 'grid gap-4 sm:grid-cols-2 xl:grid-cols-4'}>
+          <dl className={officer ? `grid gap-3 min-[480px]:grid-cols-2 ${showRemaining ? 'md:grid-cols-4' : 'md:grid-cols-3'}` : `grid gap-4 sm:grid-cols-2 ${showRemaining ? 'lg:grid-cols-3 xl:grid-cols-5' : 'xl:grid-cols-4'}`}>
             {!officer && <StatTile label="Tổng số đơn nghỉ" value={totals ? amount(totals.totalRequests) : '—'} hint={period} />}
             <StatTile label="Đơn đã duyệt" value={totals ? amount(totals.approvedRequests) : '—'} tone="green" icon={officer && <ClipboardCheck size={19} />} />
             <StatTile label="Ngày nghỉ đã duyệt" value={totals ? amount(totals.approvedDays) : '—'} hint="ngày" icon={officer && <CalendarDays size={19} />} />
             <StatTile label="Giờ nghỉ đã duyệt" value={hours === undefined ? '—' : amount(hours)} hint="giờ" icon={officer && <Clock3 size={19} />} />
+            {showRemaining && <StatTile label="Ngày còn lại" value={remaining == null ? '—' : amount(remaining)} hint="ngày trong hạn mức" icon={officer && <CalendarDays size={19} />} />}
           </dl>
           {officer && !!details?.cancelledShiftLeaves && <p className="staff-hint">{details.cancelledShiftLeaves} yêu cầu nghỉ theo ca đã duyệt có đơn nghỉ liên kết đã hủy.</p>}
           {!!details?.unverifiedShiftLeaves && <p className="staff-hint">Chưa xác minh được đơn nghỉ liên kết của {details.unverifiedShiftLeaves} yêu cầu nghỉ theo ca. Các đơn này chưa được tính.</p>}
           {rows?.some(row => row.missingSchedule) && <p className="staff-hint">Tổng giờ chưa gồm những ngày nghỉ trọn ngày thiếu lịch ca.</p>}
         </section>
-        {(officer || target) && <dl aria-label="Hạn mức kỳ thống kê" className="admin-card grid grid-cols-2 gap-3 p-4 text-sm sm:grid-cols-4">
-          {quotaValues(officer ? (myQuota.isError ? undefined : myQuota.data) : quotaByOfficer.get(target!.toLowerCase())).map((value, index) => <div key={index}>
-            <dt className="text-slate-600">{['Hạn mức', 'Ngày đã duyệt', 'Ngày chờ duyệt', 'Ngày còn lại'][index]}</dt>
-            <dd className="font-semibold tabular-nums">{value === null ? '—' : amount(value)}</dd>
-          </div>)}
-        </dl>}
         {manager && !target && officerRows.length > 0 && <section className="admin-card min-w-0 overflow-hidden" aria-labelledby="leave-officer-heading">
           <h2 id="leave-officer-heading" className="px-4 pt-4 text-base font-semibold text-slate-950 sm:px-5">Theo cán bộ</h2>
           <div className="mt-3 overflow-x-auto" role="region" aria-label="Hạn mức và ngày nghỉ theo cán bộ" tabIndex={0}>

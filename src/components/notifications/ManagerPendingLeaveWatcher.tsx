@@ -11,6 +11,8 @@ import { useStaffAccess, useStaffDirectory, useStaffQuery } from '@/components/s
 const POLL_MS = 30_000;
 /** Lần đầu trên trình duyệt này: chỉ báo đơn gửi trong 24 giờ gần nhất, tránh báo dồn đơn cũ. */
 const FIRST_RUN_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** Số đoạn 92 ngày cần đọc đơn nghỉ (BE giới hạn 93 ngày mỗi lần gọi). */
+const LEAVE_CHUNKS = 4;
 const seenKey = (userId: string) => `wardmate.pendingLeaveSeen.${userId}`;
 
 function readSeen(userId: string): Set<string> | null {
@@ -31,11 +33,19 @@ export function ManagerPendingLeaveWatcher() {
   const addLocal = useNotificationStore((s) => s.addLocalNotification);
   const today = vietnamToday();
   const pending = useStaffQuery(['manager-pending-leave-watch', today], async (signal) => {
-    const [leaves, changes] = await Promise.all([
-      staffingApi.leaves(vietnamIso(`${addCalendarDays(today, -30)}T00:00`), vietnamIso(`${addCalendarDays(today, 365)}T00:00`), signal),
-      workScheduleApi.changes(1, 'PENDING', signal, 100),
+    // BE GET /staffing/leaves chỉ nhận khoảng tối đa 93 ngày → chia thành các đoạn 92 ngày (≈ 7 ngày trước đến 1 năm tới).
+    const ranges = Array.from({ length: LEAVE_CHUNKS }, (_, i) => addCalendarDays(today, -7 + i * 92));
+    // Hai nguồn độc lập: một nguồn lỗi không làm mất thông báo của nguồn còn lại.
+    const [leaveResults, changes, consultations] = await Promise.all([
+      Promise.allSettled(ranges.map((from) => staffingApi.leaves(vietnamIso(`${from}T00:00`), vietnamIso(`${addCalendarDays(from, 92)}T00:00`), signal))),
+      workScheduleApi.changes(1, 'PENDING', signal, 100).then((r) => r.items).catch(() => null),
+      // Yêu cầu tham vấn cán bộ gửi lên, đang chờ Manager điều phối (20 yêu cầu mới nhất).
+      staffingApi.inbox(1, signal, 'PENDING_DISPATCH').then((r) => r.items).catch(() => null),
     ]);
-    return { leaves: leaves.filter((l) => l.status === 'PENDING'), changes: changes.items };
+    const leaves = new Map<string, Awaited<ReturnType<typeof staffingApi.leaves>>[number]>();
+    for (const result of leaveResults) if (result.status === 'fulfilled') for (const leave of result.value) if (leave.status === 'PENDING') leaves.set(leave.id, leave);
+    if (changes === null && consultations === null && leaveResults.every((r) => r.status === 'rejected')) throw new Error('Chưa kiểm tra được đơn chờ xử lý.');
+    return { leaves: [...leaves.values()], changes: changes ?? [], consultations: consultations ?? [] };
   }, enabled, POLL_MS);
 
   useEffect(() => {
@@ -65,6 +75,17 @@ export function ManagerPendingLeaveWatcher() {
         id: `local-shift-${change.id}`, type: 'SYSTEM_ALERT', title: 'Có đơn nghỉ theo ca cần xử lý',
         content: `${name(change.officerId)} xin nghỉ ca ${scheduleTime(change.originalStart)}–${scheduleTime(change.originalEnd)} ngày ${calendarDate(scheduleDay(change.originalStart))}.`,
         actionUrl: '/manager?section=leaves&view=changes', createdAt: change.createdAtUtc || new Date().toISOString(),
+      });
+    }
+    for (const item of pending.data.consultations) {
+      const key = `consult:${item.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (!fresh(item.createdAtUtc)) continue;
+      addLocal({
+        id: `local-consult-${item.id}`, type: 'SYSTEM_ALERT', title: 'Có yêu cầu tham vấn cần điều phối',
+        content: `${name(item.requestedBy)}: ${item.question.length > 90 ? item.question.slice(0, 90) + '…' : item.question}`,
+        actionUrl: '/manager?section=consultations', createdAt: item.createdAtUtc,
       });
     }
     writeSeen(user.id, seen);

@@ -35,6 +35,7 @@ const TONE: Record<ToastTone, { box: string; icon: string; Icon: React.ElementTy
  */
 function nonOfficerToast(n: NotificationDto, staffing: boolean, manager: boolean): { tone: ToastTone; actionLabel: string } {
   // Thông báo FE tự tạo khi Manager có đơn nghỉ/nghỉ theo ca mới (ManagerPendingLeaveWatcher).
+  if (n.id.startsWith('local-consult-')) return { tone: 'consultation', actionLabel: 'Mở tham vấn' };
   if (n.id.startsWith('local-')) return { tone: 'leave', actionLabel: 'Xem đơn' };
   const text = n.content ?? '';
   if (staffing && (text.includes('nghỉ theo ca') || text.includes('đổi giờ ca'))) return { tone: 'leave', actionLabel: manager ? 'Xem yêu cầu' : 'Xem chi tiết' };
