@@ -1,9 +1,8 @@
 import { useId, useState } from 'react';
 import { Warning } from '@phosphor-icons/react';
 import { Badge, Button, EmptyState, ErrorAlert, Modal, Pagination, RefreshButton, SearchInput, Skeleton, TableSkeleton } from '@/components/ui';
-import { formatDays, leaveQuotasApi, quotaIssues, type LeaveQuotaPolicy, type OfficerQuotaBalance } from '@/lib/api/leaveQuotas';
+import { formatDays, leaveQuotasApi, quotaIssues, type OfficerQuotaBalance } from '@/lib/api/leaveQuotas';
 import { leaveFormError } from '@/lib/api/staffingError';
-import { formatDateTime } from '@/lib/dateFormat';
 import { matchesSearch } from '@/lib/utils';
 import { OperationError, fieldClass, useStaffAccess, useStaffOperation, useStaffQuery } from './shared';
 import { quotaTone, quotaYears, vietnamPeriodNow, type QuotaTone } from './LeaveQuotaPanels';
@@ -35,8 +34,8 @@ function QuotaForm({ initial, ceiling, disabled, busy, submitLabel, onSubmit, on
   </label>;
   return <form noValidate className="space-y-4" onSubmit={e => { e.preventDefault(); setTouched(true); if (!invalid && !disabled && !busy) onSubmit(values); }}>
     <div className="grid gap-4 sm:grid-cols-2">
-      {field('monthly', 'Số ngày nghỉ tối đa mỗi tháng', `Từ 0 đến 31, bước 0,5${ceiling ? `; không quá ${daysText(ceiling.monthly)}` : ''}.`, monthly, setMonthly, 31)}
-      {field('yearly', 'Số ngày nghỉ tối đa mỗi năm', `Từ 0 đến 366, bước 0,5${ceiling ? `; không quá ${daysText(ceiling.yearly)}` : ''}.`, yearly, setYearly, 366)}
+      {field('monthly', 'Số ngày nghỉ tối đa mỗi tháng', `${ceiling ? `; không quá ${daysText(ceiling.monthly)}` : ''}.`, monthly, setMonthly, 31)}
+      {field('yearly', 'Số ngày nghỉ tối đa mỗi năm', `${ceiling ? `; không quá ${daysText(ceiling.yearly)}` : ''}.`, yearly, setYearly, 366)}
     </div>
     <div className="flex flex-wrap gap-2">
       <Button type="submit" disabled={disabled || busy || unchanged || (touched && invalid)}>{busy ? 'Đang lưu…' : submitLabel}</Button>
@@ -45,9 +44,6 @@ function QuotaForm({ initial, ceiling, disabled, busy, submitLabel, onSubmit, on
   </form>;
 }
 
-function PolicyMeta({ policy }: { policy: LeaveQuotaPolicy }) {
-  return <p className="text-xs text-slate-500">Cập nhật {formatDateTime(policy.updatedAtUtc)}{policy.updatedByName ? ` bởi ${policy.updatedByName}` : ''}.</p>;
-}
 
 function YearSelect({ year, onChange, disabled }: { year: number; onChange: (year: number) => void; disabled?: boolean }) {
   const { year: current } = vietnamPeriodNow();
@@ -74,7 +70,7 @@ export function GlobalLeaveQuotaView() {
       : <>
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
           <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold text-slate-900">Năm {year}</h3>{current ? <Badge variant="success">Đã thiết lập</Badge> : <Badge variant="warning">Chưa thiết lập</Badge>}</div>
-          {current ? <><dl className="mt-3 grid gap-3 sm:grid-cols-2"><div><dt className="text-xs text-slate-500">Tối đa mỗi tháng</dt><dd className="text-xl font-bold tabular-nums">{daysText(current.maxMonthlyDays)}</dd></div><div><dt className="text-xs text-slate-500">Tối đa mỗi năm</dt><dd className="text-xl font-bold tabular-nums">{daysText(current.maxYearlyDays)}</dd></div></dl><div className="mt-2"><PolicyMeta policy={current} /></div></>
+          {current ? <><dl className="mt-3 grid gap-3 sm:grid-cols-2"><div><dt className="text-xs text-slate-500">Tối đa mỗi tháng</dt><dd className="text-xl font-bold tabular-nums">{daysText(current.maxMonthlyDays)}</dd></div><div><dt className="text-xs text-slate-500">Tối đa mỗi năm</dt><dd className="text-xl font-bold tabular-nums">{daysText(current.maxYearlyDays)}</dd></div></dl><div className="mt-2"></div></>
             : <p className="mt-2 text-sm text-slate-600">Năm {year} chưa có mức trần. Khi chưa thiết lập, quản lý phường chưa thể đặt hạn mức cho phường trong năm này.</p>}
         </div>
         <div className="space-y-2"><h3 className="font-semibold text-slate-900">{current ? 'Cập nhật hạn mức' : 'Thiết lập hạn mức'}</h3>
