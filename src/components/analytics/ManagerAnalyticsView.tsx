@@ -63,9 +63,21 @@ function Th({ label, hint, className }: { label: string; hint?: string; classNam
 }
 
 
+/**
+ * Tên thủ tục trong thống kê. API danh mục công khai chỉ trả thủ tục đang công khai; thủ tục đã ẩn/ngừng áp dụng
+ * vẫn còn số liệu cũ nên thử thêm API quản trị (nếu tài khoản có quyền). Không lấy được tên thì ghi rõ thay vì hiện mã GUID.
+ */
 function ProcedureName({ id }: { id: string }) {
-  const query = useQuery({ queryKey: ['procedure-name', id], queryFn: ({ signal }) => procedureApi.detail(id, signal), retry: false });
-  return <span className="font-medium text-slate-900">{query.data?.title ?? `Thủ tục ${id}`}</span>;
+  const query = useQuery({
+    queryKey: ['procedure-name', id], retry: false, staleTime: 10 * 60_000,
+    queryFn: async ({ signal }) => {
+      try { return (await procedureApi.detail(id, signal)).title; } catch { /* thủ tục không còn công khai */ }
+      try { return (await procedureApi.managerDetail(id, signal)).title; } catch { return null; }
+    },
+  });
+  if (query.isPending) return <span className="text-slate-400">Đang tải tên thủ tục…</span>;
+  if (query.data) return <span className="font-medium text-slate-900">{query.data}</span>;
+  return <span className="font-medium text-slate-500" title={`Mã thủ tục: ${id}`}>Thủ tục đã ẩn hoặc ngừng áp dụng <span className="text-xs font-normal tabular-nums text-slate-400">(mã {id.slice(0, 8)})</span></span>;
 }
 function OfficerName({ id }: { id: string }) {
   const user = useAuthStore(state => state.user);

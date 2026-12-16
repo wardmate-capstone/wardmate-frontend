@@ -123,7 +123,7 @@ test('Manager chuyển chế độ lịch, giữ rõ lựa chọn và hướng d
   await expect(modes.getByRole('button', { name: 'Lịch toàn phường', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await modes.getByRole('button', { name: 'Sắp xếp lịch tháng', exact: true }).click();
   await expect(page.getByRole('combobox', { name: '1. Chọn cán bộ', exact: true })).toBeVisible();
-  await expect(page.getByText('Chọn cán bộ để xem và xếp lịch tháng.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Chọn cán bộ để xếp lịch.', { exact: true })).toBeVisible();
   await modes.getByRole('button', { name: 'Danh sách ca', exact: true }).click();
   await expect(page.getByRole('combobox', { name: 'Cán bộ xem lịch', exact: true })).toBeVisible();
   await modes.getByRole('button', { name: 'Lịch toàn phường', exact: true }).click();

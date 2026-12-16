@@ -9,6 +9,8 @@ import { QueryState, fieldClass, useStaffAccess, useStaffDirectory, useStaffQuer
 const dayStart = (day: string) => Date.parse(day + 'T00:00:00+07:00');
 const weekday = new Intl.DateTimeFormat('vi-VN', { weekday: 'long', timeZone: 'Asia/Ho_Chi_Minh' });
 const hours = (ms: number) => (Math.round(ms / 360000) / 10).toLocaleString('vi-VN');
+/** Năm trước, năm nay, năm sau; giữ năm đang chọn nếu nằm ngoài khoảng. */
+const scheduleYears = (month: string) => { const y = Number(vietnamLocal(new Date().toISOString()).slice(0, 4)); return [...new Set([y - 1, y, y + 1, Number(month.slice(0, 4))])].sort((a, b) => a - b); };
 
 export function ScheduleListView() {
   const { manager, user } = useStaffAccess();
@@ -23,7 +25,7 @@ export function ScheduleListView() {
     return { ...data, slots: [...data.slots, ...carry] };
   }, Boolean(officerId));
   const rows = query.data?.slots.filter(s => s.officerId === officerId) || [];
-  const officers = directory.data?.filter(o => o.roles.includes('FRONT_DESK_OFFICER') && !o.roles.includes('MANAGER')) || [];
+  const officers = directory.data?.filter(o => o.isActive && o.roles.includes('FRONT_DESK_OFFICER') && !o.roles.includes('MANAGER')) || [];
   const selected = officers.find(o => o.id === officerId);
   const today = scheduleDay(new Date().toISOString());
 
@@ -31,23 +33,28 @@ export function ScheduleListView() {
     const slots = rows.filter(s => Date.parse(s.startsAt) < dayStart(day) + 86400000 && Date.parse(s.endsAt) > dayStart(day)).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
     const holiday = query.data.closures.some(c => c.closureDate === day);
     const fullLeave = query.data.leaves.some(l => l.officerId === officerId && Date.parse(l.startsAtUtc) <= dayStart(day) && Date.parse(l.endsAtUtc) >= dayStart(day) + 86400000);
-    const status = fullLeave ? { label: 'Nghỉ phép đã duyệt', tone: 'is-off' } : holiday ? { label: 'Nghỉ / lễ chung', tone: 'is-off' } : slots.length ? { label: 'Có ca làm', tone: 'is-work' } : { label: 'Chưa có ca', tone: 'is-empty' };
-    return { day, slots, off: holiday || fullLeave, status };
+    // Ngày lễ nhưng vẫn có ca: hiển thị là ngày làm, không đếm vào ngày nghỉ.
+    const status = fullLeave ? { label: 'Nghỉ phép đã duyệt', tone: 'is-off' } : holiday && slots.length ? { label: 'Làm ngày lễ', tone: 'is-work' } : holiday ? { label: 'Nghỉ / lễ chung', tone: 'is-off' } : slots.length ? { label: 'Có ca làm', tone: 'is-work' } : { label: 'Chưa có ca', tone: 'is-empty' };
+    return { day, slots, off: fullLeave || (holiday && !slots.length), status };
   }) : [];
   const visibleDays = hideEmpty ? days.filter(d => d.slots.length || d.off) : days;
+  // Chỉ tính trong tháng: ca bắt đầu trong tháng và phần giờ nằm trong tháng (ca qua đêm đầu/cuối tháng).
+  const monthStart = dayStart(month + '-01'), monthEnd = days.length ? dayStart(days[days.length - 1].day) + 86400000 : monthStart;
+  const monthRows = rows.filter(s => Date.parse(s.startsAt) >= monthStart && Date.parse(s.startsAt) < monthEnd);
+  const monthMs = rows.reduce((sum, s) => sum + Math.max(0, Math.min(Date.parse(s.endsAt), monthEnd) - Math.max(Date.parse(s.startsAt), monthStart)), 0);
   const stats = [
-    { label: 'Ca làm', value: rows.length.toLocaleString('vi-VN') },
+    { label: 'Ca làm', value: monthRows.length.toLocaleString('vi-VN') },
     { label: 'Ngày có ca', value: days.filter(d => d.slots.length).length.toLocaleString('vi-VN') },
-    { label: 'Tổng giờ làm', value: `${hours(rows.reduce((sum, s) => sum + Date.parse(s.endsAt) - Date.parse(s.startsAt), 0))} giờ` },
+    { label: 'Tổng giờ làm', value: `${hours(monthMs)} giờ` },
     { label: 'Ngày nghỉ / lễ', value: days.filter(d => d.off).length.toLocaleString('vi-VN') },
   ];
 
   return <div className="schedule-list space-y-4"><div className="staff-filter"><div className="schedule-controls">
-    {manager && <label className="staff-field">Cán bộ xem lịch<select className={fieldClass} value={officerId} disabled={directory.isPending || directory.isError} onChange={e => setOfficer(e.target.value)}><option value="">Chọn cán bộ</option>{officers.map(o => <option key={o.id} value={o.id}>{o.fullName || o.username}{o.fullName ? ` · ${o.username}` : ''}{o.isActive ? '' : ' (ngừng hoạt động)'}</option>)}</select></label>}
+    {manager && <label className="staff-field">Cán bộ xem lịch<select className={fieldClass} value={officerId} disabled={directory.isPending || directory.isError} onChange={e => setOfficer(e.target.value)}><option value="">Chọn cán bộ</option>{officers.map(o => <option key={o.id} value={o.id}>{o.fullName || o.username}{o.fullName ? ` · ${o.username}` : ''}</option>)}</select></label>}
     <label className="staff-field">Tháng xem lịch<select className={fieldClass} disabled={!officerId} value={month.slice(5, 7)} onChange={e => setMonth(month.slice(0, 5) + e.target.value)}>{Array.from({ length: 12 }, (_, i) => <option key={i} value={String(i + 1).padStart(2, '0')}>Tháng {i + 1}</option>)}</select></label>
-    <label className="staff-field">Năm xem lịch<select className={fieldClass} disabled={!officerId} value={month.slice(0, 4)} onChange={e => setMonth(e.target.value + month.slice(4))}>{Array.from({ length: 100 }, (_, i) => <option key={i} value={2000 + i}>{2000 + i}</option>)}</select></label>
+    <label className="staff-field">Năm xem lịch<select className={fieldClass} disabled={!officerId} value={month.slice(0, 4)} onChange={e => setMonth(e.target.value + month.slice(4))}>{scheduleYears(month).map(y => <option key={y} value={y}>{y}</option>)}</select></label>
     <RefreshButton label="Làm mới danh sách" loading={query.isFetching} disabled={!officerId} onClick={() => void query.refetch()} />
-  </div><p className="staff-hint">Chỉ xem lịch của cán bộ đã chọn trong một tháng. Chỉnh sửa ca chưa bắt đầu tại Sắp xếp lịch tháng; công bố để áp dụng thay đổi.</p></div>
+  </div><p className="staff-hint">Sửa ca tại Sắp xếp lịch tháng.</p></div>
     {manager && <QueryState query={directory} />}
     {!officerId ? <div className="staff-state">Chọn cán bộ rồi chọn tháng để xem danh sách lịch.</div> : <><QueryState query={query} />{query.data && !query.isError && <section className="schedule-list-card" aria-label="Danh sách ca trong tháng">
       <header className="schedule-list-header">

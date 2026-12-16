@@ -101,6 +101,10 @@
 .schedule-cell.is-selected { box-shadow: inset 0 0 0 2px #b91c1c; }
 .schedule-cell.is-today .schedule-number { background: #b91c1c; color: white; border-radius: 999px; }
 .schedule-cell.is-past { color: #64748b; }
+/* Ngày đã qua (trước hôm nay): nền tối nhẹ, nội dung mờ; vẫn bấm xem được. */
+.schedule-grid .schedule-cell.is-elapsed, .manager-schedule-month .schedule-grid .schedule-cell.is-elapsed { background-color: #f1f5f9; }
+.schedule-cell.is-elapsed .schedule-date { opacity: .6; }
+.schedule-cell.is-elapsed .schedule-date:hover, .schedule-cell.is-elapsed .schedule-date:focus-visible { opacity: .85; }
 .schedule-date { display: flex; flex: 1; width: 100%; min-width: 0; flex-direction: column; align-items: flex-start; gap: .4rem; padding: .6rem; text-align: left; cursor: pointer; }
 .schedule-date:focus-visible { outline: 2px solid #b91c1c; outline-offset: -3px; }
 .schedule-number { display: inline-flex; align-items: center; justify-content: center; min-width: 2rem; min-height: 2rem; font-size: 1.1rem; font-weight: 700; }

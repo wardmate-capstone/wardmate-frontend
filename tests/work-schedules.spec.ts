@@ -653,17 +653,18 @@ test('Tên cán bộ tải lỗi có thể thử lại, không hiển thị GUID
   await expect(page.getByRole('rowheader', { name: 'Cán bộ kiểm thử', exact: true })).toBeVisible();
 });
 
-test('Thông báo staffing mở đúng danh sách; lịch Frontdesk chỉ hiển thị lịch tháng', async ({ page }) => {
+test('Thông báo staffing mở đúng danh sách; lịch Frontdesk có tab Lịch tháng và Danh sách ca như Manager', async ({ page }) => {
   await mockWorkSchedules(page);
   await page.goto('/officer?section=shifts&view=month');
   await expect(page.getByRole('button', { name: /^Ngày 07\/11\/2026/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Mẫu lịch tuần', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Công bố nháp', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Danh sách ca', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('group', { name: 'Chế độ lịch làm việc' })).toHaveCount(0);
+  const modes = page.getByRole('group', { name: 'Chế độ lịch làm việc' });
+  await expect(modes.getByRole('button', { name: 'Lịch tháng', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(modes.getByRole('button', { name: 'Lịch toàn phường', exact: true })).toHaveCount(0);
   await page.goto('/officer?section=shifts&view=list');
-  await expect(page.getByRole('button', { name: /^Ngày 07\/11\/2026/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Danh sách ca', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Danh sách ca', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('region', { name: 'Danh sách ca trong tháng' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Yêu cầu nghỉ theo ca', exact: true })).toHaveCount(0);
   await page.goto('/officer?section=leaves&view=changes');
   await expect(page.getByRole('button', { name: 'Yêu cầu nghỉ theo ca', exact: true })).toHaveAttribute('aria-pressed', 'true');

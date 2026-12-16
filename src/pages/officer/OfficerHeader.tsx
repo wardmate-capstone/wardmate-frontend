@@ -52,7 +52,7 @@ export const OfficerHeader: React.FC<OfficerHeaderProps> = ({
   const currentMeta = SECTION_TITLES[activeSection] || SECTION_TITLES.dashboard;
 
   return (
-    <header className="sticky top-0 z-30 flex min-h-[72px] items-center justify-between gap-4 border-b border-slate-200/90 bg-white/95 px-4 backdrop-blur-md sm:px-6">
+    <header className="admin-topbar sticky top-0 z-30 flex min-h-[72px] items-center justify-between gap-4 border-b border-slate-200/90 bg-white/95 px-4 backdrop-blur-md sm:px-6">
       {/* Left controls & Breadcrumb */}
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         {/* Mobile menu trigger */}
@@ -111,7 +111,7 @@ export const OfficerHeader: React.FC<OfficerHeaderProps> = ({
       </div>
 
       {/* Right controls */}
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+      <div className="admin-topbar-actions ml-auto flex items-center gap-2 sm:gap-3 shrink-0">
         {/* Chuông thông báo (FE-OFFICER-NOTIFY-1213): tô đỏ khi có chưa đọc, viền nhấp nháy khi còn việc "Cần xử lý ngay". */}
         <button
           type="button"
@@ -138,6 +138,8 @@ export const OfficerHeader: React.FC<OfficerHeaderProps> = ({
             </span>
           )}
         </button>
+
+        <div className="h-6 w-px bg-slate-200 hidden sm:block mx-0.5" />
 
         <UserDropdown />
       </div>

@@ -8,21 +8,47 @@ import { HOLIDAY_NOTIFICATION_TITLE, type NotificationDto, resolveNotificationUr
 import { holidayNoticeShown } from '@/components/staffing/HolidayLoginNotice';
 import { classifyOfficerNotification, isFrontDeskOfficer } from '@/lib/officerNotifications';
 import type { OfficerNotificationPriority } from '@/types/officer';
-import { Bell, ArrowRight, X, WarningCircle, Hourglass } from '@phosphor-icons/react';
+import { Bell, ArrowRight, X, WarningCircle, Hourglass, CalendarCheck, CalendarX, ChatsCircle, CheckCircle } from '@phosphor-icons/react';
 
 /** Gộp toast "Có hồ sơ cần tiếp nhận" đến dồn dập trong khoảng này thành một toast đếm số. */
 const QUEUE_GROUP_WINDOW_MS = 10_000;
 const QUEUE_TOAST_ID = 'officer-queue-notifications';
 
-type ToastTone = 'default' | OfficerNotificationPriority;
+type ToastTone = 'default' | 'schedule' | 'leave' | 'consultation' | 'success' | OfficerNotificationPriority;
 
 const TONE: Record<ToastTone, { box: string; icon: string; Icon: React.ElementType; label?: string; labelClass?: string; duration: number }> = {
   default: { box: 'border-red-200/80', icon: 'bg-red-100 text-red-800', Icon: Bell, duration: 6000 },
   // FE-OFFICER-NOTIFY-1213: việc cần làm ngay không tự tắt, giữ đến khi cán bộ mở hoặc đóng.
   high: { box: 'border-red-300 border-l-4 border-l-red-600', icon: 'bg-red-600 text-white', Icon: WarningCircle, label: 'Cần xử lý ngay', labelClass: 'bg-red-600 text-white', duration: Infinity },
   normal: { box: 'border-amber-200 border-l-4 border-l-amber-500', icon: 'bg-amber-100 text-amber-900', Icon: Hourglass, label: 'Hàng đợi phường', labelClass: 'bg-amber-100 text-amber-900', duration: 6000 },
+  // Manager công bố/cập nhật lịch: nổi bật hơn thông tin thường, giữ 10 giây để cán bộ kịp thấy.
+  schedule: { box: 'border-emerald-200 border-l-4 border-l-emerald-600', icon: 'bg-emerald-100 text-emerald-800', Icon: CalendarCheck, label: 'Lịch làm việc', labelClass: 'bg-emerald-100 text-emerald-900', duration: 10000 },
+  leave: { box: 'border-amber-200 border-l-4 border-l-amber-500', icon: 'bg-amber-100 text-amber-900', Icon: CalendarX, label: 'Nghỉ phép', labelClass: 'bg-amber-100 text-amber-900', duration: 10000 },
+  consultation: { box: 'border-sky-200 border-l-4 border-l-sky-600', icon: 'bg-sky-100 text-sky-800', Icon: ChatsCircle, label: 'Tham vấn', labelClass: 'bg-sky-100 text-sky-900', duration: 10000 },
+  success: { box: 'border-emerald-200 border-l-4 border-l-emerald-600', icon: 'bg-emerald-100 text-emerald-800', Icon: CheckCircle, label: 'Hồ sơ', labelClass: 'bg-emerald-100 text-emerald-900', duration: 8000 },
   low: { box: 'border-slate-200', icon: 'bg-slate-100 text-slate-600', Icon: Bell, duration: 4000 },
 };
+
+/**
+ * Kiểu toast cho Manager và người dân theo loại thông báo (BE chưa có trường phân loại, dựa vào type/tiêu đề/nội dung như resolveNotificationUrl).
+ * Mọi thông báo realtime đều bật toast; chỉ khác màu, nhãn, thời gian giữ và nút mở.
+ */
+function nonOfficerToast(n: NotificationDto, staffing: boolean, manager: boolean): { tone: ToastTone; actionLabel: string } {
+  // Thông báo FE tự tạo khi Manager có đơn nghỉ/nghỉ theo ca mới (ManagerPendingLeaveWatcher).
+  if (n.id.startsWith('local-')) return { tone: 'leave', actionLabel: 'Xem đơn' };
+  const text = n.content ?? '';
+  if (staffing && (text.includes('nghỉ theo ca') || text.includes('đổi giờ ca'))) return { tone: 'leave', actionLabel: manager ? 'Xem yêu cầu' : 'Xem chi tiết' };
+  if (staffing && text.includes('đơn nghỉ')) return { tone: 'leave', actionLabel: manager ? 'Xem đơn' : 'Xem chi tiết' };
+  if (staffing) return { tone: 'schedule', actionLabel: 'Xem lịch' };
+  if (n.type === 'SYSTEM_ALERT' && n.title === 'Tham vấn chuyên môn') return { tone: 'consultation', actionLabel: 'Mở tham vấn' };
+  if (!n.applicationId) return { tone: 'default', actionLabel: 'Xem chi tiết' };
+  if (manager) return { tone: 'default', actionLabel: 'Xem hồ sơ' };
+  // Người dân: cần bổ sung là việc phải làm — giữ đến khi đóng; sẵn sàng/tiếp nhận là tin tốt.
+  const lower = (n.title + ' ' + text).toLocaleLowerCase('vi');
+  if (lower.includes('bổ sung')) return { tone: 'high', actionLabel: 'Bổ sung hồ sơ' };
+  if (lower.includes('sẵn sàng') || lower.includes('tiếp nhận')) return { tone: 'success', actionLabel: 'Xem hồ sơ' };
+  return { tone: 'default', actionLabel: 'Xem hồ sơ' };
+}
 
 export const NotificationToastSubscriber: React.FC = () => {
   const navigate = useNavigate();
@@ -121,12 +147,23 @@ export const NotificationToastSubscriber: React.FC = () => {
       const actionLabel = notification.type === 'SYSTEM_ALERT' ? 'Xem chi tiết' : 'Xem hồ sơ';
 
       if (!isFrontDeskOfficer(user?.roles)) {
-        showToast({ tone: 'default', title: notification.title, content: notification.content, actionLabel, onAction: openTarget });
+        showToast({ ...nonOfficerToast(notification, staffing && !holiday, Boolean(user?.roles.includes('MANAGER'))), title: notification.title, content: notification.content, onAction: openTarget });
+        return;
+      }
+
+      // Lịch trực vừa được công bố/cập nhật (BE: "Lịch trực của bạn đã thay đổi."): toast riêng, mở thẳng lịch tháng.
+      if (staffing && !holiday && /lịch (trực|làm)/i.test(notification.content)) {
+        showToast({ id: 'schedule-updated', tone: 'schedule', title: 'Lịch làm việc đã được cập nhật', content: 'Quản lý vừa công bố hoặc thay đổi lịch của bạn.', actionLabel: 'Xem lịch', onAction: openTarget });
         return;
       }
 
       // FE-OFFICER-NOTIFY-1213: cán bộ Một cửa — toast theo mức ưu tiên.
       const { priority } = classifyOfficerNotification(notification);
+      // Đơn nghỉ/nghỉ theo ca và tham vấn thông tin: dùng chung kiểu toast với Manager thay vì toast xám 4 giây.
+      if (priority === 'low' && ((staffing && !holiday) || (notification.type === 'SYSTEM_ALERT' && notification.title === 'Tham vấn chuyên môn'))) {
+        showToast({ ...nonOfficerToast(notification, staffing && !holiday, false), title: notification.title, content: notification.content, onAction: openTarget });
+        return;
+      }
       if (priority === 'normal') {
         const now = Date.now();
         const group = queueGroup.current;

@@ -3,7 +3,7 @@ import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui';
 import { CalendarBlank, CalendarDots, ListBullets } from '@phosphor-icons/react';
 import type { ScheduleSlot } from '@/lib/api/workSchedules';
-import { StaffHeading, useStaffAccess } from './shared';
+import { useStaffAccess } from './shared';
 import { ScheduleListView } from './ScheduleListView';
 import { MonthlyScheduleView } from './MonthlyScheduleView';
 import { WardScheduleView } from './WardScheduleView';
@@ -14,14 +14,18 @@ import { WardLeaveQuotaView } from './LeaveQuotaSettings';
 
 function ScheduleWorkspace({ initialTab, initialDate }: { initialTab: 'ward' | 'list' | 'month'; initialDate?: string }) {
   const { manager } = useStaffAccess();
-  const [tab, setTab] = useState(manager ? initialTab : 'month');
+  // Cán bộ dùng cùng bố cục với Manager: tab "Lịch tháng" và "Danh sách ca" (không có lịch toàn phường).
+  const [tab, setTab] = useState(manager || initialTab !== 'ward' ? initialTab : 'month');
   const [change, setChange] = useState<ScheduleSlot>();
-  return <section className={`staff-workspace ${manager ? 'manager-schedule-workspace' : ''}`}>
-    {manager ? <p className="manager-schedule-intro">Theo dõi ca trực toàn phường và sắp xếp lịch làm việc.</p> : <StaffHeading title="Lịch ca làm của tôi" description="Chọn tháng và bấm ngày để xem giờ làm. Bạn có thể xác nhận đã xem lịch hoặc xin nghỉ cho một ca chưa bắt đầu." />}
-    {manager && <div className="manager-schedule-navigation"><div className="staff-tabs" role="group" aria-label="Chế độ lịch làm việc">{([['ward', 'Lịch toàn phường', CalendarBlank], ['month', 'Sắp xếp lịch tháng', CalendarDots], ['list', 'Danh sách ca', ListBullets]] as const).map(([value, label, Icon]) => <Button key={value} variant={tab === value ? 'primary' : 'outline'} aria-pressed={tab === value} onClick={() => setTab(value)}><Icon size={18} aria-hidden="true" />{label}</Button>)}</div><span className="manager-schedule-timezone" /></div>}
+  const tabs = manager
+    ? ([['ward', 'Lịch toàn phường', CalendarBlank], ['month', 'Sắp xếp lịch tháng', CalendarDots], ['list', 'Danh sách ca', ListBullets]] as const)
+    : ([['month', 'Lịch tháng', CalendarDots], ['list', 'Danh sách ca', ListBullets]] as const);
+  return <section className="staff-workspace manager-schedule-workspace">
+    <p className="manager-schedule-intro">{manager ? 'Theo dõi ca trực toàn phường và sắp xếp lịch làm việc.' : 'Bấm ngày để xem giờ làm, xác nhận đã xem lịch hoặc xin nghỉ theo ca.'}</p>
+    {<div className="manager-schedule-navigation"><div className="staff-tabs" role="group" aria-label="Chế độ lịch làm việc">{tabs.map(([value, label, Icon]) => <Button key={value} variant={tab === value ? 'primary' : 'outline'} aria-pressed={tab === value} onClick={() => setTab(value)}><Icon size={18} aria-hidden="true" />{label}</Button>)}</div><span className="manager-schedule-timezone" /></div>}
     {manager && tab === 'ward' && <WardScheduleView />}
-    {manager && tab === 'list' && <ScheduleListView />}
-    <div hidden={tab !== 'month'} className={manager ? 'manager-schedule-month' : undefined}><MonthlyScheduleView onRequestChange={setChange} initialDate={initialDate} /></div>
+    {tab === 'list' && <ScheduleListView />}
+    <div hidden={tab !== 'month'} className="manager-schedule-month"><MonthlyScheduleView onRequestChange={setChange} initialDate={initialDate} /></div>
     {change && <RequestShiftChange slot={change} onClose={() => setChange(undefined)} />}
   </section>;
 }
@@ -75,7 +79,7 @@ export function StaffingView({ mode }: { mode: 'shifts' | 'leaves' | 'leave-stat
   if (mode === 'shifts' && (manager || officer) && params.get('section') === 'shifts' && view === 'changes') {
     return <Navigate to={`/${manager ? 'manager' : 'officer'}?section=leaves&view=changes`} replace />;
   }
-  if (mode === 'shifts') return <ScheduleWorkspace key={key} initialDate={officer ? params.get('date') ?? undefined : undefined} initialTab={view === 'list' || view === 'month' || view === 'ward' ? view : manager ? 'ward' : 'month'} />;
+  if (mode === 'shifts') return <ScheduleWorkspace key={key} initialDate={officer ? params.get('date') ?? undefined : undefined} initialTab={view === 'list' || view === 'month' || (view === 'ward' && manager) ? view : manager ? 'ward' : 'month'} />;
   if (mode === 'leave-statistics') return <LeaveStatisticsView key={key} />;
   return officer ? <PersonalLeaveWorkspace key={key} initialTab={view === 'changes' ? 'shifts' : view === 'submitted' ? 'submitted' : 'drafts'} /> : <LeaveWorkspace key={key} initialTab={view === 'statistics' || view === 'quotas' || view === 'changes' ? view : 'requests'} />;
 }

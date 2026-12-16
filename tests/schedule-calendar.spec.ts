@@ -152,7 +152,7 @@ test('Xếp lịch hàng loạt: cấu hình trong modal, preview theo API và l
   expect(calls.filter(call => call.saveDraft)).toEqual([{ ...calls.at(-2), saveDraft: true, baseFingerprint: state.fingerprint }]);
   expect(calls.at(-1)).toMatchObject({ applyToAllOfficers: false, officerIds: [ids.officer2], expectedVersion: 0, daysOfWeek: [6, 0] });
   expect(state.requests.some(request => request.method === 'PUT' || request.path.endsWith('/publish'))).toBe(false);
-  await expect(page.getByText('Đã lưu bản nháp: thêm 32 ca cho 1 cán bộ tháng 11/2026.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Đã lưu nháp 32 ca cho 1 cán bộ, tháng 11/2026.', { exact: false })).toBeVisible();
   await expect(page.getByRole('combobox', { name: '1. Chọn cán bộ', exact: true })).toHaveValue(ids.officer2);
   await expect(page.getByRole('button', { name: 'Ngày 09/11/2026, 2 ca', exact: true })).toBeVisible({ timeout: 15000 });
 });
@@ -236,7 +236,7 @@ test('Chọn cán bộ trước tháng; sửa giờ và công bố giữ đủ l
   state.slots.push(other);
   await page.goto('/manager?section=shifts&view=month');
   await expect(page.getByRole('combobox', { name: 'Tháng làm việc', exact: true })).toBeDisabled();
-  await expect(page.getByText('Chọn cán bộ để xem và xếp lịch tháng.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Chọn cán bộ để xếp lịch.', { exact: true })).toBeVisible();
   await page.getByRole('combobox', { name: '1. Chọn cán bộ', exact: true }).selectOption(ids.officer);
   await expect(page.getByRole('button', { name: /^Ngày \d/ })).toHaveCount(30);
   await setHours(page, '07/11/2026', '09:00', '17:00');

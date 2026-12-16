@@ -303,12 +303,12 @@ export function ShiftChangesView({ onOpenLeave }: { onOpenLeave?: (id: string) =
     {!manager && <Pager page={page} total={query.data?.total ?? 0} setPage={setPage} />}
     {detail && detailStatus && !listing.isError && <Modal open title="Chi tiết yêu cầu nghỉ theo ca" onOpenChange={open => !open && setSelected(undefined)}
       headerAside={<StaffStatus value={detailStatus.status} label={detailStatus.label} />}
-      headerClassName="px-4 py-3 pr-16" bodyClassName="space-y-3 p-4" footerClassName="px-4 py-3" footer={<>{actions(detail)}
+      headerClassName="flex min-h-20 flex-col justify-center px-5 py-4 pr-20" bodyClassName="space-y-3 p-5" footerClassName="px-5 py-4" footer={<>{actions(detail)}
         {detailStatus.leave && onOpenLeave && <Button variant="outline" onClick={() => onOpenLeave(detailStatus.leave!.id)}>Xem đơn nghỉ</Button>}
         <Button variant="ghost" className="border border-slate-200" onClick={() => setSelected(undefined)}>Đóng</Button>
       </>}>
       <ShiftLeaveSummary start={detail.originalStart} end={detail.originalEnd} officer={manager ? name(detail.officerId) : undefined} />
-      <dl className="grid gap-2 text-sm">
+      <dl className="grid gap-3 rounded-lg border border-slate-200 px-3 py-2.5 text-sm text-slate-900 [&_dt]:mb-0.5">
         <div><dt className="text-xs text-slate-500">Lý do xin nghỉ</dt><dd className="whitespace-pre-wrap break-words">{detail.reason}</dd></div>
         {detail.createdAtUtc && <div><dt className="text-xs text-slate-500">Gửi lúc</dt><dd className="tabular-nums">{dateText(detail.createdAtUtc)}</dd></div>}
         {detail.decisionReason && <div><dt className="text-xs text-slate-500">{detail.status === 'CANCELLED' ? 'Lý do hủy' : 'Lý do xử lý'}{detail.decidedAtUtc ? ` · ${dateText(detail.decidedAtUtc)}` : ''}</dt><dd className="whitespace-pre-wrap break-words">{detail.decisionReason}</dd></div>}

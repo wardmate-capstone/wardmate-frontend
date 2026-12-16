@@ -60,7 +60,7 @@ export function MonthlyScheduleView({ onRequestChange, initialDate }: { onReques
     </div>
     {manager && <QueryState query={directory} />}
     {bulkNotice && <p aria-live="polite" className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">{bulkNotice}</p>}
-    {!officerId ? <div className="staff-state"><p className="font-semibold">Chọn cán bộ để xem và xếp lịch tháng.</p><p>Bấm ngày để đặt giờ. Ngày có ca cần tổng tối thiểu 8 giờ; mỗi tuần (Thứ Hai–Chủ nhật) tối đa 48 giờ.</p></div> : <CalendarLoader key={`${officerId}:${month}:${generation}`} officerId={officerId} confirmationTarget={confirmationTarget} month={month + '-01'} name={name} onDirty={setDirty} onBusy={setBusy} onRequestChange={onRequestChange} onPublished={() => { setDirty(false); setBusy(false); setGeneration(g => g + 1); }} move={move} />}
+    {!officerId ? <div className="staff-state"><p className="font-semibold">Chọn cán bộ để xếp lịch.</p><p>Tối thiểu 8 giờ/ngày có ca, tối đa 48 giờ/tuần.</p></div> : <CalendarLoader key={`${officerId}:${month}:${generation}`} officerId={officerId} confirmationTarget={confirmationTarget} month={month + '-01'} name={name} onDirty={setDirty} onBusy={setBusy} onRequestChange={onRequestChange} onPublished={() => { setDirty(false); setBusy(false); setGeneration(g => g + 1); }} move={move} />}
     {bulk && <BulkScheduleDialog initialMonth={month} months={scheduleMonths()} officers={officers.map(o => ({ id: o.id, label: o.fullName || o.username }))} onClose={() => setBulk(false)}
       onReviewMonth={(targetMonth, targetOfficer) => {
         setBulk(false); setMonth(targetMonth.slice(0, 7));
@@ -68,7 +68,7 @@ export function MonthlyScheduleView({ onRequestChange, initialDate }: { onReques
         setGeneration(g => g + 1);
       }}
       onSaved={result => { setBulk(false); setMonth(result.month.slice(0, 7)); if (!officerId && result.firstOfficerId) setOfficer(result.firstOfficerId); setGeneration(g => g + 1);
-        setBulkNotice(`Đã lưu bản nháp: thêm ${result.shifts} ca cho ${result.officers} cán bộ tháng ${Number(result.month.slice(5, 7))}/${result.month.slice(0, 4)}. Chọn từng cán bộ để kiểm tra, sau đó bấm "Xác nhận công bố lịch" để áp dụng.`); }} />}
+        setBulkNotice(`Đã lưu nháp ${result.shifts} ca cho ${result.officers} cán bộ, tháng ${Number(result.month.slice(5, 7))}/${result.month.slice(0, 4)}. Kiểm tra rồi công bố.`); }} />}
     {guard.confirmation}
   </div>;
 }
@@ -186,19 +186,17 @@ function CalendarBoard({ initial, confirmationTarget, officerId, month, name, on
     {stale && <div role="alert" className="staff-note"><p>Bản đang soạn trên hệ thống dựa trên lịch cũ. Bạn đang xem lịch chính thức; cần lập lại bản soạn trước khi sửa.</p><Button variant="outline" onClick={() => setResetDraft(true)}>Bắt đầu lại từ lịch chính thức</Button></div>}
     <div className="schedule-board">
       <div className="schedule-month-heading"><Button variant="outline" aria-label="Tháng trước" disabled={operation.busy || month.slice(0, 7) <= firstMonth()} onClick={() => move(-1)}>‹</Button><div><h3>Tháng {Number(month.slice(5, 7))} / {month.slice(0, 4)}</h3><p>{name(officerId)}</p></div><Button variant="outline" aria-label="Tháng sau" disabled={operation.busy || month.slice(0, 7) >= lastMonth()} onClick={() => move(1)}>›</Button></div>
-      {manager && <p className="px-4 py-3 text-sm text-slate-600">Bấm ngày để đặt hoặc bỏ ca. Chỉ thay đổi ca chưa bắt đầu. Giờ Việt Nam, định dạng 24 giờ.</p>}
+      {manager && <p className="px-4 py-3 text-sm text-slate-600">Bấm ngày để đặt ca. Thay đổi chưa tự lưu.</p>}
       <div className="schedule-weekdays">{weekdays.map((day, i) => <div key={day}><span className="hidden sm:inline">{day}</span><span className="sm:hidden">{i === 6 ? 'CN' : `T${i + 2}`}</span></div>)}</div>
       <div className="schedule-grid" aria-label="Bảng lịch tháng">
         {Array.from({ length: padding }, (_, i) => <div key={`blank${i}`} className="schedule-blank" aria-hidden="true" />)}
-        {days.map(day => { const rows = daySlots(day), prior = incoming(day), leave = dayLeave(day), closure = base.closures.some(c => c.closureDate === day), past = locked(day), rest = isRestDay(day), weekend = [0, 6].includes(new Date(day + 'T12:00:00Z').getUTCDay()) && !rows.length && !prior.length; return <div key={day} className={`schedule-cell ${rest ? 'is-rest-day' : weekend ? 'is-weekend' : rows.length || prior.length ? 'is-work-day' : ''} ${selected === day ? 'is-selected' : ''} ${day === today ? 'is-today' : ''} ${past ? 'is-past' : ''}`}>
+        {days.map(day => { const rows = daySlots(day), prior = incoming(day), leave = dayLeave(day), closure = base.closures.some(c => c.closureDate === day), past = locked(day), rest = isRestDay(day), weekend = [0, 6].includes(new Date(day + 'T12:00:00Z').getUTCDay()) && !rows.length && !prior.length; return <div key={day} className={`schedule-cell ${rest ? 'is-rest-day' : weekend ? 'is-weekend' : rows.length || prior.length ? 'is-work-day' : ''} ${selected === day ? 'is-selected' : ''} ${day === today ? 'is-today' : ''} ${past ? 'is-past' : ''} ${day < today ? 'is-elapsed' : ''}`}>
           <button type="button" className="schedule-date" aria-label={`Ngày ${calendarDate(day)}${(rows.length + prior.length) ? `, ${rows.length + prior.length} ca` : rest ? ', ngày nghỉ' : ', chưa có ca'}`} aria-pressed={selected === day} onClick={() => { setSelected(day); if (editable && !past) setEditor(day); else setViewDay(day); }}><span className="schedule-number">{Number(day.slice(-2))}</span><span className="schedule-hours">{rows.map(s => <span key={s.shiftId} className="schedule-range"><span>{scheduleTime(s.startsAt)}</span><span className="schedule-range-separator">–</span><span>{scheduleTime(s.endsAt)}{scheduleDay(s.endsAt) !== day ? ' (+1)' : ''}</span></span>)}</span><span className={`schedule-label ${leave || closure || rows.length > 2 ? 'has-event' : ''}`}>{rows.length > 2 ? `${rows.length} ca · vượt 2 ca/ngày` : leave ? 'Có nghỉ phép' : closure ? 'Nghỉ / lễ chung' : rest ? 'Ngày nghỉ' : rows.length ? `${rows.length} ca` : weekend ? 'Cuối tuần' : 'Chưa có ca'}</span>{past && manager && <span className="schedule-past">Chỉ xem</span>}</button>
           {!!prior.length && <span className="schedule-label has-event px-1">Có ca từ hôm trước</span>}
         </div>; })}
         {Array.from({ length: (7 - ((padding + days.length) % 7)) % 7 }, (_, i) => <div key={`tail${i}`} className="schedule-blank" aria-hidden="true" />)}
       </div>
     </div>
-    {manager && <p className="text-sm text-slate-600">Thay đổi giờ chưa tự động lưu. Lưu bản nháp để tiếp tục sau; công bố để áp dụng lịch cho cán bộ. Ca đã bắt đầu được giữ nguyên.</p>}
-    {selected && !viewDay && <section className="staff-card space-y-3" aria-label="Chi tiết ngày"><h3>Ngày {calendarDate(selected)} · {name(officerId)}</h3>{locked(selected) && <p className="staff-note">Ngày đã qua hoặc có ca đã bắt đầu. Chỉ xem, không sửa hoặc xóa lịch sử.</p>}{[...incoming(selected), ...daySlots(selected)].length ? [...incoming(selected), ...daySlots(selected)].map(s => <div key={s.shiftId} className="space-y-2">{scheduleDay(s.startsAt) !== selected && <p className="text-sm">Ca từ ngày {calendarDate(scheduleDay(s.startsAt))}. Muốn sửa ca này, chọn ngày bắt đầu trên lịch.</p>}<StaffPeriod start={s.startsAt} end={s.endsAt} />{officer && can('workflow.leave.request') && s.officerId.toLowerCase() === user?.id.toLowerCase() && Date.parse(s.startsAt) > Date.now() && <Button variant="outline" onClick={() => onRequestChange(s)}>Xin nghỉ theo ca</Button>}</div>) : <p>Không có ca làm trong ngày này.</p>}{editable && !locked(selected) && <Button variant="outline" onClick={() => setEditor(selected)}>Đặt giờ làm</Button>}</section>}
     <OperationError operation={operation} />
     {viewDay && <Modal open title={`Lịch ngày ${calendarDate(viewDay)}`} description={name(officerId)} onOpenChange={v => !v && setViewDay(undefined)}><div className="space-y-4">{locked(viewDay) && <p className="staff-note">Ngày đã qua hoặc có ca đã bắt đầu. Chỉ xem, không sửa hoặc xóa lịch sử.</p>}{dayLeave(viewDay) && <p>Có thời gian nghỉ phép đã được duyệt trong ngày.</p>}{base.closures.some(c => c.closureDate === viewDay) && <p>Ngày nghỉ / lễ chung của phường.</p>}{[...incoming(viewDay), ...daySlots(viewDay)].map(s => <div key={s.shiftId} className="space-y-2"><StaffPeriod start={s.startsAt} end={s.endsAt} />{officer && can('workflow.leave.request') && s.officerId.toLowerCase() === user?.id.toLowerCase() && Date.parse(s.startsAt) > Date.now() && <Button variant="outline" onClick={() => { setViewDay(undefined); onRequestChange(s); }}>Xin nghỉ theo ca</Button>}</div>)}{!incoming(viewDay).length && !daySlots(viewDay).length && <p>Không có ca làm trong ngày này.</p>}</div></Modal>}
     {manager && can('workflow.staffing.manage') && <section className="schedule-publish" aria-label="Công bố lịch"><div><h3>Hoàn tất lịch tháng</h3><p>{personal.length} ca · {new Set(personal.map(s => scheduleDay(s.startsAt))).size} ngày làm việc của {name(officerId)}.</p><p>{affected.length ? `${affected.length} cán bộ có lịch thay đổi. Chưa gửi lịch mới cho cán bộ.` : 'Lịch đang hiển thị giống lịch đã công bố.'}</p></div><Button variant="outline" disabled={!editable || !dirty} onClick={() => void operation.run(() => persistDraft(slots))}>Lưu bản nháp</Button><Button disabled={!editable || !affected.length} onClick={() => { setAck(false); setAllowClosure(false); setConfirm(true); }}>Xác nhận công bố lịch</Button>{operation.review && <p className="text-sm">Chưa xác nhận công bố thành công. Các giờ bạn chọn vẫn được giữ. {saved.current ? <Button variant="outline" disabled={operation.busy} onClick={() => void publish()}>Kiểm tra và thử công bố lại</Button> : 'Chọn Lấy lịch mới để kiểm tra bản đã lưu trên hệ thống trước khi tiếp tục.'}</p>}</section>}
@@ -224,14 +222,14 @@ function CalendarBoard({ initial, confirmationTarget, officerId, month, name, on
             <div className="space-y-1"><h4 id="schedule-copy-tools" className="font-semibold">Sao chép từ tháng khác</h4><p className="text-sm text-slate-600">Ví dụ: ca ngày 10 của tháng nguồn được điền vào ngày 10 của tháng đang xem.</p></div>
             <div className="grid grid-cols-2 gap-3">
               <label className="staff-field">Tháng nguồn<select className={fieldClass} value={copyMonth} disabled={!editable} onChange={e => { setCopyMonth(e.target.value); setFillNotice(''); }}><option value="">Chọn tháng</option>{Array.from({ length: 12 }, (_, i) => <option key={i} value={String(i + 1).padStart(2, '0')}>Tháng {i + 1}</option>)}</select></label>
-              <label className="staff-field">Năm nguồn<select className={fieldClass} value={copyYear} disabled={!editable} onChange={e => { setCopyYear(e.target.value); setFillNotice(''); }}>{Array.from({ length: 100 }, (_, i) => <option key={i} value={2000 + i}>{2000 + i}</option>)}</select></label>
+              <label className="staff-field">Năm nguồn<select className={fieldClass} value={copyYear} disabled={!editable} onChange={e => { setCopyYear(e.target.value); setFillNotice(''); }}>{[...new Set([...scheduleYears(), Number(copyYear)])].sort((a, b) => a - b).map(y => <option key={y} value={y}>{y}</option>)}</select></label>
             </div>
             <p id="schedule-copy-hint" className="text-xs text-slate-500">{!copyMonth ? 'Chọn tháng có lịch bạn muốn dùng lại.' : copyFrom === month.slice(0, 7) ? 'Chọn tháng nguồn khác tháng đang xem.' : `Từ tháng ${Number(copyMonth)}/${copyYear} → tháng ${Number(month.slice(5, 7))}/${month.slice(0, 4)}.`}</p>
             <Button variant="outline" aria-describedby="schedule-copy-hint" disabled={!editable || !copyMonth || copyFrom === month.slice(0, 7)} onClick={() => void fill(copyFrom + '-01')}>Sao chép vào ngày trống</Button>
           </section>
         </div>
         {fillNotice && <p role="status" className="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-900">{fillNotice}</p>}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3"><p className="max-w-2xl text-sm text-slate-600">Chỉ điền ngày trống chưa chỉnh; giữ ca đã có, bỏ qua ngày nghỉ/lễ và ngày đã qua. Chưa tự lưu hoặc công bố.</p><Button variant="outline" size="small" onClick={() => setHistory(true)}>Lịch sử công bố</Button></div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3"><p className="max-w-2xl text-sm text-slate-600">Chỉ điền ngày trống, chưa tự lưu.</p><Button variant="outline" size="small" onClick={() => setHistory(true)}>Lịch sử công bố</Button></div>
       </div>
     </details>}
     {editor && <DayEditor day={editor} rows={daySlots(editor)} official={base.slots.filter(s => s.officerId === officerId && scheduleDay(s.startsAt) === editor)} all={[...slots, ...(base.carry || [])]} data={base} officerId={officerId} name={name(officerId)} onSave={rows => putDay(editor, rows)} onClose={() => setEditor(undefined)} />}
@@ -249,8 +247,7 @@ function CalendarBoard({ initial, confirmationTarget, officerId, month, name, on
             </ul>
           </details>)}
         </div>
-        {base.draft && !useOfficial }
-        <label className="staff-field">Ghi chú công bố<textarea maxLength={2000} className={fieldClass} disabled={operation.busy || operation.review} value={reason} onChange={e => setReason(e.target.value)} /></label>
+            <label className="staff-field">Ghi chú công bố<textarea maxLength={2000} className={fieldClass} disabled={operation.busy || operation.review} value={reason} onChange={e => setReason(e.target.value)} /></label>
         {closureWork && <label className="flex gap-2"><input type="checkbox" checked={allowClosure} disabled={operation.busy || operation.review} onChange={e => setAllowClosure(e.target.checked)} />Tôi xác nhận bố trí ca trong ngày nghỉ / lễ chung.</label>}
         <label className="flex gap-2"><input type="checkbox" checked={ack} disabled={operation.busy || operation.review} onChange={e => setAck(e.target.checked)} />Tôi đã kiểm tra giờ làm và các cán bộ có lịch thay đổi.</label>
         <OperationError operation={operation} />
@@ -263,7 +260,6 @@ function CalendarBoard({ initial, confirmationTarget, officerId, month, name, on
     {week && <ScheduleWeekPattern onClose={() => setWeek(false)} />}{history && <ScheduleHistory month={month} onClose={() => setHistory(false)} />}
     {resetDraft && <Modal open title="Lập lại lịch đang soạn?" description="Thao tác này bỏ toàn bộ thay đổi chưa công bố trong bản soạn cũ của phường, kể cả của cán bộ khác. Lịch chính thức được giữ nguyên." onOpenChange={v => !v && setResetDraft(false)} footer={<><Button variant="outline" onClick={() => setResetDraft(false)}>Quay lại</Button><Button onClick={() => { setUseOfficial(true); setResetDraft(false); }}>Dùng lịch chính thức</Button></>}><p>Kiểm tra lại lịch mới trước khi công bố. Bản trên hệ thống chỉ được thay thế khi bạn xác nhận công bố.</p></Modal>}
     {manager && base.confirmations.length > 0 && <p className="text-sm text-slate-600">Đã xem lịch: {base.confirmations.filter(c => c.confirmedAtUtc).length}/{base.confirmations.length} cán bộ.</p>}
-    {!manager && user?.id !== officerId && <p role="alert">Không thể sửa lịch cán bộ khác.</p>}
   </div>;
 }
 
@@ -271,6 +267,16 @@ const hourSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Chọn giờ h
 // HOLIDAY-QUOTA-1211: BE giới hạn tối đa 2 ca/ngày/cán bộ (MaxDailyShifts). Ngày cũ đã có hơn 2 ca vẫn mở được để Manager tự bỏ bớt;
 // chỉ chặn khi lưu một ngày đã sửa mà vẫn quá 2 ca (BE bỏ qua ngày giữ nguyên lịch chính thức). Không tự xóa ca.
 const MAX_DAILY_SHIFTS = 2;
+/** Gợi ý giờ cho ca thêm mới: ca mặc định đầu tiên không trùng giờ ca đang có; nếu đều trùng thì bắt đầu ngay sau ca muộn nhất. */
+function suggestShift(rows: readonly { start: string; end: string; next: boolean }[]) {
+  const toMin = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3, 5));
+  const ranges = rows.filter(r => /^\d{2}:\d{2}$/.test(r.start) && /^\d{2}:\d{2}$/.test(r.end)).map(r => [toMin(r.start), toMin(r.end) + (r.next || toMin(r.end) <= toMin(r.start) ? 1440 : 0)]);
+  const free = DEFAULT_SHIFTS.find(d => { const a = toMin(d.start), b = toMin(d.end); return ranges.every(([s, e]) => b <= s || a >= e); });
+  if (free) return { start: free.start, end: free.end };
+  const last = Math.max(...ranges.map(([, e]) => e), 0) % 1440;
+  const fmt = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  return { start: fmt(last), end: fmt(Math.min(last + 240, 1439)) };
+}
 const daySchema = z.object({ rows: z.array(z.object({ shiftId: z.string(), shiftVersion: z.number(), start: hourSchema, end: hourSchema, next: z.boolean() })).max(20, 'Tối đa 20 ca mỗi ngày.') });
 type DayRow = z.infer<typeof daySchema>['rows'][number];
 /**
@@ -307,7 +313,7 @@ function DayEditor({ day, rows, official, all, data, officerId, name, onSave, on
   const dayState = !watched.length ? { tone: 'text-slate-700', note: 'Không còn ca: ngày này được lưu như ngày nghỉ.' }
     : dayTotal >= MIN_DAILY_MINUTES ? { tone: 'text-emerald-800', note: 'Đạt tối thiểu 8 giờ trong ngày.' }
     : modified ? { tone: 'text-red-800', note: 'Chưa đủ 8 giờ. Thêm ca hoặc bỏ hết ca nếu đây là ngày nghỉ.' }
-    : { tone: 'text-slate-700', note: 'Ngày giữ nguyên như lịch chính thức nên không bị kiểm tra lại quy định 8 giờ.' };
+    : { tone: 'text-slate-700', note: 'Giữ nguyên lịch chính thức.' };
   const submit = form.handleSubmit(v => {
     const result: ScheduleSlot[] = [];
     for (const r of v.rows) {
@@ -328,7 +334,7 @@ function DayEditor({ day, rows, official, all, data, officerId, name, onSave, on
     if (hours) { form.setError('root', { message: hours }); return; }
     onSave(result);
   });
-  return <Modal open title={`Giờ làm ngày ${calendarDate(day)}`} description={`${name} `} onOpenChange={v => !v && guard.requestClose(onClose)}><form onSubmit={e => void submit(e)} className="space-y-4" noValidate>{array.fields.map((r, i) => <div key={r.id} className="schedule-time-row"><p className="col-span-2 flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold text-slate-800">Ca {i + 1}</span><span className="text-slate-600">Thời lượng: <strong className="tabular-nums text-slate-900">{watched[i] && clockMinutes(watched[i].start, watched[i].end, watched[i].next) ? formatMinutes(clockMinutes(watched[i].start, watched[i].end, watched[i].next)) : '—'}</strong></span></p><label className="staff-field">Từ giờ<input type="time" className={fieldClass} {...form.register(`rows.${i}.start`)} /></label><label className="staff-field">Đến giờ<input type="time" className={fieldClass} {...form.register(`rows.${i}.end`)} /></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" {...form.register(`rows.${i}.next`)} />Kết thúc ngày hôm sau</label><Button variant="outline" type="button" aria-label={`Bỏ ca ${i + 1}`} onClick={() => array.remove(i)}>Bỏ ca</Button></div>)}<Button type="button" variant="outline" disabled={array.fields.length >= MAX_DAILY_SHIFTS} aria-describedby="day-shift-limit" onClick={() => array.append({ shiftId: crypto.randomUUID(), shiftVersion: 0, start: DEFAULT_SHIFTS[1].start, end: DEFAULT_SHIFTS[1].end, next: false })}><Plus size={16} weight="bold" aria-hidden="true" />Thêm ca trong ngày</Button>
+  return <Modal open title={`Giờ làm ngày ${calendarDate(day)}`} description={`${name} `} onOpenChange={v => !v && guard.requestClose(onClose)}><form onSubmit={e => void submit(e)} className="space-y-4" noValidate>{array.fields.map((r, i) => <div key={r.id} className="schedule-time-row"><p className="col-span-2 flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold text-slate-800">Ca {i + 1}</span><span className="text-slate-600">Thời lượng: <strong className="tabular-nums text-slate-900">{watched[i] && clockMinutes(watched[i].start, watched[i].end, watched[i].next) ? formatMinutes(clockMinutes(watched[i].start, watched[i].end, watched[i].next)) : '—'}</strong></span></p><label className="staff-field">Từ giờ<input type="time" className={fieldClass} {...form.register(`rows.${i}.start`)} /></label><label className="staff-field">Đến giờ<input type="time" className={fieldClass} {...form.register(`rows.${i}.end`)} /></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" {...form.register(`rows.${i}.next`)} />Kết thúc ngày hôm sau</label><Button variant="outline" type="button" aria-label={`Bỏ ca ${i + 1}`} onClick={() => array.remove(i)}>Bỏ ca</Button></div>)}<Button type="button" variant="outline" disabled={array.fields.length >= MAX_DAILY_SHIFTS} aria-describedby="day-shift-limit" onClick={() => array.append({ shiftId: crypto.randomUUID(), shiftVersion: 0, ...suggestShift(watched), next: false })}><Plus size={16} weight="bold" aria-hidden="true" />Thêm ca trong ngày</Button>
     <p id="day-shift-limit" className={`text-sm ${array.fields.length > MAX_DAILY_SHIFTS ? 'font-medium text-red-800' : 'text-slate-600'}`}>{array.fields.length > MAX_DAILY_SHIFTS ? `Ngày này đang có ${array.fields.length} ca, vượt giới hạn ${MAX_DAILY_SHIFTS} ca/ngày. Bỏ bớt ca trước khi áp dụng thay đổi.` : array.fields.length >= MAX_DAILY_SHIFTS ? `Đã đủ ${MAX_DAILY_SHIFTS} ca – tối đa ${MAX_DAILY_SHIFTS} ca làm việc mỗi ngày.` : `Tối đa ${MAX_DAILY_SHIFTS} ca làm việc mỗi ngày.`}</p>
     <section aria-label="Tổng giờ làm" aria-live="polite" className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
       <p className="flex flex-wrap justify-between gap-2"><span>Tổng giờ trong ngày</span><span><strong className={`tabular-nums ${dayState.tone}`}>{watched.length ? formatMinutes(dayTotal) : '0 giờ'}</strong><span className="text-slate-500"> / tối thiểu 8 giờ</span></span></p>

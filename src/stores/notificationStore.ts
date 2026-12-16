@@ -22,6 +22,23 @@ function mergeById(incoming: NotificationDto[], current: NotificationDto[]) {
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
 
+/**
+ * Thông báo do FE tự tạo (vd. Manager có đơn nghỉ mới cần xử lý — BE chưa đẩy realtime loại này cho Manager).
+ * Lưu theo tài khoản trong localStorage của trình duyệt; id bắt đầu bằng "local-", không gọi server khi đọc/xóa.
+ */
+const LOCAL_PREFIX = 'local-';
+export const isLocalNotification = (id: string) => id.startsWith(LOCAL_PREFIX);
+const localKey = (userId: string) => `wardmate.localNotifications.${userId}`;
+function readLocal(userId: string | null): NotificationDto[] {
+  if (!userId) return [];
+  try { return parseNotifications(JSON.parse(localStorage.getItem(localKey(userId)) || '[]')); } catch { return []; }
+}
+function writeLocal(userId: string | null, items: NotificationDto[]) {
+  if (!userId) return;
+  try { localStorage.setItem(localKey(userId), JSON.stringify(items.slice(0, 100))); } catch { /* bộ nhớ trình duyệt đầy/bị chặn: vẫn hiện trong phiên */ }
+}
+const localUnread = (userId: string | null) => readLocal(userId).filter((n) => !n.isRead).length;
+
 interface NotificationStore {
   items: NotificationDto[];
   recipientId: string | null;
@@ -37,8 +54,8 @@ interface NotificationStore {
   markRead: (id: string) => Promise<void>;
   markAllRead: () => Promise<void>;
   deleteNotification: (id: string) => void;
-  
-  simulateNotification: (data: Partial<NotificationDto>) => void;
+  /** Thêm thông báo FE tự tạo (id phải bắt đầu bằng "local-"); bỏ qua nếu đã có. Bật toast qua onNotificationReceived. */
+  addLocalNotification: (notification: Omit<NotificationDto, 'isRead'>) => void;
 }
 
 let activeConnection: HubConnection | null = null;
@@ -88,7 +105,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
     activeUserId = userId;
     // Callback trễ của kết nối đã bị thay thế không được ghi vào store của tài khoản mới.
     const isDisposed = () => activeConnection !== connection;
-    set({ connection, recipientId: userId, status: 'connecting', items: [], unreadCount: 0 });
+    set({ connection, recipientId: userId, status: 'connecting', items: readLocal(userId), unreadCount: localUnread(userId) });
 
     const loadInitialData = async () => {
       const [list, count] = await Promise.all([
@@ -98,8 +115,8 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
       if (isDisposed()) return;
       const parsed = parseNotifications(list);
       set({
-        items: parsed,
-        unreadCount: typeof count === 'number' ? count : parsed.filter((x) => !x.isRead).length,
+        items: mergeById(parsed, readLocal(userId)),
+        unreadCount: (typeof count === 'number' ? count : parsed.filter((x) => !x.isRead).length) + localUnread(userId),
       });
     };
 
@@ -168,7 +185,7 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
       // Đang đánh dấu tất cả: bỏ qua số đếm trung gian, sẽ đối chiếu một lần khi xong
       if (bulkMarkingDepth > 0) return;
       if (typeof value === 'number') {
-        set({ unreadCount: value });
+        set({ unreadCount: value + localUnread(activeUserId) });
       }
     });
 
@@ -203,6 +220,15 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
   },
 
   markRead: async (id: string) => {
+    if (isLocalNotification(id)) {
+      const userId = get().recipientId;
+      writeLocal(userId, readLocal(userId).map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+      set((state) => {
+        const wasUnread = state.items.some((n) => n.id === id && !n.isRead);
+        return { items: state.items.map((n) => (n.id === id ? { ...n, isRead: true } : n)), unreadCount: wasUnread ? Math.max(0, state.unreadCount - 1) : state.unreadCount };
+      });
+      return;
+    }
     const conn = activeConnection;
     if (!conn || !isConnected(conn)) throw new Error('Chưa kết nối được thông báo. Vui lòng thử lại.');
     await conn.invoke('MarkRead', id);
@@ -211,11 +237,16 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
       unreadCount: Math.max(0, state.unreadCount - 1),
     }));
     await conn.invoke<number>('GetUnreadCount').then((count) => {
-      if (typeof count === 'number') set({ unreadCount: count });
+      if (typeof count === 'number') set({ unreadCount: count + localUnread(activeUserId) });
     }).catch(() => undefined);
   },
 
   markAllRead: async () => {
+    const localOwner = get().recipientId, locals = readLocal(localOwner), localCount = locals.filter((n) => !n.isRead).length;
+    if (localCount) {
+      writeLocal(localOwner, locals.map((n) => ({ ...n, isRead: true })));
+      set((state) => ({ items: state.items.map((n) => (isLocalNotification(n.id) ? { ...n, isRead: true } : n)), unreadCount: Math.max(0, state.unreadCount - localCount) }));
+    }
     const conn = activeConnection;
     if (!conn || !isConnected(conn)) throw new Error('Chưa kết nối được thông báo. Vui lòng thử lại.');
     const { items, unreadCount } = get();
@@ -243,41 +274,30 @@ export const useNotificationStore = create<NotificationStore>((set, get) => ({
     }
     // Server đã phát UpdateUnreadCount; đối chiếu lại một lần cho chắc (thông báo mới đến sau `before` vẫn được đếm)
     await conn.invoke<number>('GetUnreadCount').then((count) => {
-      if (typeof count === 'number') set({ unreadCount: count });
+      if (typeof count === 'number') set({ unreadCount: count + localUnread(activeUserId) });
     }).catch(() => undefined);
+  },
+
+  addLocalNotification: (input) => {
+    const userId = get().recipientId ?? useAuthStore.getState().user?.id ?? null;
+    if (!userId || !isLocalNotification(input.id)) return;
+    const stored = readLocal(userId);
+    if (stored.some((n) => n.id === input.id)) return;
+    const notification: NotificationDto = { ...input, isRead: false };
+    writeLocal(userId, [notification, ...stored]);
+    set((state) => ({ items: mergeById([notification], state.items), unreadCount: state.unreadCount + 1 }));
+    get().onNotificationReceived?.(notification);
   },
 
   deleteNotification: (id: string) => {
     set((state) => {
       const target = state.items.find((x) => x.id === id);
       const wasUnread = target ? !target.isRead : false;
+      if (isLocalNotification(id)) writeLocal(state.recipientId, readLocal(state.recipientId).filter((n) => n.id !== id));
       return {
         items: state.items.filter((x) => x.id !== id),
         unreadCount: wasUnread ? Math.max(0, state.unreadCount - 1) : state.unreadCount,
       };
     });
-  },
-
-  simulateNotification: (data: Partial<NotificationDto>) => {
-    const fakeNotification: NotificationDto = {
-      id: data.id ?? `sim-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      title: data.title ?? 'Cập nhật tiến độ hồ sơ',
-      content: data.content ?? 'Hồ sơ của bạn đã được tiếp nhận tại bộ phận Một cửa.',
-      type: data.type ?? 'STATUS_CHANGED',
-      isRead: false,
-      applicationId: data.applicationId ?? 'HS-20261031-000041',
-      actionUrl: data.actionUrl ?? (data.applicationId ? `/citizen?section=dossiers_all&dossierId=${data.applicationId}` : undefined),
-      createdAt: new Date().toISOString(),
-    };
-
-    set((state) => ({
-      items: mergeById([fakeNotification], state.items),
-      unreadCount: state.unreadCount + 1,
-    }));
-
-    const cb = get().onNotificationReceived;
-    if (cb) {
-      cb(fakeNotification);
-    }
   },
 }));
