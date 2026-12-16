@@ -12,7 +12,7 @@ import { reasonSchema, systemAdministrationApi as api, systemError, systemErrorC
 import { SystemRequestStatus } from './SystemAuditShared';
 import {
   DEADLINE_NOTE, GROUP_TABS, WEEKDAYS, fieldKind, formatSettingValue, initialDraft, parseDraft, rangeText,
-  isSettingVisible, settingGroup, settingNotes, settingSection, type GroupTab,
+  isSettingVisible, settingGroup, settingLabel, settingNotes, settingSection, type GroupTab,
 } from './systemSettingFields';
 
 const SAVED_MESSAGE = 'Đã lưu. Các dịch vụ áp dụng trong khoảng 30 giây.';
@@ -25,7 +25,7 @@ function Notes({ items }: { items: string[] }) {
 
 /** Một dòng gọn: tên, giá trị, nút. Mô tả, khoảng cho phép và lưu ý nằm trong hộp sửa. */
 function SettingRow({ setting, onEdit, onReset }: { setting: SystemSetting; onEdit: () => void; onReset: () => void }) {
-  const label = setting.label || setting.key;
+  const label = settingLabel(setting);
   return <li className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">
     <span className="min-w-0 basis-full text-sm text-slate-800 sm:flex-1 sm:basis-0">{label}{!setting.isDefault && <Badge variant="warning" className="ml-2 text-xs">Đã sửa</Badge>}</span>
     <strong className="mr-auto text-sm font-semibold text-slate-950 sm:mr-0 sm:text-right">{formatSettingValue(setting, setting.value)}</strong>
@@ -93,7 +93,7 @@ function SettingDialog({ initial, mode, all, onClose }: { initial: SystemSetting
       return { values: {}, errors: { ...result.errors, [parsed.field]: { type: 'validate', message: parsed.error } } };
     },
   });
-  const label = snapshot.label || snapshot.key;
+  const label = settingLabel(snapshot);
   const kind = fieldKind(snapshot.key);
   useEffect(() => { form.setFocus(mode === 'edit' && kind !== 'weekdays' && kind !== 'toggle' ? 'text' : 'reason'); }, [form, mode, kind]);
 

@@ -77,11 +77,16 @@ export function rangeText(setting: SystemSetting): string | null {
   }
 }
 
+/** Tên dễ hiểu hơn nhãn của BE (tránh từ "IP"); khóa không có ở đây dùng nhãn BE. */
+const LABELS: Record<string, string> = { 'ai.dailyGuestRequestsPerIp': 'Lượt chat của khách mỗi mạng mỗi ngày' };
+export const settingLabel = (setting: SystemSetting) => LABELS[setting.key] ?? (setting.label || setting.key);
+
 /** Cảnh báo theo khóa (mục 3 của bàn giao BE). */
 export function settingNotes(key: string): string[] {
   const notes: string[] = [];
   if (key === 'auth.accessTokenMinutes' || key === 'auth.refreshTokenDays') notes.push('Chỉ áp dụng cho lần đăng nhập/làm mới phiên sau lúc lưu.');
   if (key === 'ai.dailyRequestsTotal' || key === 'ai.maxOutputTokens') notes.push('Tăng có thể vượt hạn mức miễn phí của Gemini.');
+  if (key === 'ai.dailyGuestRequestsPerIp') notes.push('Những khách chưa đăng nhập dùng chung một mạng (ví dụ cùng Wi-Fi) sẽ dùng chung số lượt này.');
   return notes;
 }
 
@@ -97,7 +102,7 @@ export const settingGroup = (setting: SystemSetting): GroupTab =>
 
 /** Chỉ hiện các mục quản trị viên thật sự cần; tham số kỹ thuật còn lại giữ mặc định của BE. */
 const VISIBLE_KEYS = new Set([
-  'ai.dailyCitizenAssistPerUser', 'ai.dailyFormLineAssistPerUser', 'ai.dailyRequestsPerUser', 'ai.dailyRequestsTotal',
+  'ai.dailyCitizenAssistPerUser', 'ai.dailyFormLineAssistPerUser', 'ai.dailyRequestsPerUser', 'ai.dailyGuestRequestsPerIp', 'ai.dailyRequestsTotal',
   'deadline.workingMinutes', 'deadline.dayStartMinute', 'deadline.dayEndMinute', 'deadline.workingDaysMask',
   'file.supportingDocumentMaxMb', 'login.maxFailures', 'login.windowMinutes', 'system.backupRetentionDays',
 ]);

@@ -34,22 +34,28 @@ async function openUsage(page: import('@playwright/test').Page, body: unknown) {
 
 test('summary separates requests from unique users and never sums the user column', async ({ page }) => {
   const ai = await openUsage(page, usage(summary));
-  await expect(page.getByText('Kỳ thống kê:')).toContainText('01/12/2026 – 07/12/2026 (7 ngày, giờ Việt Nam)');
-  await expect(page.getByText('Tổng lượt sử dụng')).toBeVisible();
-  await expect(page.getByText('Thành công 120 · Lỗi 8')).toBeVisible();
-  await expect(page.getByText('Lượt của khách chưa đăng nhập')).toBeVisible();
-  await page.getByRole('button', { name: 'Giải thích: Số người dùng duy nhất' }).click();
-  await expect(page.getByText('Một người hỏi 5 lần chỉ tính 1.')).toBeVisible();
+  await expect(page.getByText('01/12/2026 – 07/12/2026')).toBeVisible();
+  await expect(page.getByText('Số lượt dùng AI', { exact: true })).toBeVisible();
+  // Mỗi số nằm ở một ô riêng.
+  for (const [label, value] of [['Thành công', '120'], ['Lỗi', '8'], ['Số lượt bị chặn', '5'], ['Số người đã dùng', '23'], ['Số lượt của khách', '18']]) {
+    await expect(page.locator('dl > div').filter({ has: page.getByRole('button', { name: `Giải thích: ${label}`, exact: true }) }).locator('dd')).toHaveText(value);
+  }
+  await page.getByRole('button', { name: 'Giải thích: Số người đã dùng' }).click();
+  await expect(page.getByRole('tooltip')).toBeVisible();
   // Dòng "Cả kỳ": 23 người (từ summary), không phải 17 + 15 = 32.
-  const total = page.getByRole('row', { name: /Cả kỳ/ });
+  const total = page.getByRole('row', { name: /Tổng cộng/ });
   await expect(total).toContainText('128');
   await expect(total).toContainText('23');
   await expect(total).not.toContainText('32');
-  await expect(page.getByText('Số người mỗi ngày không cộng dồn được', { exact: false })).toBeVisible();
-  await expect(page.getByText('Nguồn dữ liệu: Nhật ký gọi AI của dịch vụ AIOCR.')).toContainText('Cập nhật lúc 07/12/2026 10:00');
-  await expect(page.getByText('Hạn mức hôm nay')).toBeVisible();
-  await page.getByText('Token Gemini theo chức năng (theo dõi chi phí)').click();
-  await expect(page.getByRole('row', { name: /Trợ lý hỏi đáp/ })).toContainText('2');
+  await page.getByRole('button', { name: 'Giải thích: Theo ngày' }).click();
+  await expect(page.getByRole('tooltip')).toBeVisible();
+  await page.getByRole('button', { name: 'Giải thích: Lượt dùng AI' }).click();
+  await expect(page.getByRole('tooltip')).toContainText('Số liệu lấy lúc 07/12/2026 10:00');
+  const quota = page.getByRole('region', { name: 'Hôm nay đã dùng' });
+  await expect(quota).toContainText('12 / 500 lượt');
+  await expect(quota.getByText('Bình thường')).toHaveCount(0);
+  await page.getByText('Lượng token AI đã dùng').click();
+  await expect(page.getByRole('row', { name: /Hỏi đáp với trợ lý AI/ }).last()).toContainText('2');
   await page.getByRole('button', { name: 'Hôm nay' }).click();
   await expect.poll(() => ai.requests.filter(r => r.path.endsWith('/usage')).some(r => r.query.get('from') === r.query.get('to'))).toBe(true);
 });
@@ -57,5 +63,5 @@ test('summary separates requests from unique users and never sums the user colum
 test('old backend without summary keeps the previous tables', async ({ page }) => {
   await openUsage(page, usage(null));
   await expect(page.getByText('Tổng cộng')).toBeVisible();
-  await expect(page.getByText('Tổng lượt sử dụng')).toHaveCount(0);
+  await expect(page.getByText('Số lượt dùng AI', { exact: true })).toHaveCount(0);
 });

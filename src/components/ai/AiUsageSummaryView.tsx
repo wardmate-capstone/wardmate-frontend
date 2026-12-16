@@ -1,135 +1,159 @@
-import { useId, useState } from 'react';
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Info } from '@phosphor-icons/react';
+import { useState } from 'react';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { HelpTip } from '@/components/ui';
 import type { AiUsageSummary } from '@/lib/api/aiOcr';
+import { aiOperationLabel } from '@/lib/aiUsageLabels';
 import { addCalendarDays } from '@/lib/calendarRules';
-import { formatDateTime } from '@/lib/dateFormat';
-import { ChartDataTable, ChartTooltip, LegendKeys, axisTick, chartColors, compactVi } from '@/components/analytics/chartKit';
+import { ChartDataTable, ChartTooltip, axisTick, chartColors, compactVi } from '@/components/analytics/chartKit';
 
 /**
  * AI-USAGE-STATS-1213: tách rõ "tổng lượt" và "số người dùng duy nhất" để không đọc nhầm lượt thành người.
  * Số người dùng duy nhất KHÔNG cộng dồn theo ngày/chức năng: dòng tổng lấy thẳng `summary.uniqueUsers`.
+ * Lời giải thích nằm sau dấu hỏi cạnh từng mục, viết lại từ `definitions` của BE bằng lời dễ hiểu (bản BE có từ kỹ thuật).
  */
 const num = (value: number) => value.toLocaleString('vi-VN');
 const fullDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 const dayMonth = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
-function UsageTile({ label, value, hint, meaning }: { label: string; value: number; hint?: string; meaning?: string }) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-3">
-      <div className="flex items-start justify-between gap-2">
-        <dt className="text-xs font-medium text-slate-600">{label}</dt>
-        {meaning && (
-          <button type="button" aria-label={`Giải thích: ${label}`} aria-expanded={open} aria-controls={id} title={meaning}
-            onClick={() => setOpen(value => !value)}
-            className="-m-1.5 grid size-8 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-red-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700">
-            <Info size={16} aria-hidden="true" />
-          </button>
-        )}
-      </div>
-      <dd className="mt-1 text-2xl font-bold tabular-nums text-slate-950">{num(value)}</dd>
-      {hint && <dd className="mt-0.5 text-xs text-slate-500">{hint}</dd>}
-      {meaning && open && <dd id={id} className="mt-2 rounded-lg bg-slate-50 p-2 text-xs leading-5 text-slate-600">{meaning}</dd>}
-    </div>
-  );
+const METRICS = [
+  { key: 'requests', label: 'Số lượt', color: chartColors.series1 },
+  { key: 'users', label: 'Số người', color: chartColors.series2 },
+] as const;
+
+/** Số cần chú ý: bằng 0 thì chữ mờ, lớn hơn 0 thì nổi lên để quét mắt là thấy. */
+function IssueCount({ value, tone }: { value: number; tone: 'red' | 'amber' }) {
+  if (!value) return <span className="inline-block min-w-7 px-2 text-center text-slate-400">0</span>;
+  return <span className={`inline-block min-w-7 rounded-md px-2 py-0.5 text-center font-semibold ${tone === 'red' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800'}`}>{num(value)}</span>;
 }
 
 export function AiUsageSummaryView({ summary }: { summary: AiUsageSummary }) {
-  const meaning = (field: string) => summary.definitions.find(item => item.field === field)?.meaning;
-  // Ngày không có lượt nào BE không trả dòng; điền 0 cho đủ kỳ để biểu đồ không nối liền qua ngày trống.
+  const [metricKey, setMetricKey] = useState<(typeof METRICS)[number]['key']>('requests');
+  const metric = METRICS.find(item => item.key === metricKey)!;
+  // Ngày không có lượt nào BE không trả dòng; điền 0 cho đủ kỳ để thấy rõ ngày trống.
   const byDate = new Map(summary.byDate.map(row => [row.date, row]));
   const points: { date: string; requests: number; users: number }[] = [];
   for (let date = summary.from; date <= summary.to && points.length < 400; date = addCalendarDays(date, 1)) {
     const row = byDate.get(date);
     points.push({ date, requests: row?.requests ?? 0, users: row?.uniqueUsers ?? 0 });
   }
-  const series = [
-    { key: 'requests', label: 'Lượt', color: chartColors.series1 },
-    { key: 'users', label: 'Người dùng', color: chartColors.series2 },
-  ] as const;
+  const operations = [...summary.byOperation].sort((a, b) => b.requests - a.requests);
+  const maxRequests = Math.max(1, ...operations.map(row => row.requests));
+  // Mỗi số một ô riêng, không gộp số phụ vào dưới số khác.
+  const stats = [
+    { label: 'Số lượt dùng AI', value: summary.totalRequests, color: 'text-slate-950',
+      help: <p>Mỗi lần có người bấm dùng AI được tính 1 lượt. Một người hỏi 5 lần là 5 lượt. Số này gồm cả lượt thành công và lượt lỗi.</p> },
+    { label: 'Thành công', value: summary.success, color: 'text-emerald-700',
+      help: <p>Số lượt AI đã trả lời được.</p> },
+    { label: 'Lỗi', value: summary.failed, color: summary.failed ? 'text-red-700' : 'text-slate-950',
+      help: <p>Số lượt AI không trả lời được, ví dụ do AI đang quá tải.</p> },
+    { label: 'Số lượt bị chặn', value: summary.rejected, color: summary.rejected ? 'text-amber-700' : 'text-slate-950',
+      help: <p>Người dùng bấm nhưng AI không chạy vì đã hết lượt trong ngày. Các lượt này không nằm trong "Số lượt dùng AI".</p> },
+    { label: 'Số người đã dùng', value: summary.uniqueUsers, color: 'text-slate-950',
+      help: <p>Số tài khoản khác nhau đã dùng AI. Một người dùng nhiều lần vẫn chỉ tính là 1 người. Không gồm khách chưa đăng nhập.</p> },
+    { label: 'Số lượt của khách', value: summary.guestRequests, color: 'text-slate-950',
+      help: <p>Số lượt dùng AI của khách chưa đăng nhập. Chỉ đếm được số lượt, không đếm được số người.</p> },
+  ];
 
   return (
-    <div className="mt-4 space-y-5">
-      <p className="text-sm text-slate-700">
-        Kỳ thống kê: <strong>{fullDate(summary.from)} – {fullDate(summary.to)}</strong> ({num(summary.days)} ngày, giờ Việt Nam)
-      </p>
-
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <UsageTile label="Tổng lượt sử dụng" value={summary.totalRequests} hint={`Thành công ${num(summary.success)} · Lỗi ${num(summary.failed)}`} meaning={meaning('totalRequests')} />
-        <UsageTile label="Số người dùng duy nhất" value={summary.uniqueUsers} hint="Tài khoản đã đăng nhập" meaning={meaning('uniqueUsers')} />
-        <UsageTile label="Lượt của khách chưa đăng nhập" value={summary.guestRequests} hint="Không đếm được số khách" meaning={meaning('guestRequests')} />
-        <UsageTile label="Lượt bị từ chối do hết hạn mức" value={summary.rejected} meaning={meaning('rejected')} />
+    <>
+      <dl className="grid grid-cols-2 gap-px border-b border-slate-100 bg-slate-100 sm:grid-cols-3 xl:grid-cols-6">
+        {stats.map(item => (
+          <div key={item.label} className="bg-white px-5 py-4">
+            <dt className="flex items-center text-xs text-slate-500">{item.label}<HelpTip label={item.label}>{item.help}</HelpTip></dt>
+            <dd className={`mt-0.5 text-3xl font-bold tabular-nums ${item.color}`}>{num(item.value)}</dd>
+          </div>
+        ))}
       </dl>
 
-      {summary.byOperation.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
-          Chưa có lượt dùng AI nào từ {fullDate(summary.from)} đến {fullDate(summary.to)}.
+      {operations.length === 0 ? (
+        <p className="px-5 py-10 text-center text-sm text-slate-500">
+          Chưa có ai dùng AI từ {fullDate(summary.from)} đến {fullDate(summary.to)}.
         </p>
       ) : (
-        <div className="grid gap-4 xl:grid-cols-2">
-          <section className="space-y-2" aria-labelledby="ai-usage-by-operation">
-            <h3 id="ai-usage-by-operation" className="text-sm font-bold text-slate-900">Theo chức năng</h3>
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full min-w-[520px] text-sm">
-                <thead><tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500">
-                  <th scope="col" className="px-4 py-2.5 text-left">Chức năng</th>
-                  <th scope="col" className="px-4 py-2.5 text-right">Lượt</th>
-                  <th scope="col" className="px-4 py-2.5 text-right">Người dùng duy nhất</th>
-                  <th scope="col" className="px-4 py-2.5 text-right">Lỗi</th>
-                  <th scope="col" className="px-4 py-2.5 text-right">Bị từ chối</th>
+        <>
+          {/* Kỳ một ngày chỉ có một cột, không có xu hướng để xem nên bỏ biểu đồ. */}
+          {points.length > 1 && (
+            <section className="space-y-3 border-b border-slate-100 p-5" aria-labelledby="ai-usage-by-date">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center">
+                  <h3 id="ai-usage-by-date">Theo ngày</h3>
+                  <HelpTip label="Theo ngày"><p>Một người dùng AI trong 3 ngày sẽ có mặt ở cả 3 ngày. Vì vậy cộng số người của các ngày lại sẽ lớn hơn số người thật.</p></HelpTip>
+                </div>
+                <div role="group" aria-label="Chỉ số biểu đồ" className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                  {METRICS.map(item => (
+                    <button key={item.key} type="button" aria-pressed={metricKey === item.key} onClick={() => setMetricKey(item.key)}
+                      className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition ${metricKey === item.key ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>
+                      <span aria-hidden="true" className="size-2 rounded-sm" style={{ backgroundColor: item.color }} />
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="h-56 min-w-0" role="img" aria-label={`Biểu đồ cột ${metricKey === 'requests' ? 'lượt dùng AI' : 'số người dùng AI'} theo ngày`}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={points} margin={{ left: 0, right: 8, top: 8, bottom: 0 }} barCategoryGap="20%">
+                    <CartesianGrid vertical={false} stroke={chartColors.grid} />
+                    <XAxis dataKey="date" tickFormatter={dayMonth} tick={axisTick} tickLine={false} axisLine={{ stroke: chartColors.axis }} minTickGap={24} />
+                    <YAxis allowDecimals={false} tickFormatter={compactVi} tick={axisTick} tickLine={false} axisLine={false} width={40} />
+                    {/* Rê chuột vào một ngày luôn thấy cả lượt và người dùng, dù biểu đồ đang vẽ chỉ số nào. */}
+                    <Tooltip cursor={{ fill: '#f1f5f9' }} content={({ active, label, payload }) => {
+                      const point = payload?.[0]?.payload as (typeof points)[number] | undefined;
+                      return <ChartTooltip active={active} label={label as string} labelFormatter={fullDate}
+                        payload={point && METRICS.map(item => ({ name: item.label, value: point[item.key], color: item.color }))} />;
+                    }} />
+                    <Bar dataKey={metric.key} name={metric.label} fill={metric.color} maxBarSize={36} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <ChartDataTable caption="Lượt dùng AI theo ngày" columns={['Ngày', 'Số lượt', 'Số người']}
+                rows={points.map(row => [fullDate(row.date), row.requests, row.users])} />
+            </section>
+          )}
+
+          <section aria-labelledby="ai-usage-by-operation">
+            <div className="flex items-center px-5 pb-3 pt-5">
+              <h3 id="ai-usage-by-operation">Theo chức năng</h3>
+              <HelpTip label="Theo chức năng"><p>Một người dùng 2 chức năng sẽ có mặt ở cả 2 dòng. Số người thật nằm ở dòng "Tổng cộng".</p><p>"Bị chặn" là lượt không chạy vì đã hết lượt trong ngày.</p></HelpTip>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="no-stack w-full min-w-[640px] text-sm" aria-labelledby="ai-usage-by-operation">
+                <thead><tr>
+                  <th scope="col" className="text-left">Chức năng</th>
+                  <th scope="col" className="w-2/5 text-left">Số lượt</th>
+                  <th scope="col" className="!text-right">Số người</th>
+                  <th scope="col" className="!text-right">Lỗi</th>
+                  <th scope="col" className="!text-right">Bị chặn</th>
                 </tr></thead>
                 <tbody>
-                  {summary.byOperation.map(row => (
+                  {operations.map(row => (
                     <tr key={row.operation} className="border-b border-slate-100 last:border-0">
-                      <th scope="row" className="px-4 py-2.5 text-left font-medium text-slate-900">{row.label}</th>
-                      <td className="px-4 py-2.5 text-right tabular-nums">{num(row.requests)}</td>
-                      <td className="px-4 py-2.5 text-right tabular-nums">{num(row.uniqueUsers)}</td>
-                      <td className="px-4 py-2.5 text-right tabular-nums text-red-700">{num(row.failed)}</td>
-                      <td className="px-4 py-2.5 text-right tabular-nums text-amber-700">{num(row.rejected)}</td>
+                      <th scope="row" className="!border-b-0 !bg-transparent text-left !font-medium !text-slate-900">{aiOperationLabel(row.operation, row.label)}</th>
+                      <td>
+                        <div className="flex items-center gap-3">
+                          <span className="w-12 shrink-0 text-right font-semibold tabular-nums text-slate-900">{num(row.requests)}</span>
+                          <span className="h-2 min-w-0 flex-1" aria-hidden="true">
+                            <span className="block h-full rounded-r" style={{ width: `${(row.requests / maxRequests) * 100}%`, backgroundColor: chartColors.series1 }} />
+                          </span>
+                        </div>
+                      </td>
+                      <td className="text-right tabular-nums">{num(row.uniqueUsers)}</td>
+                      <td className="text-right tabular-nums"><IssueCount value={row.failed} tone="red" /></td>
+                      <td className="text-right tabular-nums"><IssueCount value={row.rejected} tone="amber" /></td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot><tr className="border-t border-slate-200 bg-slate-50 font-semibold">
-                  <th scope="row" className="px-4 py-2.5 text-left text-slate-900">Cả kỳ</th>
-                  <td className="px-4 py-2.5 text-right tabular-nums">{num(summary.totalRequests)}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums">{num(summary.uniqueUsers)}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-red-700">{num(summary.failed)}</td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-amber-700">{num(summary.rejected)}</td>
+                  <th scope="row" className="!border-b-0 text-left !font-semibold !text-slate-900">Tổng cộng</th>
+                  <td><span className="inline-block w-12 text-right tabular-nums text-slate-900">{num(summary.totalRequests)}</span></td>
+                  <td className="text-right tabular-nums">{num(summary.uniqueUsers)}</td>
+                  <td className="text-right tabular-nums"><span className="inline-block min-w-7 px-2 text-center">{num(summary.failed)}</span></td>
+                  <td className="text-right tabular-nums"><span className="inline-block min-w-7 px-2 text-center">{num(summary.rejected)}</span></td>
                 </tr></tfoot>
               </table>
             </div>
-            <p className="text-xs text-slate-500">Một người dùng nhiều chức năng được tính ở từng dòng, nên cột "Người dùng duy nhất" không cộng lại được; dòng "Cả kỳ" là số người thật của cả kỳ.</p>
           </section>
-
-          <section className="space-y-2" aria-labelledby="ai-usage-by-date">
-            <h3 id="ai-usage-by-date" className="text-sm font-bold text-slate-900">Theo ngày</h3>
-            <LegendKeys items={series.map(item => ({ label: item.label, color: item.color }))} />
-            <div className="h-64 min-w-0" role="img" aria-label="Biểu đồ lượt dùng AI và số người dùng theo ngày">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={points} margin={{ left: 0, right: 12, top: 8, bottom: 0 }}>
-                  <CartesianGrid vertical={false} stroke={chartColors.grid} />
-                  <XAxis dataKey="date" tickFormatter={dayMonth} tick={axisTick} tickLine={false} axisLine={{ stroke: chartColors.axis }} minTickGap={24} />
-                  <YAxis allowDecimals={false} tickFormatter={compactVi} tick={axisTick} tickLine={false} axisLine={false} width={40} />
-                  <Tooltip cursor={{ stroke: chartColors.axis, strokeWidth: 1 }} content={<ChartTooltip labelFormatter={fullDate} />} />
-                  {series.map(item => (
-                    <Line key={item.key} type="monotone" dataKey={item.key} name={item.label} stroke={item.color} strokeWidth={2}
-                      dot={points.length <= 1} activeDot={{ r: 4.5, strokeWidth: 2, stroke: '#ffffff', fill: item.color }} isAnimationActive={false} />
-                  ))}
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-            <p className="text-xs text-slate-500">Số người mỗi ngày không cộng dồn được: một người dùng 3 ngày được tính ở cả 3 ngày nhưng chỉ là 1 người của cả kỳ.</p>
-            <ChartDataTable caption="Lượt dùng AI theo ngày" columns={['Ngày', 'Lượt', 'Người dùng']}
-              rows={points.map(row => [fullDate(row.date), row.requests, row.users])} />
-          </section>
-        </div>
+        </>
       )}
-
-      <p className="border-t border-slate-100 pt-3 text-xs leading-5 text-slate-500">
-        Nguồn dữ liệu: {summary.dataSource} Cập nhật lúc {formatDateTime(summary.generatedAtUtc)}.
-      </p>
-    </div>
+    </>
   );
 }

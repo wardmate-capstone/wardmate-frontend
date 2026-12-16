@@ -1,22 +1,12 @@
 import { useMemo, useState } from 'react';
-import { RefreshButton, ErrorAlert } from '@/components/ui';
+import { RefreshButton, ErrorAlert, HelpTip } from '@/components/ui';
 import { aiError, type AiUsageDay } from '@/lib/api/aiOcr';
 import { useAiUsage } from '@/hooks/useAiKnowledge';
+import { formatDateTime } from '@/lib/dateFormat';
 import { AiUsageSummaryView } from './AiUsageSummaryView';
+import { aiOperationLabel } from '@/lib/aiUsageLabels';
 import { addCalendarDays, vietnamToday } from '@/lib/calendarRules';
 
-// Tên dễ hiểu cho từng loại thao tác AI mà backend ghi nhận
-const OPERATION_LABELS: Record<string, string> = {
-  CHAT: 'Trợ lý hỏi đáp',
-  CHAT_RAG: 'Hỏi đáp theo tài liệu nguồn',
-  CCCD_EXTRACT: 'Đọc thông tin CCCD',
-  DOCUMENT_VERIFY: 'Kiểm tra giấy tờ',
-  DOSSIER_ASSIST: 'Kiểm tra sơ bộ hồ sơ bằng AI',
-  CITIZEN_ASSIST: 'Người dân nhờ AI rà soát hồ sơ',
-  FORM_LINE_ASSIST: 'AI hỗ trợ điền từng dòng tờ khai',
-  EMBED_QUERY: 'Chuẩn bị câu hỏi để tìm kiếm',
-  EMBED_DOCUMENTS: 'Chuẩn bị tài liệu cho AI',
-};
 // Hai thao tác chuẩn bị dữ liệu được ghi lại nhưng không tính vào hạn mức ngày
 const UNLIMITED = new Set(['EMBED_QUERY', 'EMBED_DOCUMENTS']);
 
@@ -42,21 +32,16 @@ function add(target: Totals, row: AiUsageDay) {
   target.totalTokens += row.totalTokens;
 }
 
-function QuotaTile({ label, used, limit, hint }: { label: string; used?: number; limit: number; hint?: string }) {
-  const percent = used != null && limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : null;
-  const bar = percent == null ? '' : percent >= 90 ? 'bg-red-600' : percent >= 70 ? 'bg-amber-500' : 'bg-emerald-600';
+/** Mức dùng trong ngày so với hạn mức BE trả về; thanh chỉ đổi đỏ khi đã dùng hết. */
+function QuotaMeter({ label, used, limit }: { label: string; used: number; limit: number }) {
+  const percent = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0;
   return (
-    <div className="rounded-xl bg-slate-50 p-3">
-      <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className="mt-0.5 text-lg font-bold text-slate-900">
-        {used != null ? <>{num(used)}<span className="text-sm font-medium text-slate-500"> / {num(limit)}</span></> : num(limit)}
-      </dd>
-      {percent != null && (
-        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-label={label} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
-          <div className={`h-full rounded-full ${bar}`} style={{ width: `${percent}%` }} />
-        </div>
-      )}
-      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
+    <div className="min-w-0">
+      <p className="text-xs text-slate-500">{label}</p>
+      <p className="mt-0.5 text-3xl font-bold tabular-nums text-slate-950">{num(used)}<span className="text-base font-medium text-slate-500"> / {num(limit)} lượt</span></p>
+      <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label={label} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-valuetext={`${num(used)} trên ${num(limit)} lượt`}>
+        <div className={`h-full rounded-full ${limit > 0 && used >= limit ? 'bg-red-600' : 'bg-blue-600'}`} style={{ width: `${percent}%` }} />
+      </div>
     </div>
   );
 }
@@ -108,126 +93,140 @@ export function AiUsageCard() {
   }, [data]);
 
   return (
-    <section className="admin-card p-5" aria-labelledby="ai-usage-title">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 id="ai-usage-title" className="text-base font-bold text-slate-950">Lượt dùng AI</h2>
-          <p className="mt-0.5 text-xs text-slate-500">Theo dõi số lượt gọi AI để không vượt hạn mức miễn phí. Ngày tính theo giờ Việt Nam.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <div role="group" aria-label="Khoảng thời gian" className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-            {RANGES.map(range => (
-              <button
-                key={range.days}
-                type="button"
-                aria-pressed={days === range.days}
-                onClick={() => setDays(range.days)}
-                className={`h-8 rounded-md px-3 text-xs font-semibold transition ${days === range.days ? 'bg-white text-red-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
-              >
-                {range.label}
-              </button>
-            ))}
-          </div>
-          <RefreshButton label="Làm mới thống kê" loading={usage.isFetching} onClick={() => void usage.refetch()} />
-        </div>
-      </div>
-
-      {usage.isPending ? (
-        <p role="status" className="mt-3 text-sm text-slate-600">Đang tải thống kê…</p>
-      ) : usage.isError || !data ? (
-        <ErrorAlert className="mt-3" retrying={usage.isFetching} onRetry={() => void usage.refetch()}>{aiError(usage.error)}</ErrorAlert>
-      ) : (
-        <>
-          {/* AI-USAGE-STATS-1213: BE mới trả `summary` (tách lượt và người dùng duy nhất); BE cũ giữ cách tính cũ bên dưới. */}
-          {data.summary && <AiUsageSummaryView summary={data.summary} />}
-          {/* Token cộng dồn được (khác số người) nên giữ bảng tổng; thu gọn để không lấn số liệu chính. Gồm cả lượt chuẩn bị tài liệu vì vẫn tốn token. */}
-          {data.summary && byOperation.length > 0 && (
-            <details className="mt-4 rounded-xl border border-slate-200 text-sm">
-              <summary className="cursor-pointer select-none px-4 py-3 font-semibold text-slate-700 hover:text-red-800">Token Gemini theo chức năng (theo dõi chi phí)</summary>
-              <div className="overflow-x-auto border-t border-slate-200">
-                <table className="w-full min-w-[360px] text-sm">
-                  <thead><tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500">
-                    <th scope="col" className="px-4 py-2.5 text-left">Chức năng</th>
-                    <th scope="col" className="px-4 py-2.5 text-right">Token</th>
-                  </tr></thead>
-                  <tbody>
-                    {byOperation.map(([op, t]) => (
-                      <tr key={op} className="border-b border-slate-100 last:border-0">
-                        <th scope="row" className="px-4 py-2.5 text-left font-medium text-slate-900">
-                          {OPERATION_LABELS[op] ?? op}
-                          {UNLIMITED.has(op) && <span className="block text-xs font-normal text-slate-500">Không tính vào lượt sử dụng</span>}
-                        </th>
-                        <td className="px-4 py-2.5 text-right tabular-nums text-slate-700">{num(t.totalTokens)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot><tr className="border-t border-slate-200 bg-slate-50 font-semibold">
-                    <th scope="row" className="px-4 py-2.5 text-left text-slate-900">Cả kỳ</th>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-slate-900">{num(grand.totalTokens)}</td>
-                  </tr></tfoot>
-                </table>
-              </div>
-            </details>
-          )}
-          {data.summary && <h3 className="mt-6 text-sm font-bold text-slate-900">Hạn mức hôm nay</h3>}
-          <dl className={`${data.summary ? 'mt-2' : 'mt-4'} grid grid-cols-2 gap-3 lg:grid-cols-4`}>
-            <QuotaTile label="Toàn hệ thống hôm nay" used={data.usedToday} limit={data.dailyRequestsTotal} />
+    <div className="space-y-4">
+      {/* Việc cần giám sát trước tiên: hôm nay còn cách hạn mức bao xa. Không phụ thuộc khoảng thời gian bên dưới. */}
+      {data && (
+        <section className="admin-card p-5" aria-labelledby="ai-quota-title">
+          <h2 id="ai-quota-title">Hôm nay đã dùng</h2>
+          <div className="mt-4 grid gap-x-10 gap-y-5 md:grid-cols-2">
+            <QuotaMeter label="Tất cả mọi người" used={data.usedToday} limit={data.dailyRequestsTotal} />
             {data.dailyGuestRequestsTotal > 0 && (
-              <QuotaTile label="Khách chưa đăng nhập hôm nay" used={data.guestUsedToday} limit={data.dailyGuestRequestsTotal} hint={`Mỗi địa chỉ IP tối đa ${num(data.dailyGuestRequestsPerIp)} lượt/ngày`} />
+              <QuotaMeter label="Khách chưa đăng nhập" used={data.guestUsedToday} limit={data.dailyGuestRequestsTotal} />
             )}
-            <QuotaTile label="Giới hạn mỗi người dùng/ngày" limit={data.dailyRequestsPerUser} />
-            <QuotaTile label="Độ dài tối đa mỗi câu trả lời" limit={data.maxOutputTokens} hint="Tính bằng token" />
-          </dl>
-
-          {data.summary ? null : byOperation.length === 0 ? (
-            <p className="mt-4 rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
-              Chưa có lượt dùng AI nào từ {dayLabel(data.from)} đến {dayLabel(data.to)}.
-            </p>
-          ) : (
-            <div className="mt-4 grid gap-4 xl:grid-cols-2">
-              <div className="overflow-x-auto rounded-xl border border-slate-200">
-                <table className="w-full min-w-[480px] text-sm">
-                  <caption className="sr-only">Lượt dùng AI theo loại thao tác</caption>
-                  <thead><tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    <th scope="col" className="px-4 py-2.5 text-left">Thao tác</th>{headCells}
-                  </tr></thead>
-                  <tbody>
-                    {byOperation.map(([op, t]) => (
-                      <tr key={op} className="border-b border-slate-100 last:border-0">
-                        <th scope="row" className="px-4 py-2.5 text-left font-medium text-slate-900">
-                          {OPERATION_LABELS[op] ?? op}
-                          {UNLIMITED.has(op) && <span className="block text-xs font-normal text-slate-500">Không tính vào hạn mức</span>}
-                        </th>
-                        <TotalsCells t={t} />
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot><tr className="border-t border-slate-200 bg-slate-50 font-semibold">
-                    <th scope="row" className="px-4 py-2.5 text-left text-slate-900">Tổng cộng</th>
-                    <TotalsCells t={grand} />
-                  </tr></tfoot>
-                </table>
-              </div>
-              <div className="max-h-80 overflow-auto rounded-xl border border-slate-200">
-                <table className="w-full min-w-[440px] text-sm">
-                  <caption className="sr-only">Lượt dùng AI theo ngày</caption>
-                  <thead className="sticky top-0"><tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    <th scope="col" className="px-4 py-2.5 text-left">Ngày</th>{headCells}
-                  </tr></thead>
-                  <tbody>
-                    {byDay.map(([date, t]) => (
-                      <tr key={date} className="border-b border-slate-100 last:border-0">
-                        <th scope="row" className="whitespace-nowrap px-4 py-2.5 text-left font-medium text-slate-900">{dayLabel(date)}</th>
-                        <TotalsCells t={t} />
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </>
+          </div>
+        </section>
       )}
-    </section>
+
+      <section className="admin-card overflow-hidden" aria-labelledby="ai-usage-title" aria-busy={usage.isFetching}>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+          <div>
+            <div className="flex items-center">
+              <h2 id="ai-usage-title">Lượt dùng AI</h2>
+              {data?.summary && <HelpTip label="Lượt dùng AI"><p>Hệ thống tự đếm mỗi khi có người dùng AI. Ngày tính theo giờ Việt Nam.</p><p>Số liệu lấy lúc {formatDateTime(data.summary.generatedAtUtc)}.</p></HelpTip>}
+            </div>
+            {data && <p className="mt-0.5 text-xs text-slate-500">{dayLabel(data.from)} – {dayLabel(data.to)}</p>}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div role="group" aria-label="Khoảng thời gian" className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+              {RANGES.map(range => (
+                <button
+                  key={range.days}
+                  type="button"
+                  aria-pressed={days === range.days}
+                  onClick={() => setDays(range.days)}
+                  className={`h-8 rounded-md px-3 text-xs font-semibold transition ${days === range.days ? 'bg-white text-red-800 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+                >
+                  {range.label}
+                </button>
+              ))}
+            </div>
+            <RefreshButton label="Làm mới thống kê" loading={usage.isFetching} onClick={() => void usage.refetch()} />
+          </div>
+        </div>
+
+        {usage.isPending ? (
+          <p role="status" className="p-5 text-sm text-slate-600">Đang tải thống kê…</p>
+        ) : usage.isError || !data ? (
+          <ErrorAlert className="m-5" retrying={usage.isFetching} onRetry={() => void usage.refetch()}>{aiError(usage.error)}</ErrorAlert>
+        ) : data.summary ? (
+          // Đổi khoảng thời gian vẫn giữ số cũ (làm mờ) tới khi có số mới, để trang không nhảy.
+          <div className={`transition-opacity ${usage.isPlaceholderData ? 'opacity-60' : ''}`}>
+            <AiUsageSummaryView summary={data.summary} />
+            <div className="border-t border-slate-200">
+              {/* Token cộng dồn được (khác số người) nên giữ bảng tổng; thu gọn để không lấn số liệu chính. Gồm cả lượt chuẩn bị tài liệu vì vẫn tốn token. */}
+              {byOperation.length > 0 && (
+              <details className="text-sm">
+                <summary className="cursor-pointer select-none px-5 py-3 text-xs font-medium text-slate-500 hover:text-red-800">Lượng token AI đã dùng</summary>
+                <div className="overflow-x-auto border-t border-slate-100">
+                  <table className="no-stack w-full text-sm">
+                    <thead><tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500">
+                      <th scope="col" className="px-4 py-2.5 text-left">Chức năng</th>
+                      <th scope="col" className="px-4 py-2.5 text-right"><span className="inline-flex items-center">Token<HelpTip label="Token"><p>Token là đơn vị AI dùng để đo độ dài chữ. Câu càng dài thì càng tốn nhiều token.</p></HelpTip></span></th>
+                    </tr></thead>
+                    <tbody>
+                      {byOperation.map(([op, t]) => (
+                        <tr key={op} className="border-b border-slate-100 last:border-0">
+                          <th scope="row" className="!border-b-0 !bg-transparent text-left !font-medium !text-slate-900">
+                            {aiOperationLabel(op)}
+                            {UNLIMITED.has(op) && <span className="block text-xs font-normal text-slate-500">Không tính vào số lượt dùng</span>}
+                          </th>
+                          <td className="px-4 py-2.5 text-right tabular-nums text-slate-700">{num(t.totalTokens)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot><tr className="border-t border-slate-200 bg-slate-50 font-semibold">
+                      <th scope="row" className="px-4 py-2.5 text-left text-slate-900">Tổng cộng</th>
+                      <td className="px-4 py-2.5 text-right tabular-nums text-slate-900">{num(grand.totalTokens)}</td>
+                    </tr></tfoot>
+                  </table>
+                </div>
+              </details>
+              )}
+            </div>
+          </div>
+        ) : (
+          /* AI-USAGE-STATS-1213: BE cũ chưa trả `summary` thì giữ cách tính cũ. */
+          <div className="px-5 pb-5">
+            {byOperation.length === 0 ? (
+              <p className="mt-4 rounded-xl border border-dashed border-slate-200 px-4 py-6 text-center text-sm text-slate-500">
+                Chưa có lượt dùng AI nào từ {dayLabel(data.from)} đến {dayLabel(data.to)}.
+              </p>
+            ) : (
+              <div className="mt-4 grid gap-4 xl:grid-cols-2">
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <table className="w-full min-w-[480px] text-sm">
+                    <caption className="sr-only">Lượt dùng AI theo loại thao tác</caption>
+                    <thead><tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      <th scope="col" className="px-4 py-2.5 text-left">Thao tác</th>{headCells}
+                    </tr></thead>
+                    <tbody>
+                      {byOperation.map(([op, t]) => (
+                        <tr key={op} className="border-b border-slate-100 last:border-0">
+                          <th scope="row" className="px-4 py-2.5 text-left font-medium text-slate-900">
+                            {aiOperationLabel(op)}
+                            {UNLIMITED.has(op) && <span className="block text-xs font-normal text-slate-500">Không tính vào hạn mức</span>}
+                          </th>
+                          <TotalsCells t={t} />
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot><tr className="border-t border-slate-200 bg-slate-50 font-semibold">
+                      <th scope="row" className="px-4 py-2.5 text-left text-slate-900">Tổng cộng</th>
+                      <TotalsCells t={grand} />
+                    </tr></tfoot>
+                  </table>
+                </div>
+                <div className="max-h-80 overflow-auto rounded-xl border border-slate-200">
+                  <table className="w-full min-w-[440px] text-sm">
+                    <caption className="sr-only">Lượt dùng AI theo ngày</caption>
+                    <thead className="sticky top-0"><tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      <th scope="col" className="px-4 py-2.5 text-left">Ngày</th>{headCells}
+                    </tr></thead>
+                    <tbody>
+                      {byDay.map(([date, t]) => (
+                        <tr key={date} className="border-b border-slate-100 last:border-0">
+                          <th scope="row" className="whitespace-nowrap px-4 py-2.5 text-left font-medium text-slate-900">{dayLabel(date)}</th>
+                          <TotalsCells t={t} />
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
   );
 }
