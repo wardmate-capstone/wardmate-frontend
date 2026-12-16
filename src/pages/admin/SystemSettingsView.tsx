@@ -12,7 +12,7 @@ import { reasonSchema, systemAdministrationApi as api, systemError, systemErrorC
 import { SystemRequestStatus } from './SystemAuditShared';
 import {
   DEADLINE_NOTE, GROUP_TABS, WEEKDAYS, fieldKind, formatSettingValue, initialDraft, parseDraft, rangeText,
-  isSettingVisible, settingGroup, settingLabel, settingNotes, settingSection, type GroupTab,
+  isSettingVisible, settingDescription, settingGroup, settingLabel, settingNotes, settingSection, type GroupTab,
 } from './systemSettingFields';
 
 const SAVED_MESSAGE = 'Đã lưu. Các dịch vụ áp dụng trong khoảng 30 giây.';
@@ -168,7 +168,7 @@ function SettingDialog({ initial, mode, all, onClose }: { initial: SystemSetting
   const defaultText = snapshot.defaultValue != null && formatSettingValue(snapshot, snapshot.defaultValue);
   return <Modal open onOpenChange={open => { if (!open && !busy) onClose(); }}
     title={mode === 'edit' ? `Sửa: ${label}` : `Về mặc định: ${label}`}
-    description={mode === 'edit' ? snapshot.description ?? undefined : undefined}>
+    description={mode === 'edit' ? settingDescription(snapshot) : undefined}>
     <form noValidate onSubmit={form.handleSubmit(submit)} className="space-y-4">
       {mode === 'reset'
         ? <p className="text-sm">{formatSettingValue(snapshot, snapshot.value)}{defaultText && <> → <strong>{defaultText}</strong></>}</p>
