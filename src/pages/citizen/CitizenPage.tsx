@@ -112,8 +112,8 @@ export function CitizenPage({ embedded = false, initialSection = 'dashboard' }: 
   // TanStack Query: Lấy danh sách hồ sơ công dân từ backend
   const [dossierPage, setDossierPage] = useState(1);
   const citizenAppsQuery = useCitizenApplications(dossierPage, 50);
-  // Danh sách "Hồ sơ của tôi" tải dần khi cuộn xuống (20 hồ sơ mỗi lần)
-  const dossierListQuery = useCitizenApplicationsInfinite(20);
+  // Danh sách "Hồ sơ của tôi": tải đủ hồ sơ (50 mỗi lần gọi), bảng tự phân trang
+  const dossierListQuery = useCitizenApplicationsInfinite(50);
   const submitMutation = useSubmitApplicationMutation();
   const resubmitMutation = useResubmitApplicationMutation();
   const createMutation = useCreateApplicationMutation();
@@ -557,7 +557,6 @@ export function CitizenPage({ embedded = false, initialSection = 'dashboard' }: 
               isRefreshing={dossierListQuery.isFetching && !dossierListQuery.isFetchingNextPage}
               isLoading={dossierListQuery.isPending}
               infinite={{
-                totalItems: dossierListQuery.data?.pages[0]?.total ?? 0,
                 hasMore: Boolean(dossierListQuery.hasNextPage),
                 isLoadingMore: dossierListQuery.isFetchingNextPage,
                 isError: dossierListQuery.isError,

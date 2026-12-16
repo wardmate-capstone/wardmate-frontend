@@ -5,7 +5,7 @@ import { toast } from '@/components/ui/Toast';
 import { useAuthStore } from '@/stores/authStore';
 import { useNotificationStore } from '@/stores/notificationStore';
 import { HOLIDAY_NOTIFICATION_TITLE, type NotificationDto, resolveNotificationUrl } from '@/lib/api/notifications';
-import { holidayNoticeShown } from '@/components/staffing/HolidayLoginNotice';
+import { holidayNoticeShown } from '@/components/staffing/HolidayHeaderNotice';
 import { classifyOfficerNotification, isFrontDeskOfficer } from '@/lib/officerNotifications';
 import type { OfficerNotificationPriority } from '@/types/officer';
 import { Bell, ArrowRight, X, WarningCircle, Hourglass, CalendarCheck, CalendarX, ChatsCircle, CheckCircle } from '@phosphor-icons/react';
@@ -137,7 +137,7 @@ export const NotificationToastSubscriber: React.FC = () => {
       if (notification.applicationId && user?.roles.includes('MANAGER')) {
         void queryClient.invalidateQueries({ queryKey: ['workflow', 'manager', 'assignment-summary', user.id] });
       }
-      // Banner ngày lễ đã hiện trong phiên: thông báo vẫn vào chuông, không bật thêm toast trùng nội dung.
+      // Nhãn ngày lễ trên đầu trang đã hiện trong phiên: thông báo vẫn vào chuông, không bật thêm toast trùng nội dung.
       if (holiday && holidayNoticeShown(user?.id)) return;
 
       const openTarget = () => {

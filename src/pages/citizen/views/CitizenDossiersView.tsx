@@ -7,10 +7,13 @@ import {
 } from '@phosphor-icons/react';
 import type { CitizenDossier, CitizenSectionId } from '../types';
 import { getStatusBadgeClass, QR_ELIGIBLE_STATUSES } from '../types';
-import { ProcedureName, Button, RefreshButton, TableSkeletonRows, SearchInput, Select } from '@/components/ui';
+import { ProcedureName, Button, Pagination, RefreshButton, TableSkeletonRows, SearchInput, Select } from '@/components/ui';
 import { matchesSearch } from '@/lib/utils';
 import axios from 'axios';
 import { usePublicProcedureDetail } from '@/hooks/useProcedureCategories';
+import { useClientPagination } from '@/hooks/useClientPagination';
+
+const PAGE_SIZE = 10;
 
 /** FE-09: thủ tục đã ngừng công khai (API công khai trả 404) → nhắc ngay dưới tên thủ tục. Lỗi khác không hiện gì. */
 function InactiveProcedureNote({ procedureId }: { procedureId?: string }) {
@@ -20,7 +23,6 @@ function InactiveProcedureNote({ procedureId }: { procedureId?: string }) {
 }
 
 export interface CitizenInfiniteListProps {
-  totalItems: number;
   hasMore: boolean;
   isLoadingMore: boolean;
   isError?: boolean;
@@ -53,20 +55,14 @@ export function CitizenDossiersView({
   isLoading = false,
   infinite,
 }: CitizenDossiersViewProps) {
-  // Cuộn tới cuối danh sách thì tự tải thêm hồ sơ
-  const sentinelRef = useRef<HTMLDivElement>(null);
+  // API không có bộ lọc trạng thái/lĩnh vực nên tải lần lượt hết hồ sơ, rồi lọc và phân trang trên trình duyệt
   const loadMoreRef = useRef(infinite?.onLoadMore);
   loadMoreRef.current = infinite?.onLoadMore;
-  const canLoadMore = Boolean(infinite?.hasMore && !infinite.isError);
+  const loadingRest = Boolean(infinite?.hasMore && !infinite.isError);
+  const canLoadMore = loadingRest && !infinite?.isLoadingMore && !isRefreshing;
   useEffect(() => {
-    const node = sentinelRef.current;
-    if (!node || !canLoadMore) return;
-    const observer = new IntersectionObserver((entries) => {
-      if (entries[0]?.isIntersecting) loadMoreRef.current?.();
-    }, { rootMargin: '200px' });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [canLoadMore, infinite?.isLoadingMore]);
+    if (canLoadMore) loadMoreRef.current?.();
+  }, [canLoadMore]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedField, setSelectedField] = useState('all');
 
@@ -101,6 +97,8 @@ export function CitizenDossiersView({
       return matchStatus && matchField && matchSearch;
     });
   }, [dossiers, targetStatus, selectedField, searchTerm]);
+
+  const pager = useClientPagination(filteredDossiers, PAGE_SIZE, JSON.stringify([activeSection, selectedField, searchTerm]));
 
   const fields = [...new Set(dossiers.map(item => item.field).filter(Boolean))];
   return (
@@ -167,7 +165,7 @@ export function CitizenDossiersView({
                 lastCellClassName="text-right"
               />
             ) : (
-              filteredDossiers.map((item) => (
+              pager.pageItems.map((item) => (
                 <tr key={item.code}>
                   <td>
                     <strong className="text-slate-900">{item.code}</strong>
@@ -238,7 +236,7 @@ export function CitizenDossiersView({
         </table>
       </div>
 
-      {!isLoading && filteredDossiers.length === 0 && (
+      {!isLoading && !loadingRest && filteredDossiers.length === 0 && (
         <p className="admin-empty">
           {targetStatus === 'ALL'
             ? 'Bạn chưa có hồ sơ nào trong mục này.'
@@ -246,27 +244,29 @@ export function CitizenDossiersView({
         </p>
       )}
 
-      {/* Cuộn vô hạn: điểm kích hoạt tải thêm + trạng thái */}
-      {infinite && !isLoading && (
-        <div ref={sentinelRef} className="flex flex-col items-center gap-2 border-t border-slate-100 px-5 py-4 text-xs text-slate-500">
-          {infinite.isLoadingMore ? (
-            <span className="inline-flex items-center gap-2">
+      {infinite && !isLoading && (loadingRest || infinite.isError) && (
+        <div className="flex justify-center border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
+          {infinite.isError ? (
+            <Button variant="outline" size="small" onClick={infinite.onLoadMore}>Tải thêm không thành công · Thử lại</Button>
+          ) : (
+            <span role="status" className="inline-flex items-center gap-2">
               <span aria-hidden="true" className="size-4 animate-spin rounded-full border-2 border-red-700 border-r-transparent" />
               Đang tải thêm hồ sơ…
             </span>
-          ) : infinite.isError ? (
-            <Button variant="outline" size="small" onClick={infinite.onLoadMore}>Tải thêm không thành công · Thử lại</Button>
-          ) : infinite.hasMore ? (
-            <Button variant="ghost" size="small" onClick={infinite.onLoadMore}>Tải thêm hồ sơ</Button>
-          ) : null}
-          <p role="status">
-            {filteredDossiers.length !== dossiers.length ? (
-              <>Có <strong className="font-semibold text-slate-800">{filteredDossiers.length}</strong> hồ sơ phù hợp trong <strong className="font-semibold text-slate-800">{dossiers.length}</strong> hồ sơ đã tải{infinite.hasMore && ' · Tải thêm để xem các hồ sơ cũ hơn'}</>
-            ) : (
-              <>Đã hiển thị <strong className="font-semibold text-slate-800">{dossiers.length}</strong> / <strong className="font-semibold text-slate-800">{infinite.totalItems}</strong> hồ sơ</>
-            )}
-          </p>
+          )}
         </div>
+      )}
+
+      {!isLoading && pager.total > 0 && (
+        <Pagination
+          className="border-t border-slate-100 px-5 py-4"
+          label="Phân trang hồ sơ"
+          page={pager.page}
+          total={pager.total}
+          pageSize={pager.pageSize}
+          unit="hồ sơ"
+          onPageChange={pager.setPage}
+        />
       )}
     </section>
   );

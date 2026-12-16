@@ -1,5 +1,6 @@
 import { UserDropdown } from '@/components/layout/UserDropdown';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
+import { HolidayHeaderNotice } from '@/components/staffing/HolidayHeaderNotice';
 import React from 'react';
 import {
   List,
@@ -44,7 +45,7 @@ export const ManagerHeader: React.FC<ManagerHeaderProps> = ({
   };
 
   return (
-    <header className="admin-topbar sticky top-0 z-30 flex min-h-[72px] items-center justify-between border-b border-slate-200/90 bg-white/95 px-4 backdrop-blur-md sm:px-6">
+    <header className="admin-topbar sticky top-0 z-30 flex min-h-[72px] items-center justify-between gap-4 border-b border-slate-200/90 bg-white/95 px-4 backdrop-blur-md sm:px-6">
       {/* Cụm trái: Toggle menu & Breadcrumb */}
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         <button
@@ -80,6 +81,7 @@ export const ManagerHeader: React.FC<ManagerHeaderProps> = ({
       </div>
 
       {/* Cụm phải: Thông báo, User Pill */}
+      <HolidayHeaderNotice workspace="manager" />
       <div className="admin-topbar-actions ml-auto flex items-center gap-2 sm:gap-3 shrink-0">
         {/* Nút thông báo chuông */}
         <NotificationBell />

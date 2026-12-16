@@ -422,7 +422,7 @@ export const ManagerProfilesView: React.FC<ManagerProfilesViewProps> = ({
         <Modal
           open={fdModalOpen}
           onOpenChange={setFdModalOpen}
-          title="Tạo tài khoản cán bộ Một cửa (Front Desk)"
+          title="Tạo tài khoản cán bộ Một cửa"
         >
           <form onSubmit={handleCreateFrontDesk} className="space-y-4 py-2">
             <div>
@@ -477,9 +477,6 @@ export const ManagerProfilesView: React.FC<ManagerProfilesViewProps> = ({
                 className="w-full h-10 px-3 text-xs bg-white border border-slate-200 rounded-lg focus:border-red-600 focus:outline-none focus:ring-4 focus:ring-red-100"
               />
             </div>
-            <p className="text-[11px] text-slate-500 italic">
-              * Cán bộ mới tạo sẽ tự động được gán vai trò FRONT_DESK_OFFICER và thuộc cùng phường công tác của bạn.
-            </p>
             <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
               <button
                 type="button"

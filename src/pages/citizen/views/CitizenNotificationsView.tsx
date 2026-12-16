@@ -99,25 +99,25 @@ export function CitizenNotificationsView({ notifications, connectionStatus, onMa
         {visible.length > 0 ? <div aria-label="Danh sách thông báo" className="space-y-5">
           {groups.map(group => <div key={group.label}>
             <h3 className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-500">{group.label}</h3>
-            <ul className="space-y-3">
+            <ul className="space-y-2.5">
               {group.items.map(item => {
                 const tone = notificationTone(item.title);
-                return <li key={item.id} className={`relative overflow-hidden rounded-2xl border bg-white p-4 shadow-2xs transition hover:shadow-sm sm:p-5 ${item.isRead ? 'border-slate-200' : 'border-red-200'}`}>
+                return <li key={item.id} className={`relative overflow-hidden rounded-xl border bg-white p-3 shadow-2xs transition hover:shadow-sm sm:px-4 sm:py-3.5 ${item.isRead ? 'border-slate-200' : 'border-red-200'}`}>
                   {/* Viền trái đỏ đánh dấu thông báo chưa đọc */}
                   {!item.isRead && <span className="absolute inset-y-0 left-0 w-1 bg-red-700" aria-hidden="true" />}
-                  <div className="flex items-start gap-4">
-                    <span className={`grid size-12 shrink-0 place-items-center rounded-xl ${tone}`}><Bell size={24} weight="duotone" aria-hidden="true" /></span>
+                  <div className="flex items-start gap-3">
+                    <span className={`grid size-10 shrink-0 place-items-center rounded-lg ${tone}`}><Bell size={20} weight="duotone" aria-hidden="true" /></span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-                        <h4 className={`min-w-0 break-words text-base leading-6 ${item.isRead ? 'font-semibold text-slate-800' : 'font-bold text-slate-950'}`}>
+                        <h4 className={`min-w-0 break-words text-[15px] leading-6 ${item.isRead ? 'font-semibold text-slate-800' : 'font-bold text-slate-950'}`}>
                           {item.title}
                           {!item.isRead && <span className="ml-2 inline-block size-2 -translate-y-0.5 rounded-full bg-red-600 align-middle" aria-hidden="true" />}
                           {!item.isRead && <span className="sr-only"> (chưa đọc)</span>}
                         </h4>
-                        <time dateTime={item.createdAt} className="shrink-0 text-sm text-slate-500">{formatNotificationTime(item.createdAt)}</time>
+                        <time dateTime={item.createdAt} className="shrink-0 text-xs leading-6 text-slate-500">{formatNotificationTime(item.createdAt)}</time>
                       </div>
-                      <p className="mt-1.5 whitespace-pre-wrap break-words text-[15px] leading-6 text-slate-600">{item.content}</p>
-                      {(item.applicationId || !item.isRead) && <div className="mt-4 flex flex-wrap items-center gap-2">
+                      <p className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">{item.content}</p>
+                      {(item.applicationId || !item.isRead) && <div className="mt-2.5 flex flex-wrap items-center gap-2">
                         {item.applicationId && <Button size="small" className="min-h-10 gap-1.5" disabled={pending !== null} loading={pending === `open:${item.id}`} onClick={() => void perform(`open:${item.id}`, async () => {
                           if (!item.isRead && connected) await onMarkRead(item.id);
                           await onOpenApplication(item.applicationId!);

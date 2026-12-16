@@ -8,15 +8,9 @@ import { ApplicationStatusBadge } from '@/components/workflow/ApplicationStatusB
 import { DEADLINE_FILTER_OPTIONS, DeadlineOutcomeBadge } from '@/components/workflow/DeadlineOutcomeBadge';
 import type { OfficerApplication, ApplicationStatus, OfficerSection } from '@/types/officer';
 import { matchesSearch } from '@/lib/utils';
+import { useClientPagination } from '@/hooks/useClientPagination';
 
-export interface PaginationConfig {
-  currentPage: number;
-  totalItems: number;
-  pageSize: number;
-  onPrevPage: () => void;
-  onNextPage: () => void;
-  isFetching?: boolean;
-}
+const PAGE_SIZE = 10;
 
 /** Hồ sơ đã xong chỉ có thể "Hoàn thành trễ"; hồ sơ đang xử lý chỉ có thể "Đang quá hạn". */
 const FINISHED_SECTIONS = new Set<OfficerSection>(['apps-approved', 'apps-received']);
@@ -33,7 +27,6 @@ interface OfficerApplicationListViewProps {
   onRefresh?: () => void;
   isRefreshing?: boolean;
   isLoading?: boolean;
-  pagination?: PaginationConfig;
   currentUserId?: string;
   submittedRange?: { from: string; to: string };
   onSubmittedRangeChange?: (range: { from: string; to: string }) => void;
@@ -83,7 +76,6 @@ export const OfficerApplicationListView: React.FC<OfficerApplicationListViewProp
   isRefreshing = false,
   isLoading = false,
   errorMessage,
-  pagination,
   submittedRange = { from: '', to: '' },
   onSubmittedRangeChange,
   currentUserId,
@@ -173,6 +165,12 @@ export const OfficerApplicationListView: React.FC<OfficerApplicationListViewProp
       })
       .sort((a, b) => (sortOrder === 'newest' ? submittedTime(b) - submittedTime(a) : submittedTime(a) - submittedTime(b)));
   }, [applications, statusFilter, searchQuery, selectedProcedure, selectedOfficer, sortOrder]);
+
+  // Đổi mục, phạm vi hoặc bất kỳ bộ lọc nào thì về trang 1.
+  const pager = useClientPagination(filteredApps, PAGE_SIZE, JSON.stringify([
+    activeSection, queueTab, submittedRange.from, submittedRange.to, categoryId, deadlineFilter,
+    searchQuery, selectedProcedure, selectedOfficer, sortOrder,
+  ]));
 
   const hasFilters = Boolean(
     searchQuery || categoryId || deadlineFilter || selectedProcedure !== 'ALL' || selectedOfficer !== 'ALL' ||
@@ -436,7 +434,7 @@ export const OfficerApplicationListView: React.FC<OfficerApplicationListViewProp
                   </td>
                 </tr>
               ) : (
-                filteredApps.map((app) => (
+                pager.pageItems.map((app) => (
                   <tr
                     key={app.id}
                     className="hover:bg-slate-50/80 transition-colors group"
@@ -573,16 +571,15 @@ export const OfficerApplicationListView: React.FC<OfficerApplicationListViewProp
         </div>
 
         {/* Bottom Pagination Footer */}
-        {pagination && (
+        {!isLoading && !errorMessage && pager.total > 0 && (
           <Pagination
             className="border-t border-slate-100 px-4 py-3"
-            label="Phân trang hàng đợi"
-            page={pagination.currentPage}
-            total={pagination.totalItems}
-            pageSize={pagination.pageSize}
-            unit="hồ sơ trong hàng đợi"
-            disabled={pagination.isFetching}
-            onPageChange={(next) => (next < pagination.currentPage ? pagination.onPrevPage() : pagination.onNextPage())}
+            label="Phân trang hồ sơ"
+            page={pager.page}
+            total={pager.total}
+            pageSize={pager.pageSize}
+            unit="hồ sơ"
+            onPageChange={pager.setPage}
           />
         )}
       </div>

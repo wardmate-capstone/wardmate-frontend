@@ -403,3 +403,20 @@
   .pm-create-shell .pm-create-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   .admin-main.pm-create-main .pm-create-footer { position: static; }
 }
+
+/* ── Tổng quan Cán bộ: màn máy tính vừa khít một màn hình; danh sách dài cuộn bên trong thẻ ── */
+.officer-dashboard { display: flex; flex-direction: column; gap: 16px; }
+.officer-dashboard-grid { display: grid; gap: 16px; }
+.officer-dashboard-card { align-self: start; }
+@media (min-width: 1024px) {
+  .officer-layout .officer-dashboard-main { display: flex; flex-direction: column; flex: none; height: calc(100dvh - 73px); padding-top: 20px; padding-bottom: 20px; }
+  .officer-dashboard-main > * { flex-shrink: 0; }
+  .officer-dashboard-main > .officer-dashboard { flex: 1 1 0; min-height: 0; }
+  .officer-dashboard > * { flex-shrink: 0; }
+  .officer-dashboard .kpi-strip dl > div { padding-block: 12px; }
+  .officer-dashboard .admin-card-heading { padding-block: 10px !important; }
+  .officer-dashboard > .officer-dashboard-grid { flex: 0 1 auto; min-height: 200px; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: minmax(0, 1fr); }
+  .officer-dashboard-card { display: flex; flex-direction: column; max-height: 100%; overflow: hidden; }
+  .officer-dashboard-card > * { flex-shrink: 0; }
+  .officer-dashboard-card > .officer-dashboard-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+}

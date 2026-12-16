@@ -10,7 +10,6 @@ import { shiftChangeStatuses, workScheduleApi, type ScheduleSlot, type ShiftChan
 import { leaveActionError, leaveQuotaWarning } from '@/lib/api/staffingError';
 import { InlineAlert, LeaveFacts, LeaveQuotaPreview, quotaDaysText, useLeaveQuotaAssessment } from './LeaveQuotaPanels';
 import { calendarDate, scheduleDay, scheduleTime } from '@/lib/scheduleCalendar';
-import { formatMinutes, periodMinutes } from '@/lib/scheduleHours';
 import { ActionForm, dateText, fieldClass, Pager, QueryState, searchStaffName, StaffStatus, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
 import { lastShiftDay, LeaveCalendarNotice, leaveClosureMessage, useLeaveCalendar } from './LeaveCalendarCheck';
 import { loadShiftChanges } from '@/lib/leaveDayEstimate';
@@ -26,14 +25,13 @@ const shiftLabel = (start: string, end: string) => {
   return { name, time: `${scheduleTime(start)}–${scheduleTime(end)}${overnight ? ' (+1 ngày)' : ''}` };
 };
 
-/** Thông tin ca (chỉ đọc): cán bộ (Quản lý), ngày, ca, thời lượng và số ngày tính vào hạn mức. */
+/** Thông tin ca (chỉ đọc): cán bộ (Quản lý), ngày, ca và số ngày tính vào hạn mức. */
 function ShiftLeaveSummary({ start, end, officer, quotaDays }: { start: string; end: string; officer?: string; quotaDays?: string }) {
   const shift = shiftLabel(start, end);
   return <LeaveFacts rows={[
     officer ? ['Cán bộ', officer, true] : undefined,
     ['Ngày nghỉ', `${weekdayText.format(new Date(start))}, ${calendarDate(scheduleDay(start))}`],
     ['Ca nghỉ', `${shift.name} · ${shift.time}`],
-    ['Thời lượng', formatMinutes(periodMinutes({ startsAt: start, endsAt: end }))],
     quotaDays !== undefined ? ['Tính vào hạn mức', quotaDays] : undefined,
   ]} />;
 }
@@ -73,7 +71,7 @@ export function RequestShiftChange({ slot, onClose }: { slot: ScheduleSlot; onCl
   </ActionForm>;
 }
 
-type PickerShift = { shift: Shift; label: string; minutes: number; blocked?: string };
+type PickerShift = { shift: Shift; label: string; blocked?: string };
 const pickerLabel = (shift: Shift, index: number) => {
   const start = scheduleTime(shift.startsAtUtc), end = scheduleTime(shift.endsAtUtc);
   // Dữ liệu ca không có tên; chỉ gọi "Ca sáng/Ca chiều" khi khớp đúng khung giờ mặc định, còn lại đánh số theo thứ tự.
@@ -123,7 +121,7 @@ export function useShiftLeaveRequest({ enabled, onSent, onClose }: { enabled: bo
         : pending.data?.some(c => c.shiftId.toLowerCase() === shift.id.toLowerCase()) ? 'Đã có yêu cầu đang chờ duyệt'
         : overlapsLeave ? 'Trùng thời gian nghỉ phép đã gửi hoặc đã duyệt'
         : shiftHoliday ? leaveClosureMessage(shiftHoliday) : undefined;
-      return { shift, label: pickerLabel(shift, i), minutes: periodMinutes({ startsAt: shift.startsAtUtc, endsAt: shift.endsAtUtc }), blocked };
+      return { shift, label: pickerLabel(shift, i), blocked };
     });
   const chosen = calendar.ready && !holiday && shifts.isSuccess && leaves.isSuccess && pending.isSuccess
     ? options.find(o => o.shift.id === shiftId && !o.blocked) : undefined;
@@ -172,7 +170,7 @@ export function useShiftLeaveRequest({ enabled, onSent, onClose }: { enabled: bo
             <input type="radio" name="shift-leave-shift" value={option.shift.id} checked={selected} disabled={Boolean(option.blocked)} onChange={() => { setShiftId(option.shift.id); setError(''); setQuotaWarning(''); }} className="mt-1 size-4 shrink-0 accent-red-700" />
             <span className="grid min-w-0 gap-1">
               <span className="font-semibold text-slate-900">{option.label}</span>
-              <span className="tabular-nums text-slate-800">{scheduleTime(option.shift.startsAtUtc)} – {scheduleTime(option.shift.endsAtUtc)}{scheduleDay(option.shift.endsAtUtc) !== day ? ' (+1 ngày)' : ''} · {formatMinutes(option.minutes)}</span>
+              <span className="tabular-nums text-slate-800">{scheduleTime(option.shift.startsAtUtc)} – {scheduleTime(option.shift.endsAtUtc)}{scheduleDay(option.shift.endsAtUtc) !== day ? ' (+1 ngày)' : ''}</span>
               {option.blocked ? <Badge variant="neutral" className="w-fit text-xs">{option.blocked}</Badge> : <Badge variant="success" className="w-fit text-xs">Có thể xin nghỉ</Badge>}
             </span>
           </label>;
@@ -280,7 +278,7 @@ export function ShiftChangesView({ onOpenLeave }: { onOpenLeave?: (id: string) =
       <div className="overflow-x-auto" role="region" aria-label="Danh sách yêu cầu nghỉ theo ca" tabIndex={0}>
         <table className={`w-full text-left text-sm ${manager ? 'min-w-[48rem]' : 'min-w-[40rem]'}`}>
           <caption className="sr-only">{manager ? 'Yêu cầu nghỉ theo ca của cán bộ' : 'Yêu cầu nghỉ theo ca của bạn'}</caption>
-          <thead className="bg-slate-50 text-xs text-slate-600"><tr>{[...(manager ? ['Cán bộ'] : []), 'Ngày nghỉ', 'Ca nghỉ', 'Số giờ nghỉ', 'Lý do', 'Trạng thái', 'Thao tác'].map(label =>
+          <thead className="bg-slate-50 text-xs text-slate-600"><tr>{[...(manager ? ['Cán bộ'] : []), 'Ngày nghỉ', 'Ca nghỉ', 'Lý do', 'Trạng thái', 'Thao tác'].map(label =>
             <th key={label} scope="col" className="px-4 py-3 font-semibold">{label}</th>)}</tr></thead>
           <tbody className="divide-y divide-slate-100">{items.map(item => {
             const shift = shiftLabel(item.originalStart, item.originalEnd);
@@ -290,7 +288,6 @@ export function ShiftChangesView({ onOpenLeave }: { onOpenLeave?: (id: string) =
               {manager && <th scope="row" className="max-w-44 break-words px-4 py-3 font-semibold">{name(item.officerId)}</th>}
               <td className="whitespace-nowrap px-4 py-3 tabular-nums">{day}</td>
               <td className="whitespace-nowrap px-4 py-3">{shift.name}<span className="block text-xs tabular-nums text-slate-500">{shift.time}</span></td>
-              <td className="whitespace-nowrap px-4 py-3 tabular-nums">{formatMinutes(periodMinutes({ startsAt: item.originalStart, endsAt: item.originalEnd }))}</td>
               <td className="max-w-52 px-4 py-3"><span className="line-clamp-2 break-words">{item.reason}</span></td>
               <td className="px-4 py-3"><StaffStatus value={status.status} label={status.label} /></td>
               <td className="px-4 py-3"><Button size="small" variant="outline" onClick={() => setSelected(item.id)}>Chi tiết</Button></td>

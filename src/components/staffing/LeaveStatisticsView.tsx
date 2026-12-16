@@ -2,13 +2,13 @@ import { useState } from 'react';
 import axios from 'axios';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Button, EmptyState, ErrorAlert, Pagination, RefreshButton, StatGridSkeleton } from '@/components/ui';
-import { CalendarDays, ClipboardCheck, Clock3 } from 'lucide-react';
+import { CalendarDays, ClipboardCheck } from 'lucide-react';
 import { ChartDataTable, ChartTooltip, StatTile, axisTick, chartColors } from '@/components/analytics/chartKit';
 import { staffingApi } from '@/lib/api/staffing';
 import { leaveQuotasApi, type OfficerQuotaBalance } from '@/lib/api/leaveQuotas';
 import { vietnamLocal } from '@/lib/staffingValidation';
 import { fieldClass, StaffHeading, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
-import { LeaveDaysTable, loadLeaveDays, sumLeaveHours } from './LeaveDaysTable';
+import { LeaveDaysTable, loadLeaveDays } from './LeaveDaysTable';
 import { useClientPagination } from '@/hooks/useClientPagination';
 
 const amount = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
@@ -29,7 +29,6 @@ export function LeaveStatisticsView() {
   const [year, setYear] = useState(currentYear);
   const [month, setMonth] = useState<number | undefined>(Number(now.slice(5, 7)));
   const [officerId, setOfficerId] = useState('');
-  const [metric, setMetric] = useState<'approvedHours' | 'approvedDays'>('approvedHours');
   const directory = useStaffDirectory(manager);
   const officers = (directory.data ?? []).filter(o => o.roles.includes('FRONT_DESK_OFFICER') && !o.roles.includes('MANAGER'));
   // Cán bộ không bao giờ gửi officerId (BE tự giới hạn về chính mình); Manager bỏ trống = tất cả cán bộ.
@@ -58,16 +57,11 @@ export function LeaveStatisticsView() {
   const data = query.data;
   const period = month ? `tháng ${month}/${year}` : `năm ${year}`;
   const details = daysQuery.isError ? undefined : daysQuery.data;
-  const rows = details?.rows;
   const totals = data?.totals;
-  const hours = rows && (rows.length || !totals?.approvedRequests) ? sumLeaveHours(rows) : undefined;
   // Chỉ giữ "Ngày còn lại" của hạn mức, gộp vào hàng tổng hợp phía trên (cán bộ tự xem hoặc Manager chọn một cán bộ).
   const showRemaining = officer || Boolean(target);
   const remaining = showRemaining ? quotaValues(officer ? (myQuota.isError ? undefined : myQuota.data) : quotaByOfficer.get(target!.toLowerCase()))[3] : undefined;
-  const months = data?.monthlyBreakdown.map(item => {
-    const monthRows = rows?.filter(row => Number(row.date.slice(5, 7)) === item.month);
-    return { ...item, approvedHours: monthRows && (monthRows.length || !item.approvedRequests) ? sumLeaveHours(monthRows) : null };
-  }).sort((a, b) => a.month - b.month) ?? [];
+  const months = [...(data?.monthlyBreakdown ?? [])].sort((a, b) => a.month - b.month);
   // Bảng theo cán bộ: mọi số ngày lấy từ cùng một nguồn (hạn mức phường của BE) để các cột khớp nhau.
   const quotaRows = wardQuota.data && !wardQuota.isError ? wardQuota.data.officers.map(row => {
     const [limit, approved, pending, remaining] = quotaValues(row);
@@ -76,7 +70,6 @@ export function LeaveStatisticsView() {
   const officerRows = manager && !target ? [...(quotaRows ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'vi')) : [];
   const officerPager = useClientPagination(officerRows, 10, scope.join('/'));
   const selectOfficer = (id: string) => setOfficerId(officers.find(o => o.id.toLowerCase() === id.toLowerCase())?.id ?? id);
-  const metricLabel = metric === 'approvedHours' ? 'Giờ nghỉ đã duyệt' : 'Ngày nghỉ đã duyệt';
 
   if (!canRead) return <p role="alert">Bạn không có quyền xem thống kê nghỉ phép.</p>;
   return <div className={officer ? 'min-w-0 space-y-6' : 'space-y-5'}>
@@ -90,20 +83,18 @@ export function LeaveStatisticsView() {
       <RefreshButton label="Làm mới thống kê" loading={query.isFetching || daysQuery.isFetching || wardQuota.isFetching || myQuota.isFetching} onClick={refresh} />
     </div>{manager && directory.isError && <p className="staff-hint">Chưa tải được danh bạ cán bộ; vẫn xem được thống kê tất cả cán bộ.</p>}</div>
 
-    {query.isPending ? <StatGridSkeleton count={officer ? 3 : 4} />
+    {query.isPending ? <StatGridSkeleton count={3} />
       : query.isError ? <ErrorAlert onRetry={() => void query.refetch()}>{statisticsError(query.error)}</ErrorAlert>
       : data && <div className={`space-y-5 transition-opacity ${query.isFetching ? 'opacity-60' : ''}`} aria-busy={query.isFetching || daysQuery.isFetching}>
         <section aria-label={`Tổng hợp nghỉ phép ${period}`} className="space-y-3">
-          <dl className={officer ? `grid gap-3 min-[480px]:grid-cols-2 ${showRemaining ? 'md:grid-cols-4' : 'md:grid-cols-3'}` : `grid gap-4 sm:grid-cols-2 ${showRemaining ? 'lg:grid-cols-3 xl:grid-cols-5' : 'xl:grid-cols-4'}`}>
+          <dl className={officer ? 'grid gap-3 min-[480px]:grid-cols-2 md:grid-cols-3' : `grid gap-4 sm:grid-cols-2 ${showRemaining ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
             {!officer && <StatTile label="Tổng số đơn nghỉ" value={totals ? amount(totals.totalRequests) : '—'} hint={period} />}
             <StatTile label="Đơn đã duyệt" value={totals ? amount(totals.approvedRequests) : '—'} tone="green" icon={officer && <ClipboardCheck size={19} />} />
             <StatTile label="Ngày nghỉ đã duyệt" value={totals ? amount(totals.approvedDays) : '—'} hint="ngày" icon={officer && <CalendarDays size={19} />} />
-            <StatTile label="Giờ nghỉ đã duyệt" value={hours === undefined ? '—' : amount(hours)} hint="giờ" icon={officer && <Clock3 size={19} />} />
             {showRemaining && <StatTile label="Ngày còn lại" value={remaining == null ? '—' : amount(remaining)} hint="ngày trong hạn mức" icon={officer && <CalendarDays size={19} />} />}
           </dl>
           {officer && !!details?.cancelledShiftLeaves && <p className="staff-hint">{details.cancelledShiftLeaves} yêu cầu nghỉ theo ca đã duyệt có đơn nghỉ liên kết đã hủy.</p>}
           {!!details?.unverifiedShiftLeaves && <p className="staff-hint">Chưa xác minh được đơn nghỉ liên kết của {details.unverifiedShiftLeaves} yêu cầu nghỉ theo ca. Các đơn này chưa được tính.</p>}
-          {rows?.some(row => row.missingSchedule) && <p className="staff-hint">Tổng giờ chưa gồm những ngày nghỉ trọn ngày thiếu lịch ca.</p>}
         </section>
         {manager && !target && officerRows.length > 0 && <section className="admin-card min-w-0 overflow-hidden" aria-labelledby="leave-officer-heading">
           <h2 id="leave-officer-heading" className="px-4 pt-4 text-base font-semibold text-slate-950 sm:px-5">Theo cán bộ</h2>
@@ -128,23 +119,20 @@ export function LeaveStatisticsView() {
           description={officer ? 'Chọn kỳ khác để xem thống kê.' : 'Chọn kỳ hoặc cán bộ khác để xem thống kê.'} />}
 
         {data.month === null && months.length > 0 && totals && totals.totalRequests > 0 && <section className="admin-card min-w-0 space-y-3 p-4 sm:p-5" aria-labelledby="leave-stats-chart">
-          <div className="flex flex-wrap items-center justify-between gap-3"><h3 id="leave-stats-chart" className="font-bold">{metricLabel} theo tháng năm {year}</h3>
-            <div className={officer ? 'flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1' : 'flex gap-2'} role="group" aria-label="Chỉ số biểu đồ">{([['approvedHours', 'Giờ nghỉ'], ['approvedDays', 'Ngày nghỉ']] as const).map(([value, label]) => <Button key={value} size="small" variant={officer ? 'ghost' : metric === value ? 'primary' : 'outline'}
-              className={officer ? 'font-medium hover:text-slate-900 aria-pressed:bg-white aria-pressed:font-semibold aria-pressed:text-slate-950' : undefined}
-              aria-pressed={metric === value} onClick={() => setMetric(value)}>{label}</Button>)}</div></div>
-          <div className="h-64 min-w-0" role="img" aria-label={`Biểu đồ cột ${metricLabel.toLowerCase()} từ tháng 1 đến tháng 12 năm ${year}`}>
-            {metric === 'approvedHours' && !rows ? <p className="text-sm text-slate-600">Chưa có dữ liệu giờ nghỉ.</p> : <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={months.map(m => ({ name: `T${m.month}`, month: m.month, value: m[metric] }))} margin={{ top: 8, right: 8, left: 0, bottom: 4 }} barCategoryGap="28%">
+          <h3 id="leave-stats-chart" className="font-bold">Ngày nghỉ đã duyệt theo tháng năm {year}</h3>
+          <div className="h-64 min-w-0" role="img" aria-label={`Biểu đồ cột ngày nghỉ đã duyệt từ tháng 1 đến tháng 12 năm ${year}`}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={months.map(m => ({ name: `T${m.month}`, month: m.month, value: m.approvedDays }))} margin={{ top: 8, right: 8, left: 0, bottom: 4 }} barCategoryGap="28%">
                 <CartesianGrid vertical={false} stroke={chartColors.grid} />
                 <XAxis dataKey="name" tick={axisTick} tickLine={false} axisLine={{ stroke: chartColors.axis }} />
                 <YAxis allowDecimals width={40} tick={axisTick} tickLine={false} axisLine={false} />
-                <Tooltip cursor={{ fill: '#f1f5f9' }} content={<ChartTooltip labelFormatter={label => `Tháng ${label.slice(1)}/${year}`} valueSuffix={metric === 'approvedHours' ? ' giờ' : ' ngày'} />} />
-                <Bar dataKey="value" name={metricLabel} fill={chartColors.series1} maxBarSize={32} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Tooltip cursor={{ fill: '#f1f5f9' }} content={<ChartTooltip labelFormatter={label => `Tháng ${label.slice(1)}/${year}`} valueSuffix=" ngày" />} />
+                <Bar dataKey="value" name="Ngày nghỉ đã duyệt" fill={chartColors.series1} maxBarSize={32} radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>
-            </ResponsiveContainer>}
+            </ResponsiveContainer>
           </div>
-          <ChartDataTable caption={`Thống kê nghỉ phép theo tháng năm ${year}`} columns={['Tháng', 'Tổng đơn', 'Đã duyệt', 'Chờ duyệt', 'Từ chối', 'Đã hủy', 'Ngày nghỉ', 'Giờ nghỉ']}
-            rows={months.map(m => [`Tháng ${m.month}`, m.totalRequests, m.approvedRequests, m.pendingRequests, m.rejectedRequests, m.cancelledRequests, amount(m.approvedDays), m.approvedHours === null ? '—' : amount(m.approvedHours)])} />
+          <ChartDataTable caption={`Thống kê nghỉ phép theo tháng năm ${year}`} columns={['Tháng', 'Tổng đơn', 'Đã duyệt', 'Chờ duyệt', 'Từ chối', 'Đã hủy', 'Ngày nghỉ']}
+            rows={months.map(m => [`Tháng ${m.month}`, m.totalRequests, m.approvedRequests, m.pendingRequests, m.rejectedRequests, m.cancelledRequests, amount(m.approvedDays)])} />
         </section>}
 
       </div>}

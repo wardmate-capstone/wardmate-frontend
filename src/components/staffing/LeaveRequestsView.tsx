@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ClipboardText, FileDoc, Plus } from '@phosphor-icons/react';
 import { FileText, RefreshCw } from 'lucide-react';
 import { Badge, Button, Modal, RefreshButton, DateField, EmptyState, Pagination, UserAvatar, Input } from '@/components/ui';
-import { describeLeavePeriod, durationText, leaveDateText, leaveKindLabel, shiftNameFor, weekdayText } from '@/lib/leavePeriod';
+import { describeLeavePeriod, leaveDateText, leaveKindLabel, shiftNameFor, weekdayText } from '@/lib/leavePeriod';
 import { staffingApi, type DispatchApplication, type Leave } from '@/lib/api/staffing';
 import { workScheduleApi } from '@/lib/api/workSchedules';
 import { validStaffingRange } from '@/lib/staffingValidation';
@@ -99,7 +99,6 @@ function LeaveDetail({ id, name, onClose }: { id: string; name: (id: string) => 
             <InfoRow label="Ngày nghỉ">{dayWithWeekday(period.startDate)}</InfoRow>
             {shiftName && <InfoRow label="Ca làm việc">{shiftName}</InfoRow>}
             <InfoRow label="Thời gian"><span className="tabular-nums">{period.startTime} – {period.endTime}</span></InfoRow>
-            <InfoRow label="Thời lượng">{durationText(period.minutes)}</InfoRow>
           </> : <>
             <InfoRow label="Bắt đầu"><span className="tabular-nums">{leaveDateText(period.startDate)} {period.startTime}</span></InfoRow>
             <InfoRow label="Kết thúc"><span className="tabular-nums">{leaveDateText(period.endDate)} {period.endTime}</span></InfoRow>
@@ -169,7 +168,6 @@ function LeaveDetail({ id, name, onClose }: { id: string; name: (id: string) => 
         ['Cán bộ', officerName, true],
         ['Ngày nghỉ', leaveDateText(period.startDate) + (period.endDate !== period.startDate ? ' – ' + leaveDateText(period.endDate) : '')],
         ['Ca nghỉ', period.kind === 'timed' ? `${shiftNameFor(period) ?? 'Theo giờ'} · ${period.startTime}–${period.endTime}` : 'Cả ngày'],
-        ['Thời lượng', period.kind === 'timed' ? durationText(period.minutes) : approvalQuota.scheduledMinutes > 0 ? durationText(Math.round(approvalQuota.scheduledMinutes)) : '—'],
         decision.value === 'APPROVED' && ['Tính vào hạn mức', quotaDaysText(approvalQuota)],
       ]} />}
       {decision.value === 'APPROVED' && <LeaveQuotaPreview assessment={approvalQuota} hideTotal />}
@@ -193,9 +191,6 @@ export function LeaveRequestsView({ initialLeaveId, createActionTarget, initialT
   const [statusFilter, setStatusFilter] = useState('');
   const valid = validStaffingRange(from, to);
   const query = useStaffQuery(['leaves', from, to], signal => staffingApi.leaves(new Date(`${from}T00:00:00+07:00`).toISOString(), new Date(`${to}T23:59:59.999+07:00`).toISOString(), signal), valid && can('workflow.staffing.read') && tab === 'submitted');
-  const rangeFrom = valid ? Date.parse(`${from}T00:00:00+07:00`) : 0;
-  const rangeTo = valid ? Date.parse(`${to}T00:00:00+07:00`) + 86400000 : 0;
-  const shiftQuery = useStaffQuery(['leave-list-shifts', from, to], signal => staffingApi.shifts(new Date(rangeFrom).toISOString(), new Date(rangeTo).toISOString(), signal), valid && manager && tab === 'submitted');
   const capabilities = useStaffQuery(['capabilities'], signal => workScheduleApi.capabilities(signal), canRequestLeave);
   const template = useStaffQuery(['leave-template'], signal => workScheduleApi.template(signal), templateOpen && canRequestLeave);
   const directory = useStaffDirectory(manager);
@@ -277,7 +272,7 @@ export function LeaveRequestsView({ initialLeaveId, createActionTarget, initialT
       <label>Trạng thái đơn<select className={fieldClass} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">Tất cả trạng thái</option>{leaveStatuses.map(value => <option key={value} value={value}>{statusText(value)}</option>)}</select></label>
       <label>Từ ngày<DateField className={fieldClass} value={from} onChange={e => setFrom(e.target.value)} /></label>
       <label>Đến ngày<DateField className={fieldClass} value={to} onChange={e => setTo(e.target.value)} /></label>
-      <RefreshButton loading={query.isFetching || directory.isFetching || shiftQuery.isFetching} disabled={!valid} onClick={() => void Promise.all([query.refetch(), manager ? directory.refetch() : undefined, manager ? shiftQuery.refetch() : undefined])} />
+      <RefreshButton loading={query.isFetching || directory.isFetching} disabled={!valid} onClick={() => void Promise.all([query.refetch(), manager ? directory.refetch() : undefined])} />
     </div></div>
     {manager && directory.isError && <p className="text-sm text-slate-600">Chưa tải được tên cán bộ. Bấm Làm mới để thử lại.</p>}
     {!valid ? <p role="alert" className="text-sm text-red-800">Chọn khoảng ngày tăng dần, tối đa 93 ngày.</p> : <>
@@ -286,22 +281,16 @@ export function LeaveRequestsView({ initialLeaveId, createActionTarget, initialT
         <div className="overflow-x-auto" role="region" aria-label="Danh sách đơn nghỉ phép" tabIndex={0}>
           <table className="w-full min-w-[48rem] text-left text-sm">
             <caption className="sr-only">Đơn nghỉ phép của cán bộ</caption>
-            <thead className="bg-slate-50 text-xs text-slate-600"><tr>{['Cán bộ', 'Ngày nghỉ', 'Ca nghỉ', 'Số giờ nghỉ', 'Lý do', 'Trạng thái', 'Thao tác'].map(label =>
+            <thead className="bg-slate-50 text-xs text-slate-600"><tr>{['Cán bộ', 'Ngày nghỉ', 'Ca nghỉ', 'Lý do', 'Trạng thái', 'Thao tác'].map(label =>
               <th className="px-4 py-3 font-semibold" key={label} scope="col">{label}</th>)}</tr></thead>
             <tbody className="divide-y divide-slate-100">{leavePager.pageItems.map(item => {
               const period = describeLeavePeriod(item.startsAtUtc, item.endsAtUtc);
               const date = period && (period.startDate === period.endDate ? leaveDateText(period.startDate) : leaveDateText(period.startDate) + ' – ' + leaveDateText(period.endDate));
               const shift = period && (period.kind === 'timed' ? shiftNameFor(period) ?? 'Theo giờ' : 'Cả ngày');
-              const start = Date.parse(item.startsAtUtc), end = Date.parse(item.endsAtUtc);
-              const scheduled = start >= rangeFrom && end <= rangeTo && !shiftQuery.isError ? shiftQuery.data?.filter(shift =>
-                !shift.cancelledAtUtc && shift.officerId.toLowerCase() === item.officerId.toLowerCase()).reduce((sum, shift) =>
-                sum + Math.max(0, Math.min(end, Date.parse(shift.endsAtUtc)) - Math.max(start, Date.parse(shift.startsAtUtc))) / 60000, 0) : undefined;
-              const minutes = period?.kind === 'timed' ? period.minutes : scheduled || undefined;
               return <tr key={item.id} className="hover:bg-slate-50">
                 <th className="max-w-44 break-words px-4 py-3 font-semibold" scope="row">{name(item.officerId)}</th>
                 <td className="whitespace-nowrap px-4 py-3 tabular-nums">{date || '—'}</td>
                 <td className="whitespace-nowrap px-4 py-3">{shift || '—'}{period?.kind === 'timed' && <span className="block text-xs text-slate-500">{period.startTime} – {period.endTime}</span>}</td>
-                <td className="whitespace-nowrap px-4 py-3 tabular-nums">{minutes === undefined ? '—' : durationText(minutes)}</td>
                 <td className="max-w-52 px-4 py-3"><span className="line-clamp-2 break-words">{item.reason}</span></td>
                 <td className="px-4 py-3"><StaffStatus value={item.status} /></td>
                 <td className="px-4 py-3"><Button size="small" variant="outline" onClick={() => setSelected(item.id)}>Chi tiết</Button></td>

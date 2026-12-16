@@ -49,12 +49,6 @@ const weekdays = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ N
 export const weekdayText = (date: string) => weekdays[new Date(`${date}T00:00:00Z`).getUTCDay()];
 export const leaveDateText = calendarDateText;
 
-/** "4 giờ", "4 giờ 30 phút", "45 phút" */
-export function durationText(minutes: number): string {
-  const hours = Math.floor(minutes / 60), rest = minutes % 60;
-  return [hours ? `${hours} giờ` : '', rest ? `${rest} phút` : ''].filter(Boolean).join(' ') || '0 phút';
-}
-
 export const leaveKindLabel = (period: LeavePeriod, shift = false) =>
   shift ? 'Nghỉ theo ca' : period.kind === 'single-day' ? 'Nghỉ một ngày' : period.kind === 'multi-day' ? 'Nghỉ nhiều ngày' : 'Nghỉ theo giờ';
 
@@ -65,11 +59,11 @@ export function leavePeriodHeadline(period: LeavePeriod): string {
   return period.kind === 'single-day' ? from : `${from} – ${to}`;
 }
 
-/** Dòng phụ: "Trọn ngày", "3 ngày lịch", "07:30 – 11:30 · 4 giờ". */
+/** Dòng phụ: "Trọn ngày", "3 ngày lịch", "07:30 – 11:30"; ca qua đêm đã có đủ giờ ở dòng chính nên để trống. */
 export function leavePeriodDetail(period: LeavePeriod): string {
   if (period.kind === 'single-day') return 'Trọn ngày';
   if (period.kind === 'multi-day') return `${period.calendarDays} ngày lịch`;
-  return period.startDate === period.endDate ? `${period.startTime} – ${period.endTime} · ${durationText(period.minutes)}` : durationText(period.minutes);
+  return period.startDate === period.endDate ? `${period.startTime} – ${period.endTime}` : '';
 }
 
 /** Một dòng đầy đủ, ví dụ "Trọn ngày 07/08/2027" hoặc "07/11/2026, 07:30 – 11:30". */

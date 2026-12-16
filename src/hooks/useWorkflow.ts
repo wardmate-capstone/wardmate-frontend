@@ -55,6 +55,26 @@ export function useOfficerApplications(filters: OfficerListInput = {}) {
   });
 }
 
+// Tải đủ mọi hồ sơ khớp bộ lọc (100 hồ sơ mỗi lần gọi): ô tìm kiếm/thủ tục/cán bộ và số liệu Tổng quan tính trên trình duyệt
+// nên cần toàn bộ danh sách, không chỉ một trang.
+export function useAllOfficerApplications(filters: Omit<OfficerListInput, 'page' | 'pageSize'> = {}) {
+  const userId = useAuthStore((state) => state.user?.id);
+  return useQuery({
+    queryKey: ['workflow', 'officer', 'applications', userId, 'all', filters],
+    queryFn: async ({ signal }) => {
+      const load = (page: number) => workflowApi.listOfficerApplications({ ...filters, page, pageSize: 100 }, signal);
+      const first = await load(1);
+      const items = [...(first.items ?? [])];
+      const pageCount = Math.ceil(first.total / 100);
+      for (let page = 2; page <= pageCount; page++) items.push(...((await load(page)).items ?? []));
+      // Hồ sơ mới gửi giữa hai lần gọi có thể đẩy một hồ sơ sang trang sau: bỏ bản trùng.
+      return [...new Map(items.map(item => [item.id, item])).values()];
+    },
+    enabled: Boolean(userId),
+    refetchInterval: false,
+  });
+}
+
 // Lịch sử thao tác lấy từ server (thay nhật ký tạm trên trình duyệt).
 export function useOfficerActivity(input: OfficerActivityInput = {}, enabled = true) {
   const userId = useAuthStore((state) => state.user?.id);
@@ -269,7 +289,7 @@ export function useCitizenApplications(page = 1, pageSize = 20) {
   });
 }
 
-// Danh sách "Hồ sơ của tôi" tải dần khi cuộn: mỗi lần lấy thêm một trang pageSize hồ sơ
+// Danh sách "Hồ sơ của tôi": tải lần lượt từng trang pageSize hồ sơ cho đến hết, giao diện tự lọc và phân trang
 export function useCitizenApplicationsInfinite(pageSize = 20) {
   const userId = useAuthStore((state) => state.user?.id);
   return useInfiniteQuery({

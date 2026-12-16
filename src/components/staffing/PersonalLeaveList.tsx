@@ -36,7 +36,7 @@ export function LeavePeriodSummary({ start, end }: { start: string; end: string 
   if (!period) return <span className="text-slate-500">Không có thông tin</span>;
   return <time dateTime={`${start}/${end}`} className="block tabular-nums">
     <span className="block font-medium text-slate-900">{leavePeriodHeadline(period)}</span>
-    <span className="block text-xs text-slate-500">{leavePeriodDetail(period)}</span>
+    {leavePeriodDetail(period) && <span className="block text-xs text-slate-500">{leavePeriodDetail(period)}</span>}
   </time>;
 }
 

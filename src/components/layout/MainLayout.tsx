@@ -5,7 +5,6 @@ import {
   BookOpen,
   CaretRight as ChevronRight,
   ChatsTeardrop,
-  Clock,
   Files,
   Headset as Headphones,
   House,
@@ -55,11 +54,6 @@ export function MainLayout() {
             <span>Hỗ trợ chuẩn bị và tiền kiểm thủ tục hành chính cấp xã - phường</span>
           </p>
           <div className="hidden items-center gap-5 md:flex">
-            <span className="flex items-center gap-1.5 text-red-200/75">
-              <Clock size={13} aria-hidden="true" />
-              <span>Thứ 2 - Thứ 6: 07:30 - 17:00</span>
-            </span>
-            <span className="text-red-800/80" aria-hidden="true">|</span>
             <Link to="/hoi-dap" className="utility-link transition-colors hover:text-amber-300">
               <CircleHelp size={15} aria-hidden="true" /> Hướng dẫn & Trợ giúp
             </Link>

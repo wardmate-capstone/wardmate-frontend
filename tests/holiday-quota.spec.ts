@@ -28,25 +28,24 @@ async function mockToday(page: Page, isHoliday: boolean) {
   return calls;
 }
 
-test('Ngày lễ: cán bộ thấy thông báo từ BE, F5 vẫn hiện dù notificationQueued=false, Đã hiểu thì ẩn cả phiên', async ({ page }) => {
+test('Ngày lễ: cán bộ thấy thông báo từ BE, F5 vẫn hiện dù notificationQueued=false, bấm nhãn trên đầu trang để xem và đóng', async ({ page }) => {
   test.setTimeout(90_000);
-  const state = await mockWorkSchedules(page);
+  await mockWorkSchedules(page);
   const calls = await mockToday(page, true);
   await page.goto('/officer?section=shifts&view=month');
-  const banner = page.getByRole('region', { name: /Thông báo ngày nghỉ lễ hôm nay · 06\/11\/2026/ });
-  await expect(banner).toContainText('Hôm nay (06/11/2026) là ngày nghỉ lễ: Ngày nghỉ thử nghiệm.', { timeout: 30_000 });
-  await expect(banner).toContainText('Toàn quốc');
+  const chip = page.getByRole('button', { name: /^Hôm nay nghỉ lễ: Ngày nghỉ thử nghiệm/ });
+  const detail = page.getByRole('region', { name: 'Ngày nghỉ lễ hôm nay · 06/11/2026' });
+  await expect(chip).toBeVisible({ timeout: 30_000 });
+  await expect(detail).toHaveCount(0);
   expect(calls[0].query).toBe('?notifyInApp=true');
   await page.reload();
-  await expect(banner).toBeVisible();
+  await expect(chip).toBeVisible();
   expect(calls).toHaveLength(2);
-  await banner.getByRole('button', { name: 'Đã hiểu', exact: true }).click();
-  await expect(banner).toHaveCount(0);
-  const loads = state.requests.length;
-  await page.reload();
-  await expect.poll(() => state.requests.length, { timeout: 30_000 }).toBeGreaterThan(loads);
-  await expect(banner).toHaveCount(0);
-  expect(calls).toHaveLength(2);
+  await chip.click();
+  await expect(detail).toContainText('Toàn quốc: Ngày nghỉ thử nghiệm');
+  await page.keyboard.press('Escape');
+  await expect(detail).toHaveCount(0);
+  await expect(chip).toBeVisible();
 });
 
 test('Nút xem lịch ngày nghỉ trong thông báo mở đúng lịch của cán bộ', async ({ page }) => {
@@ -57,7 +56,8 @@ test('Nút xem lịch ngày nghỉ trong thông báo mở đúng lịch của c�
     return authReply(route, { json: { year: 2026, wardCode: 'P01', totalActive: 0, nationalCount: 0, wardCount: 0, items: [] } });
   });
   await page.goto('/officer?section=shifts&view=month');
-  const notice = page.getByRole('region', { name: /Thông báo ngày nghỉ lễ hôm nay/ });
+  await page.getByRole('button', { name: /^Hôm nay nghỉ lễ/ }).click();
+  const notice = page.getByRole('region', { name: /Ngày nghỉ lễ hôm nay/ });
   await notice.getByRole('button', { name: 'Xem lịch ngày nghỉ' }).click();
   await expect(page).toHaveURL(/section=closures$/);
   const calendar = page.getByRole('region', { name: 'Lịch ngày nghỉ', exact: true });
@@ -69,7 +69,7 @@ test('Ngày làm việc bình thường: Manager không thấy thông báo; IT A
   const calls = await mockToday(page, false);
   await page.goto('/manager?section=shifts');
   await expect.poll(() => calls.length).toBe(1);
-  await expect(page.getByRole('region', { name: /Thông báo ngày nghỉ lễ/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Hôm nay nghỉ lễ/ })).toHaveCount(0);
 
   const adminPage = await page.context().newPage();
   await mockWorkspaceAuth(adminPage, ['IT_ADMIN'], ['iam.profile.read', 'workflow.calendar.manage']);

@@ -1,7 +1,6 @@
 import { StaffingView } from '@/components/staffing/StaffingView';
 import { CalendarClosuresView } from '@/components/staffing/CalendarClosuresView';
 import { formatDateTime } from '@/lib/dateFormat';
-import { HolidayLoginNotice } from '@/components/staffing/HolidayLoginNotice';
 import { LoginNotificationToast } from '@/components/notifications/LoginNotificationToast';
 import { ConsultationsView } from '@/components/staffing/ConsultationsView';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -30,7 +29,7 @@ import { OfficerQuickPreview } from './OfficerQuickPreview';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useAuthStore } from '@/stores/authStore';
 import {
-  useOfficerApplications,
+  useAllOfficerApplications,
   useAssignOfficerMutation,
   useRequestRevisionMutation,
   useConfirmReadinessMutation,
@@ -121,7 +120,6 @@ export const OfficerPage: React.FC = () => {
   const openedUrlAppRef = useRef<string | null>(null);
 
   // TanStack Query & Mutations từ Workflow API
-  const [queuePage, setQueuePage] = useState(1);
   const [submittedRange, setSubmittedRange] = useState({ from: '', to: '' });
   // Tab mặc định ưu tiên lĩnh vực của cán bộ (ưu tiên mềm: vẫn xem/nhận được lĩnh vực khác ở tab Toàn phường).
   const [queueTab, setQueueTab] = useState<QueueTab>('mine');
@@ -149,24 +147,17 @@ export const OfficerPage: React.FC = () => {
   const inListSection = activeSection.startsWith('apps-');
   // Khoảng ngày ngược thì không gửi (BE trả 400); danh sách tự hiển thị lỗi tại bộ lọc.
   const rangeValid = !submittedRange.from || !submittedRange.to || submittedRange.from <= submittedRange.to;
-  const officerApplicationsQuery = useOfficerApplications({
-    page: queuePage,
-    pageSize: 50,
+  const officerApplicationsQuery = useAllOfficerApplications({
     // Không chọn trạng thái: BE tự loại bản nháp và hồ sơ chưa từng nộp.
     status: SECTION_STATUS[activeSection],
     submittedFrom: rangeValid ? dayBoundary(submittedRange.from, false) : undefined,
     submittedTo: rangeValid ? dayBoundary(submittedRange.to, true) : undefined,
-    // Tổng quan giữ toàn phường (BE đã xếp lĩnh vực của cán bộ lên trước); bộ lọc chỉ áp cho danh sách.
+    // Tổng quan tải toàn phường để có hàng đợi chưa nhận (4 ô chỉ số tự lọc theo cán bộ); bộ lọc chỉ áp cho danh sách.
     scope: inListSection && queueTab === 'my-categories' ? 'my-categories' : undefined,
     assignee: inListSection && queueTab === 'mine' ? 'me' : undefined,
     categoryIds: inListSection && categoryId ? [categoryId] : undefined,
     deadlineOutcome: inListSection && deadlineFilter ? deadlineFilter : undefined,
   });
-
-  // Đổi mục hoặc bộ lọc server thì quay về trang đầu để không rơi vào trang rỗng.
-  useEffect(() => {
-    setQueuePage(1);
-  }, [activeSection, submittedRange.from, submittedRange.to, queueTab, categoryId, deadlineFilter]);
 
   const activeQuery = officerApplicationsQuery;
   const activeData = activeQuery.data;
@@ -242,8 +233,8 @@ export const OfficerPage: React.FC = () => {
   // Tên người nộp lấy từ applicantName của danh sách (snapshot lúc nộp); hồ sơ cũ chưa có tên hiển thị "Công dân".
   // CCCD/SĐT không có trong danh sách theo thiết kế BE, chỉ xem trong chi tiết hồ sơ.
   useEffect(() => {
-    if (activeData?.items) {
-      setApplications(activeData.items.map((item) => mapSummaryDtoToOfficerApplication(item, officerLookup)));
+    if (activeData) {
+      setApplications(activeData.map((item) => mapSummaryDtoToOfficerApplication(item, officerLookup)));
     }
   }, [activeData, officerLookup]);
 
@@ -447,8 +438,7 @@ export const OfficerPage: React.FC = () => {
         />
 
         {/* Semantic Main Content */}
-        <main ref={mainRef} id="officer-main" className="admin-main flex-1" tabIndex={-1}>
-          <HolidayLoginNotice workspace="officer" />
+        <main ref={mainRef} id="officer-main" className={`admin-main ${activeSection === 'dashboard' && !reviewingApp ? 'officer-dashboard-main' : 'flex-1'}`} tabIndex={-1}>
           <LoginNotificationToast workspace="officer" />
           {/* Các màn có tiêu đề riêng tự quản lý phần đầu trang trong vùng nội dung. */}
           {!reviewingApp && activeSection !== 'profile' && !hasPersonalStaffingHeading && (
@@ -480,7 +470,10 @@ export const OfficerPage: React.FC = () => {
                 <OfficerDashboardView
                   applications={applications}
                   isLoading={activeQuery.isPending}
-                  onSelectSection={(sec) => setActiveSection(sec)}
+                  onSelectSection={(sec, tab) => {
+                    if (tab) setQueueTab(tab);
+                    setActiveSection(sec);
+                  }}
                   onOpenApplicationReview={handleOpenReview}
                   onQuickPreview={(app) => setQuickPreviewApp(app)}
                 />
@@ -516,14 +509,6 @@ export const OfficerPage: React.FC = () => {
                   errorMessage={activeQuery.isError ? workflowError(activeQuery.error) : undefined}
                   submittedRange={submittedRange}
                   onSubmittedRangeChange={setSubmittedRange}
-                  pagination={{
-                    currentPage: queuePage,
-                    totalItems: activeData?.total ?? applications.length,
-                    pageSize: 50,
-                    onPrevPage: () => setQueuePage((p) => Math.max(1, p - 1)),
-                    onNextPage: () => setQueuePage((p) => p + 1),
-                    isFetching: activeQuery.isFetching,
-                  }}
                 />
               )}
 

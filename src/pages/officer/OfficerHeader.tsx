@@ -1,4 +1,5 @@
 import { UserDropdown } from '@/components/layout/UserDropdown';
+import { HolidayHeaderNotice } from '@/components/staffing/HolidayHeaderNotice';
 import React from 'react';
 import {
   List,
@@ -111,6 +112,7 @@ export const OfficerHeader: React.FC<OfficerHeaderProps> = ({
       </div>
 
       {/* Right controls */}
+      <HolidayHeaderNotice workspace="officer" />
       <div className="admin-topbar-actions ml-auto flex items-center gap-2 sm:gap-3 shrink-0">
         {/* Chuông thông báo (FE-OFFICER-NOTIFY-1213): tô đỏ khi có chưa đọc, viền nhấp nháy khi còn việc "Cần xử lý ngay". */}
         <button

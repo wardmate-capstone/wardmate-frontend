@@ -360,7 +360,7 @@ test('Manager duyệt yêu cầu nghỉ theo ca: xác nhận, đúng ID, ca bị
   const row = page.getByRole('row', { includeHidden: true }).filter({ hasText: '07/11/2026' });
   await expect(row).toContainText('Cán bộ kiểm thử');
   await expect(row).toContainText('08:00–12:00');
-  await expect(row).toContainText('4 giờ');
+  await expect(page.getByRole('columnheader', { name: 'Số giờ nghỉ', includeHidden: true })).toHaveCount(0);
   await expect(row).not.toContainText('đề xuất');
   await row.getByRole('button', { name: 'Chi tiết', exact: true }).click();
   const detail = page.getByRole('dialog', { name: 'Chi tiết yêu cầu nghỉ theo ca', exact: true });
@@ -436,7 +436,7 @@ test('Frontdesk xin nghỉ theo ca chỉ với lý do và version ca thật, r�
   await expect(dialog).toContainText('07/11/2026');
   await expect(dialog).toContainText('08:00');
   await expect(dialog).toContainText('12:00');
-  await expect(dialog).toContainText('4 giờ');
+  await expect(dialog).not.toContainText('4 giờ');
   await expect(dialog).toContainText('Ca làm sẽ được hủy sau khi đơn được duyệt.');
   await dialog.getByLabel('Lý do xin nghỉ').fill('   ');
   await dialog.getByRole('button', { name: 'Gửi yêu cầu', exact: true }).click();
@@ -761,8 +761,8 @@ test('Thống kê nghỉ phép Manager: cả năm có biểu đồ 12 tháng, th
   const stats = () => state.requests.filter(r => r.path.endsWith('/leaves/statistics')).map(r => r.query);
   await expect.poll(stats).toContain('?year=2026&month=11');
   const summary = page.getByRole('region', { name: 'Tổng hợp nghỉ phép tháng 11/2026' });
-  await expect(summary.getByText('Giờ nghỉ đã duyệt', { exact: true })).toBeVisible();
-  await expect(summary.getByText('4', { exact: true })).toBeVisible();
+  await expect(summary.getByText('Ngày nghỉ đã duyệt', { exact: true })).toBeVisible();
+  await expect(summary.getByText('Giờ nghỉ đã duyệt', { exact: true })).toHaveCount(0);
   await expect(summary.getByText('Đang chờ duyệt', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('img', { name: /Biểu đồ cột/ })).toHaveCount(0);
   await expect(page.getByRole('table', { name: /Thống kê nghỉ phép theo cán bộ/ })).toHaveCount(0);
@@ -771,7 +771,7 @@ test('Thống kê nghỉ phép Manager: cả năm có biểu đồ 12 tháng, th
   await expect(table).toContainText('Cán bộ kiểm thử');
   await page.getByRole('combobox', { name: 'Kỳ thống kê', exact: true }).selectOption('');
   await expect.poll(stats).toContain('?year=2026');
-  await expect(page.getByRole('img', { name: /Biểu đồ cột giờ nghỉ đã duyệt từ tháng 1 đến tháng 12 năm 2026/ })).toBeVisible();
+  await expect(page.getByRole('img', { name: /Biểu đồ cột ngày nghỉ đã duyệt từ tháng 1 đến tháng 12 năm 2026/ })).toBeVisible();
   await page.getByText('Xem bảng dữ liệu').click();
   const monthly = page.getByRole('table', { name: 'Thống kê nghỉ phép theo tháng năm 2026' });
   await expect(monthly.getByRole('row')).toHaveCount(13);
@@ -803,7 +803,7 @@ test('Thống kê nghỉ phép cán bộ: không có chọn cán bộ, không g�
   unavailable = false;
   await page.getByRole('button', { name: /Thử lại/ }).click();
   const summary = page.getByRole('region', { name: 'Tổng hợp nghỉ phép tháng 11/2026' });
-  for (const label of ['Đơn đã duyệt', 'Ngày nghỉ đã duyệt', 'Giờ nghỉ đã duyệt']) {
+  for (const label of ['Đơn đã duyệt', 'Ngày nghỉ đã duyệt']) {
     await expect(summary.getByText(label, { exact: true })).toBeVisible();
   }
   for (const label of ['Tổng số yêu cầu', 'Đang chờ duyệt', 'Đã từ chối', 'Đã hủy']) {
@@ -841,7 +841,7 @@ const leaveForStatistics = (number: number, startsAtUtc: string, endsAtUtc: stri
   officerId, wardCode: 'P01', startsAtUtc, endsAtUtc, status, reason: 'Nghỉ phép', version: 1,
 });
 
-test('Thống kê đối soát nghỉ theo ca bằng leaveId, tính giờ làm thực tế và đọc hết các trang', async ({ page }) => {
+test('Thống kê đối soát nghỉ theo ca bằng leaveId, không hiện số giờ và đọc hết các trang', async ({ page }) => {
   const state = await mockWorkSchedules(page);
   state.statistics = query => ({ json: {
     ...yearlyStatistics(query).json,
@@ -884,15 +884,15 @@ test('Thống kê đối soát nghỉ theo ca bằng leaveId, tính giờ làm t
   const cards = page.getByRole('region', { name: 'Tổng hợp nghỉ phép tháng 11/2026' });
   await expect(cards.getByText('7', { exact: true })).toBeVisible();
   await expect(cards.getByText('5', { exact: true })).toBeVisible();
-  await expect(cards.getByText('38', { exact: true })).toBeVisible();
   await expect(cards.getByText('84', { exact: true })).toHaveCount(0);
   const table = page.getByRole('table', { name: 'Danh sách ngày nghỉ' });
   await expect(table.locator('tbody tr')).toHaveCount(7);
-  await expect(table.getByRole('row', { name: /22\/11\/2026/ })).toContainText('4 giờ');
-  await expect(table.getByRole('row', { name: /30\/11\/2026/ })).toContainText('6 giờ');
+  await expect(table.getByRole('row', { name: /22\/11\/2026/ })).toContainText('07:30 – 11:30');
+  await expect(table.getByRole('row', { name: /30\/11\/2026/ })).toContainText('13:00 – 15:00');
+  await expect(table.getByRole('columnheader', { name: 'Số giờ nghỉ' })).toHaveCount(0);
   await expect(table.getByRole('row', { name: /26\/11\/2026/ })).toHaveCount(0);
   await expect(page.getByText('1 yêu cầu nghỉ theo ca đã duyệt có đơn nghỉ liên kết đã hủy.')).toBeVisible();
-  await expect(page.getByText('38 giờ · 5 ngày nghỉ', { exact: true })).toBeVisible();
+  await expect(page.getByText('5 ngày nghỉ', { exact: true })).toBeVisible();
 });
 
 test('Danh sách ngày nghỉ tách ngày qua ranh giới quý, gộp ca, phân trang và lọc cán bộ', async ({ page }) => {
@@ -926,11 +926,10 @@ test('Danh sách ngày nghỉ tách ngày qua ranh giới quý, gộp ca, phân 
   await expect(rows.first()).toContainText('Đã duyệt');
   await expect(rows.nth(1)).toContainText('Cả ngày');
   await expect(rows.nth(1)).toContainText('13:00 – 17:00');
-  await expect(section.getByText('12 giờ · 2 ngày nghỉ')).toBeVisible();
+  await expect(section.getByText('2 ngày nghỉ', { exact: true })).toBeVisible();
   await page.getByRole('combobox', { name: 'Kỳ thống kê' }).selectOption('');
   await expect(rows).toHaveCount(10);
-  await expect(section.getByText('12 giờ · 13 ngày nghỉ')).toBeVisible();
-  await expect(page.getByText('Tổng giờ chưa gồm những ngày nghỉ trọn ngày thiếu lịch ca.')).toBeVisible();
+  await expect(section.getByText('13 ngày nghỉ', { exact: true })).toBeVisible();
   expect(ranges.slice(-4).sort((a, b) => a[0].localeCompare(b[0]))).toEqual([
     ['2025-12-31T17:00:00.000Z', '2026-03-31T17:00:00.000Z'],
     ['2026-03-31T17:00:00.000Z', '2026-06-30T17:00:00.000Z'],
@@ -940,11 +939,11 @@ test('Danh sách ngày nghỉ tách ngày qua ranh giới quý, gộp ca, phân 
   await section.getByRole('button', { name: 'Trang sau' }).click();
   await expect(rows).toHaveCount(3);
   await expect(rows.last()).toContainText('30/09/2026');
-  await expect(section.getByText('12 giờ · 13 ngày nghỉ')).toBeVisible();
+  await expect(section.getByText('13 ngày nghỉ', { exact: true })).toBeVisible();
   await page.getByRole('combobox', { name: 'Cán bộ' }).selectOption(ids.officer2);
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('10/11/2026');
-  await expect(section.getByText('4 giờ · 1 ngày nghỉ')).toBeVisible();
+  await expect(section.getByText('1 ngày nghỉ', { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 320, height: 900 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(rows.first()).toContainText('Đã duyệt');
@@ -973,10 +972,10 @@ test('Danh sách ngày nghỉ có trạng thái tải và thử lại, giữ s�
   }
   await expect(section.getByRole('alert')).toBeVisible();
   const summary = page.getByRole('region', { name: /Tổng hợp nghỉ phép/ });
-  await expect(summary.getByText('—', { exact: true })).toHaveCount(1);
+  await expect(summary.getByText('—', { exact: true })).toHaveCount(0);
   await section.getByRole('button', { name: 'Thử lại' }).click();
   await expect(section.getByText('Chưa có ngày nghỉ đã duyệt trong kỳ này.')).toBeVisible();
-  await expect(summary.getByText('—', { exact: true })).toHaveCount(1);
+  await expect(summary.getByText('—', { exact: true })).toHaveCount(0);
 });
 
 // Lịch mặc định 07/12/2026: ca sáng 07:30–11:30 và ca chiều 13:00–17:00 là hai bản ghi riêng → xin nghỉ/duyệt từng ca.
@@ -998,7 +997,7 @@ test('Cán bộ xin nghỉ riêng ca sáng hoặc ca chiều của ngày lịch 
     const dialog = page.getByRole('dialog', { name: 'Xin nghỉ theo ca', exact: true });
     await expect(dialog).toContainText(start);
     await expect(dialog).toContainText(end);
-    await expect(dialog).toContainText('4 giờ');
+    await expect(dialog).not.toContainText('4 giờ');
     await dialog.getByLabel('Lý do xin nghỉ').fill(`Nghỉ ca ${i ? 'chiều' : 'sáng'}`);
     await dialog.getByRole('button', { name: 'Gửi yêu cầu', exact: true }).click();
     await expect(dialog).not.toBeVisible();
@@ -1059,7 +1058,7 @@ test('Tạo đơn xin nghỉ: nghỉ theo ca chọn ca thực tế trong ngày, 
   await expect(shifts).toContainText('Đã có yêu cầu đang chờ duyệt');
   await shifts.getByRole('radio').nth(0).check();
   await expect(shifts.getByRole('radio').nth(0)).toBeChecked();
-  await expect(shifts.getByText('07:30 – 11:30 · 4 giờ', { exact: true })).toBeVisible();
+  await expect(shifts.getByText('07:30 – 11:30', { exact: true })).toBeVisible();
   await expect(form.getByRole('region', { name: 'Hạn mức nghỉ phép dự kiến' })).toContainText('0,5 ngày');
   await expect(submit).toBeDisabled();
   await form.getByLabel('Lý do xin nghỉ').fill('Có việc gia đình buổi sáng');
@@ -1210,12 +1209,12 @@ test('Chi tiết nghỉ phép: trọn ngày thứ Bảy, nhiều ngày, nghỉ t
   state.startsAtUtc = '2026-11-10T00:30:00Z'; state.endsAtUtc = '2026-11-10T04:30:00Z'; state.status = 'APPROVED'; history = [];
   state.changes.push({ id: ids.change, shiftId: ids.shift, officerId: ids.officer, wardCode: 'P01', originalStart: state.startsAtUtc, originalEnd: state.endsAtUtc, originalVersion: 3, proposedStart: state.startsAtUtc, proposedEnd: state.endsAtUtc, reason: state.reason, status: 'APPROVED', createdAtUtc: '2026-11-06T02:00:00Z', leaveId: ids.leave, decidedBy: null, decidedAtUtc: null, decisionReason: null });
   await page.getByRole('button', { name: 'Tải lại danh sách' }).click();
-  await expect(sent).toContainText('07:30 – 11:30 · 4 giờ');
+  await expect(sent).toContainText('07:30 – 11:30');
   await sent.getByRole('button', { name: 'Xem chi tiết' }).click();
   await expect(info).toContainText('Nghỉ theo ca');
   await expect(info).toContainText('Ca sáng');
   await expect(info).toContainText('07:30 – 11:30');
-  await expect(info).toContainText('4 giờ');
+  await expect(info).not.toContainText('4 giờ');
   await expect(detail.getByRole('region', { name: 'Tài liệu đơn' })).toHaveCount(0);
   await expect(detail).not.toContainText('không kèm tệp Word');
 });

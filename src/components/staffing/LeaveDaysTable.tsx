@@ -123,15 +123,10 @@ export async function loadLeaveDays(year: number, month: number | undefined, off
       const times = intervals.map(({ start, end }) => ({ start: localTime(start).slice(11), end: end === nextStart ? '24:00' : localTime(end).slice(11) }));
       const labels = !intervals.length ? [day.shifts.length ? 'Ngoài giờ làm' : 'Chưa có lịch ca'] : fullDay ? ['Cả ngày']
         : times.map(({ start, end }) => DEFAULT_SHIFTS.find(shift => shift.start === start && shift.end === end)?.label ?? 'Theo giờ');
-      const minutes = intervals.reduce((total, { start, end }) => total + (end - start) / 60000, 0);
       return { date: day.date, officerId: day.officerId, shifts: labels,
-        times: times.map(({ start, end }) => `${start} – ${end}`), minutes, missingSchedule: wholeDay && !day.shifts.length };
+        times: times.map(({ start, end }) => `${start} – ${end}`) };
     });
   return { rows, cancelledShiftLeaves, unverifiedShiftLeaves };
-}
-
-export function sumLeaveHours(rows: Awaited<ReturnType<typeof loadLeaveDays>>['rows']) {
-  return rows.reduce((sum, row) => sum + row.minutes, 0) / 60;
 }
 
 type LeaveDaysQuery = {
@@ -154,9 +149,8 @@ export function LeaveDaysTable({ query, showSummary, officerName, approvedDays }
   const rows = query.data?.rows ?? [];
   const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / pageSize)));
   const visible = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  const approvedHours = sumLeaveHours(rows);
   const count = officerName ? 'ngày nghỉ theo cán bộ' : 'ngày nghỉ';
-  const columns = [...(officerName ? ['Cán bộ'] : []), 'Ngày nghỉ', 'Ca nghỉ', 'Thời gian nghỉ', 'Số giờ nghỉ', 'Trạng thái'];
+  const columns = [...(officerName ? ['Cán bộ'] : []), 'Ngày nghỉ', 'Ca nghỉ', 'Thời gian nghỉ', 'Trạng thái'];
   const grid = 'md:table-row max-md:grid max-md:grid-cols-2 max-md:gap-3 max-md:p-3';
   const cell = 'min-w-0 align-top md:px-3 md:py-3';
 
@@ -182,7 +176,6 @@ export function LeaveDaysTable({ query, showSummary, officerName, approvedDays }
                   <span className="block text-xs text-slate-600">{weekdayText(row.date)}</span></>,
                 row.shifts.map((shift, i) => <div key={i}>{shift}</div>),
                 row.times.map((time, i) => <div key={i} className="tabular-nums">{time}</div>),
-                row.missingSchedule ? '—' : `${amount(row.minutes / 60)} giờ`,
                 <StaffStatus value="APPROVED" />,
               ];
               return <tr role="row" key={`${row.date}/${row.officerId}`} className={grid}>
@@ -194,10 +187,10 @@ export function LeaveDaysTable({ query, showSummary, officerName, approvedDays }
             })}
           </tbody>
         </table>
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg bg-slate-50 px-3 py-3 text-sm font-semibold text-slate-950">
+        {approvedDays !== undefined && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg bg-slate-50 px-3 py-3 text-sm font-semibold text-slate-950">
           <span>Tổng thời gian nghỉ</span>
-          <span className="tabular-nums">{amount(approvedHours)} giờ{approvedDays !== undefined ? ` · ${amount(approvedDays)} ngày nghỉ` : ''}</span>
-        </div>
+          <span className="tabular-nums">{amount(approvedDays)} ngày nghỉ</span>
+        </div>}
         {rows.length > pageSize && <Pagination page={currentPage} total={rows.length} pageSize={pageSize} onPageChange={setPage}
           unit={count} label="Phân trang danh sách ngày nghỉ" />}
       </>}

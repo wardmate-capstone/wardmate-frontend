@@ -5,7 +5,6 @@ import { formatDays, leaveQuotasApi } from '@/lib/api/leaveQuotas';
 import { addCalendarDays } from '@/lib/calendarRules';
 import { estimateLeaveDays, loadLeaveQuotaSchedule } from '@/lib/leaveDayEstimate';
 import { calendarDate, scheduleDay } from '@/lib/scheduleCalendar';
-import { durationText } from '@/lib/leavePeriod';
 import { vietnamLocal } from '@/lib/staffingValidation';
 import { useStaffAccess, useStaffQuery } from './shared';
 
@@ -84,8 +83,6 @@ export function useLeaveQuotaAssessment({ startsAt, endsAt }: QuotaPeriod, decid
     : (yearly.some(exceeds) || monthly.some(exceeds)) && pendingOnly ? 'Không đủ hạn mức do còn đơn đang chờ duyệt.'
     : yearly.some(exceeds) ? 'Không đủ hạn mức nghỉ phép trong năm.'
     : monthly.some(exceeds) ? 'Không đủ hạn mức nghỉ phép trong tháng.' : undefined;
-  const scheduledMinutes = scheduleReady && schedule.data ? schedule.data.shifts.reduce((sum, shift) =>
-    sum + Math.max(0, Math.min(end, Date.parse(shift.endsAt)) - Math.max(start, Date.parse(shift.startsAt))) / 60000, 0) : 0;
   // Duyệt: hạn mức đủ cho đơn này nhưng không đủ nếu tính cả các đơn khác đang chờ.
   // Số "chờ" của BE đã gồm chính đơn đang duyệt, nên không cộng thêm phần dự kiến.
   const reserved = !warning && approval && [...monthly, ...yearly].some(row => row.limit !== null && row.approved + row.pending > row.limit);
@@ -95,7 +92,7 @@ export function useLeaveQuotaAssessment({ startsAt, endsAt }: QuotaPeriod, decid
     const results = await Promise.all([schedule.refetch(), balances.refetch()]);
     return results.every(result => result.isSuccess);
   };
-  return { valid, estimate, monthly, yearly, warning, reserved, scheduledMinutes, approval, overlapsLeave, scheduleReady, scheduleUnavailable: schedule.isError,
+  return { valid, estimate, monthly, yearly, warning, reserved, approval, overlapsLeave, scheduleReady, scheduleUnavailable: schedule.isError,
     pendingShiftIds: scheduleReady ? schedule.data?.pendingShiftIds : undefined, refresh,
     loading: valid && (schedule.isPending || balances.isPending || schedule.isFetching || balances.isFetching),
     unavailable: schedule.isError || balances.isError || (ready && rows.length < months.length) };
@@ -124,8 +121,8 @@ export const quotaDaysText = (assessment: ReturnType<typeof useLeaveQuotaAssessm
  * Hạn mức tháng/năm dạng bảng nhỏ và đúng MỘT dòng thông báo: cảnh báo đỏ, hoặc `note` khi yêu cầu hợp lệ.
  * `hideTotal`: hộp thoại đã hiện "Tính vào hạn mức" trong lưới thông tin.
  */
-export function LeaveQuotaPreview({ assessment, serverWarning, onQuotaReload, showHours = false, hideTotal = false, note }: {
-  assessment: ReturnType<typeof useLeaveQuotaAssessment>; serverWarning?: string; onQuotaReload?: () => void; showHours?: boolean;
+export function LeaveQuotaPreview({ assessment, serverWarning, onQuotaReload, hideTotal = false, note }: {
+  assessment: ReturnType<typeof useLeaveQuotaAssessment>; serverWarning?: string; onQuotaReload?: () => void;
   hideTotal?: boolean; note?: string;
 }) {
   // BE báo vượt hạn mức: tự tải lại hạn mức (thay nút "Kiểm tra lại hạn mức" đã bỏ) để bảng và nút gửi phản ánh số mới.
@@ -148,7 +145,7 @@ export function LeaveQuotaPreview({ assessment, serverWarning, onQuotaReload, sh
   // Chưa đặt hạn mức và không có gì để báo: không vẽ khung rỗng.
   if (!rows.length && !line && !loading && (hideTotal || !estimate)) return null;
   return <section aria-label="Hạn mức nghỉ phép dự kiến" className="space-y-2 rounded-lg border border-slate-200 px-3 py-2.5 text-sm">
-    {!hideTotal && estimate && <p className="font-semibold">Tính vào hạn mức: {days(estimate.total)}{showHours && assessment.scheduledMinutes > 0 ? ` · ${durationText(Math.round(assessment.scheduledMinutes))} theo lịch ca` : ''}</p>}
+    {!hideTotal && estimate && <p className="font-semibold">Tính vào hạn mức: {days(estimate.total)}</p>}
     {loading && !rows.length && <Skeleton className="h-5 w-full" />}
     {rows.length > 0 && <table className="w-full text-xs tabular-nums">
       <caption className="sr-only">Hạn mức nghỉ phép theo tháng và năm</caption>

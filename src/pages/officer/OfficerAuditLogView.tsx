@@ -130,7 +130,7 @@ export const OfficerAuditLogView: React.FC<OfficerAuditLogViewProps> = ({
                   columns={6}
                   rows={6}
                   cellClassName="px-4 py-3.5 first:pl-5 last:pr-5"
-                  columnWidths={['w-28 font-mono', 'w-32 font-mono', 'w-24', 'w-32', 'w-64', 'ml-auto w-28']}
+                  columnWidths={['w-28', 'w-32', 'w-24', 'w-32', 'w-64', 'ml-auto w-28']}
                   lastCellClassName="text-right"
                 />
               ) : rows.length === 0 ? (
@@ -144,15 +144,15 @@ export const OfficerAuditLogView: React.FC<OfficerAuditLogViewProps> = ({
                   const meta = ACTION_META[item.action.toUpperCase()] ?? { label: item.action, tone: 'info' as Tone };
                   return (
                     <tr key={`${item.source}-${item.id}`} className="hover:bg-slate-50">
-                      <td className="text-slate-500 whitespace-nowrap font-mono">
+                      <td className="text-slate-500 whitespace-nowrap tabular-nums">
                         {formatTime(item.createdAt)}
                       </td>
-                      <td className="font-mono font-bold text-slate-900">
+                      <td className="whitespace-nowrap font-semibold tabular-nums text-slate-900">
                         {onOpenApplication ? (
                           <button
                             type="button"
                             onClick={() => onOpenApplication(item.applicationId)}
-                            className="hover:text-red-700 hover:underline"
+                            className="text-left hover:text-red-700 hover:underline"
                           >
                             {applicationNumber(item)}
                           </button>

@@ -236,7 +236,7 @@ function DraftInfoStep({ formId, draft, disabled, onDirtyChange, onBlocked, onSa
     <div role="status" className="space-y-1 rounded-xl bg-slate-50 p-3 text-sm">{values.mode === 'days'
       ? days ? <><p className="font-semibold text-slate-900">Tổng thời gian: {days} ngày lịch ({calendarDate(values.from)} – {calendarDate(values.to)})</p></> : <p className="text-slate-600">Chọn ngày bắt đầu và ngày kết thúc nghỉ.</p>
       : <p className="text-slate-600">Thời gian theo giờ Việt Nam, định dạng 24 giờ.</p>}</div>
-    {(values.mode === 'hours' || days > 0) && <LeaveQuotaPreview assessment={quota} serverWarning={serverWarning} onQuotaReload={onQuotaReload} showHours />}
+    {(values.mode === 'hours' || days > 0) && <LeaveQuotaPreview assessment={quota} serverWarning={serverWarning} onQuotaReload={onQuotaReload} />}
     <label className="staff-field">Lý do nghỉ<textarea rows={3} maxLength={2000} className={fieldClass} {...form.register('reason')} aria-invalid={Boolean(issues.reason)} /><span className="justify-self-end text-xs font-normal tabular-nums text-slate-500">{values.reason.length}/2000 ký tự</span></label>
     {issues.reason && <p role="alert" className="text-sm text-red-800">{issues.reason}</p>}
   </fieldset></form>;
@@ -378,7 +378,7 @@ function DraftWorkspace({ id, capabilities, onClose, onSubmitted }: { id: string
           </section>
           {documentCard(true)}
           {overdue ? <p role="alert" className="text-sm text-red-800">Đã quá hạn gửi đơn nghỉ phép.</p>
-            : <LeaveQuotaPreview assessment={submitQuota} serverWarning={submitQuotaWarning} onQuotaReload={() => { setSubmitQuotaWarning(''); operation.reset(); }} showHours />}
+            : <LeaveQuotaPreview assessment={submitQuota} serverWarning={submitQuotaWarning} onQuotaReload={() => { setSubmitQuotaWarning(''); operation.reset(); }} />}
           {!overdue && submitQuota.overlapsLeave && !submitQuota.warning && !submitQuotaWarning && <p role="alert" className="text-sm text-red-800">Khoảng nghỉ trùng với đơn đã gửi.</p>}
           {!submitQuotaWarning && <OperationError compact operation={operation} />}
         </section>}
