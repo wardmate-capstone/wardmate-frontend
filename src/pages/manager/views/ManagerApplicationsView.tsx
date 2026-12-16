@@ -119,7 +119,7 @@ export function ManagerApplicationsView({ initialOverdue = false }: { initialOve
   const [status, setStatus] = useState('');
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [assignee, setAssignee] = useState(initial.assignee);
-  // DEADLINE-OUTCOME-01: '' | OVERDUE | LATE,OVERDUE | LATE. "Đang quá hạn" vẫn gửi overdue=true như trước.
+  // DEADLINE-OUTCOME-01: '' | OVERDUE | LATE. "Đang quá hạn" vẫn gửi overdue=true như trước.
   const [deadline, setDeadline] = useState(initial.deadline);
   const [procedureId, setProcedureId] = useState(initial.procedureId);
   const overdue = deadline === 'OVERDUE';
@@ -315,11 +315,6 @@ export function ManagerApplicationsView({ initialOverdue = false }: { initialOve
                 options={officerOptions} searchable={officerOptions.length > LIST_SEARCH_THRESHOLD}
                 searchPlaceholder="Tìm theo tên cán bộ…" placeholder="Mọi cán bộ" loading={officers.isPending} />
             </div>
-            <div className="w-full sm:w-44">
-              <ListSelect id="manager-filter-deadline" ariaLabel="Lọc theo hạn tiền kiểm" floating className={filterTrigger}
-                value={deadline} onChange={(v) => { setDeadline(v); resetPage(); }}
-                options={DEADLINE_FILTER_OPTIONS} placeholder="Mọi hạn tiền kiểm" />
-            </div>
             <RefreshButton loading={list.isFetching} onClick={() => void Promise.all([list.refetch(), officers.refetch(), summary.refetch()])} />
           </div>
           {/* Lọc nhanh thay cho 2 thẻ thống kê và ô tích "Chỉ quá hạn": bấm để bật/tắt, số đếm lấy từ assignment-summary */}
@@ -348,6 +343,15 @@ export function ManagerApplicationsView({ initialOverdue = false }: { initialOve
               <WarningCircle size={16} aria-hidden="true" className={overdueCount ? 'text-red-700' : undefined} />
               <span>Quá hạn tiền kiểm</span>
               <span className={`rounded-full px-2 py-0.5 font-mono ${overdueCount ? 'bg-red-100 text-red-800' : 'bg-slate-100 text-slate-700'}`}>{overdueCount ?? '—'}</span>
+            </button>
+            {/* DEADLINE-OUTCOME-01: hồ sơ đã xong nhưng sau hạn; chỉ bật được một trong hai chip hạn. */}
+            <button
+              type="button"
+              aria-pressed={deadline === 'LATE'}
+              onClick={() => { setDeadline(deadline === 'LATE' ? '' : 'LATE'); resetPage(); }}
+              className={`${quickChip} ${deadline === 'LATE' ? 'border-red-800 bg-red-50 text-red-900' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}
+            >
+              Hoàn thành trễ
             </button>
             {procedureId && (
               <span className="inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-full border border-red-800 bg-red-50 py-1 pl-3 pr-1 text-xs font-semibold text-red-900">
@@ -420,8 +424,8 @@ export function ManagerApplicationsView({ initialOverdue = false }: { initialOve
                   <td className="whitespace-nowrap text-xs text-slate-600" data-label="Ngày gửi">
                     <div>{formatDate(item.submittedAt || item.createdAt)}</div>
                     {item.deadlineOutcome
-                      ? <div className="mt-1"><DeadlineOutcomeBadge outcome={item.deadlineOutcome} dueAtUtc={item.dueAtUtc} /></div>
-                      : isOverdue(item) && <span className="mt-1 inline-flex rounded border border-red-200 bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold text-red-800">Quá hạn</span>}
+                      ? <DeadlineOutcomeBadge outcome={item.deadlineOutcome} dueAtUtc={item.dueAtUtc} />
+                      : isOverdue(item) && <DeadlineOutcomeBadge outcome="OVERDUE" />}
                   </td>
                   <td className="whitespace-nowrap" data-label="Trạng thái"><ApplicationStatusBadge status={(item.status || '').toUpperCase() === 'SUBMITTED' && (item.resubmitCount ?? 0) > 0 ? 'RESUBMITTED' : item.status || ''} label={statusLabel(item)} /></td>
                   <td className="text-xs" data-label="Cán bộ phụ trách">

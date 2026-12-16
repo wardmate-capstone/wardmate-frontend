@@ -126,8 +126,14 @@ export const OfficerPage: React.FC = () => {
   // Tab mặc định ưu tiên lĩnh vực của cán bộ (ưu tiên mềm: vẫn xem/nhận được lĩnh vực khác ở tab Toàn phường).
   const [queueTab, setQueueTab] = useState<QueueTab>('mine');
   const [categoryId, setCategoryId] = useState<number | null>(null);
-  // DEADLINE-OUTCOME-01: '' | OVERDUE | LATE,OVERDUE | LATE.
+  // DEADLINE-OUTCOME-01: '' | OVERDUE | LATE.
   const [deadlineFilter, setDeadlineFilter] = useState('');
+  // Mỗi mục chỉ có lựa chọn hạn phù hợp, nên đổi mục thì về "Tất cả" (đặt ngay khi render để không gọi API với bộ lọc cũ).
+  const [deadlineSection, setDeadlineSection] = useState(activeSection);
+  if (deadlineSection !== activeSection) {
+    setDeadlineSection(activeSection);
+    setDeadlineFilter('');
+  }
   const myCategoryIds = useMemo(() => user?.assignedCategories ?? [], [user?.assignedCategories]);
   // Manager đổi lĩnh vực thì cập nhật nhãn "Ngoài lĩnh vực" mà không cần đăng nhập lại:
   // tải lại khi quay lại tab trình duyệt và định kỳ 60 giây.

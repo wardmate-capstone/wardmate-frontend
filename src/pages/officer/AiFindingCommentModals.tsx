@@ -1,5 +1,4 @@
 import { useEffect, useId, useState } from 'react';
-import { Sparkle } from '@phosphor-icons/react';
 import { Button, Modal, formSelectClass, textareaClass } from '@/components/ui';
 import type { DossierAssistFindingDto } from '@/lib/api/aiOcr';
 
@@ -56,31 +55,26 @@ export function AiFindingCommentModal({ finding, targets, onClose, onSave }: {
     <Modal
       open={Boolean(finding)}
       onOpenChange={open => { if (!open && !saving) onClose(); }}
-      title="Thêm nhận xét từ gợi ý AI"
-      description="Đọc và sửa lại câu gợi ý trước khi lưu. Nhận xét được lưu dưới tên bạn."
+      title="Thêm nhận xét"
       footer={(
         <>
           <Button variant="ghost" disabled={saving} onClick={onClose}>Hủy</Button>
-          <Button loading={saving} disabled={!text.trim() || !target} onClick={() => void save()}>Thêm nhận xét</Button>
+          <Button loading={saving} onClick={() => void save()}>Lưu nhận xét</Button>
         </>
       )}
     >
       {finding && (
         <div className="space-y-4 text-sm">
-          <p className="flex gap-2 rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-slate-800">
-            <Sparkle size={16} weight="fill" className="mt-0.5 shrink-0 text-purple-600" aria-hidden />
-            <span><span className="font-semibold">AI thấy:</span> {finding.message}</span>
-          </p>
+          <p className="text-slate-600"><span className="font-semibold">AI thấy:</span> {finding.message}</p>
 
           {fixed ? (
             <div>
-              <p className="text-xs font-bold text-slate-700">Mục nhận xét</p>
+              <p className="text-xs font-bold text-slate-700">Mục cần sửa</p>
               <p className="mt-1 font-semibold text-slate-900">{fixed.label}</p>
             </div>
           ) : (
-            <div className="space-y-1">
-              <label htmlFor={`${id}-target`} className="text-xs font-bold text-slate-700">Mục nhận xét</label>
-              <p className="text-xs text-slate-500">AI chưa gắn điểm này với mục nào. Chọn mục người dân cần sửa.</p>
+            <div className="grid gap-1.5">
+              <label htmlFor={`${id}-target`} className="text-xs font-bold text-slate-700">Mục cần sửa</label>
               <select id={`${id}-target`} className={formSelectClass} value={targetId} disabled={saving}
                 onChange={e => { setTargetId(e.target.value); setError(''); }}>
                 <option value="">Chọn mục…</option>
@@ -94,12 +88,12 @@ export function AiFindingCommentModal({ finding, targets, onClose, onSave }: {
             </div>
           )}
 
-          <div className="space-y-1">
+          <div className="grid gap-1.5">
             <label htmlFor={`${id}-text`} className="text-xs font-bold text-slate-700">Nội dung gửi người dân</label>
             <textarea id={`${id}-text`} rows={5} maxLength={MAX} value={text} disabled={saving}
               onChange={e => { setText(e.target.value); setError(''); }}
               placeholder="Nhập điểm người dân cần chỉnh sửa…" className={textareaClass} />
-            <p className="text-right text-[11px] text-slate-400">{text.length}/4.000 ký tự</p>
+            {text.length > MAX - 500 && <p className="text-right text-xs text-slate-500">{text.length}/{MAX} ký tự</p>}
           </div>
           {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-800">{error}</p>}
         </div>
@@ -109,8 +103,10 @@ export function AiFindingCommentModal({ finding, targets, onClose, onSave }: {
 }
 
 /** Thêm một lần mọi phát hiện đã có mục; cán bộ xem lại danh sách trước khi bấm. */
-export function AiFindingsAddAllModal({ items, onClose, onConfirm }: {
+export function AiFindingsAddAllModal({ items, generalCount, onClose, onConfirm }: {
   items: { finding: DossierAssistFindingDto; target: CommentTarget }[] | null;
+  /** Số điểm chung chưa gắn mục, không nằm trong danh sách này. */
+  generalCount: number;
   onClose: () => void;
   onConfirm: () => Promise<string | undefined>;
 }) {
@@ -133,12 +129,12 @@ export function AiFindingsAddAllModal({ items, onClose, onConfirm }: {
     <Modal
       open={Boolean(items)}
       onOpenChange={open => { if (!open && !saving) onClose(); }}
-      title={`Thêm ${count} nhận xét từ gợi ý AI`}
-      description="Chỉ gồm các điểm AI đã gắn với mục cụ thể. Điểm chung cần thêm riêng để chọn mục."
+      title={`Thêm ${count} nhận xét`}
+      description={generalCount ? `Còn ${generalCount} điểm chung cần thêm riêng để chọn mục.` : undefined}
       footer={(
         <>
           <Button variant="ghost" disabled={saving} onClick={onClose}>Hủy</Button>
-          <Button loading={saving} disabled={!count} onClick={() => void confirm()}>Thêm {count} nhận xét</Button>
+          <Button loading={saving} disabled={!count} onClick={() => void confirm()}>Lưu {count} nhận xét</Button>
         </>
       )}
     >

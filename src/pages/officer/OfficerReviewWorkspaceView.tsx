@@ -28,7 +28,7 @@ import { AiFindingCommentModal, AiFindingsAddAllModal, findingTarget, type Comme
 import type { OfficerApplication, OfficerReviewComment } from '@/types/officer';
 import type { AddCommentInput, CommentDto } from '@/lib/api/workflow';
 import { TargetComments } from './TargetComments';
-import { DeadlineOutcomeBadge, deadlineOutcomeLabel, lateWorkingText } from '@/components/workflow/DeadlineOutcomeBadge';
+import { DeadlineOutcomeLine } from '@/components/workflow/DeadlineOutcomeBadge';
 import { SubmissionReviewCompare } from './SubmissionReviewCompare';
 import {
   ArrowLeft,
@@ -590,14 +590,7 @@ export function OfficerReviewWorkspaceView({
           </div>
 
           {/* DEADLINE-OUTCOME-01: kết quả hạn tiền kiểm; hồ sơ xong sau hạn hiện số giờ làm việc bị trễ. */}
-          {deadlineOutcomeLabel(detail.data?.deadlineOutcome) && (
-            <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
-              <span className="font-medium text-slate-500">Hạn tiền kiểm:</span>
-              <DeadlineOutcomeBadge outcome={detail.data?.deadlineOutcome} />
-              {detail.data?.dueAtUtc && <span>Hạn {formatDateTime(detail.data.dueAtUtc)}</span>}
-              {lateWorkingText(detail.data?.lateWorkingMinutes) && <span className="font-semibold text-red-700">· {lateWorkingText(detail.data?.lateWorkingMinutes)}</span>}
-            </p>
-          )}
+          <DeadlineOutcomeLine outcome={detail.data?.deadlineOutcome} dueAtUtc={detail.data?.dueAtUtc} lateWorkingMinutes={detail.data?.lateWorkingMinutes} />
 
           {/* WF-CASE-01: hồ sơ chỉ gồm giấy tờ chung + giấy tờ của trường hợp công dân đã chọn (snapshot lúc tạo) */}
           {showCase && (
@@ -905,7 +898,7 @@ export function OfficerReviewWorkspaceView({
           {decision === 'ready' && detail.data?.deadlineOutcome?.toUpperCase() === 'OVERDUE' && (
             <p role="note" className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
               <Warning className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-              Hồ sơ đã quá hạn, lần xác nhận này sẽ được ghi là trễ hạn.
+              Hồ sơ đã quá hạn, xác nhận lúc này sẽ được ghi là hoàn thành trễ.
             </p>
           )}
           {/* Pre-flight Condition Checklist for 'ready' */}
@@ -1016,6 +1009,7 @@ export function OfficerReviewWorkspaceView({
       />
       <AiFindingsAddAllModal
         items={addAllOpen ? addAllItems : null}
+        generalCount={(dossierAiResult?.findings ?? []).filter(f => !findingTarget(f, targets) && !addedFindings.has(findingKey(f))).length}
         onClose={() => setAddAllOpen(false)}
         onConfirm={saveAllFindingComments}
       />

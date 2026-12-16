@@ -1,5 +1,4 @@
 import React, { useState, useMemo } from 'react';
-import { formatDate } from '@/lib/dateFormat';
 import {
   Funnel,
   Eye,
@@ -18,6 +17,9 @@ export interface PaginationConfig {
   onNextPage: () => void;
   isFetching?: boolean;
 }
+
+/** Hồ sơ đã xong chỉ có thể "Hoàn thành trễ"; hồ sơ đang xử lý chỉ có thể "Đang quá hạn". */
+const FINISHED_SECTIONS = new Set<OfficerSection>(['apps-approved', 'apps-received']);
 
 interface OfficerApplicationListViewProps {
   /** Lỗi tải danh sách (vd. 503 khi dịch vụ đang khởi động): hiện ngay trong bảng kèm nút Thử lại. */
@@ -42,7 +44,7 @@ interface OfficerApplicationListViewProps {
   categories?: { id: number; categoryName: string }[];
   categoryId?: number | null;
   onCategoryChange?: (id: number | null) => void;
-  /** DEADLINE-OUTCOME-01: '' | OVERDUE | LATE,OVERDUE | LATE. */
+  /** DEADLINE-OUTCOME-01: '' | OVERDUE | LATE. */
   deadlineFilter?: string;
   onDeadlineFilterChange?: (value: string) => void;
 }
@@ -286,7 +288,7 @@ export const OfficerApplicationListView: React.FC<OfficerApplicationListViewProp
             <div className="f-overdue min-w-0">
               <label htmlFor="filter-deadline-select" className="f-label">Hạn tiền kiểm</label>
               <Select id="filter-deadline-select" value={deadlineFilter} onChange={(e) => onDeadlineFilterChange(e.target.value)}>
-                {DEADLINE_FILTER_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                {DEADLINE_FILTER_OPTIONS.filter(o => !o.value || activeSection === 'apps-all' || o.value === (FINISHED_SECTIONS.has(activeSection) ? 'LATE' : 'OVERDUE')).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
               </Select>
             </div>
           )}
@@ -482,19 +484,9 @@ export const OfficerApplicationListView: React.FC<OfficerApplicationListViewProp
                       {app.submittedAt.includes(' ') && <div className="text-xs text-slate-500">{app.submittedAt.split(' ').slice(1).join(' ')}</div>}
                       {/* DEADLINE-OUTCOME-01: BE tính sẵn kết quả hạn, kể cả hồ sơ đã xong nhưng trễ; BE cũ chưa trả thì tự tính như trước. */}
                       {app.deadlineOutcome ? (
-                        <div className="mt-1"><DeadlineOutcomeBadge outcome={app.deadlineOutcome} dueAtUtc={app.dueAtUtc} /></div>
+                        <DeadlineOutcomeBadge outcome={app.deadlineOutcome} dueAtUtc={app.dueAtUtc} />
                       ) : app.dueAtUtc && app.status !== 'DOCUMENTS_READY' && app.status !== 'OFFICIALLY_RECEIVED' && app.status !== 'REJECTED' && app.status !== 'CANCELLED' && (
-                        <div className="mt-1">
-                          {app.urgency === 'overdue' ? (
-                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold bg-red-100 text-red-800 border border-red-200">
-                              Quá hạn
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                              Hạn: {formatDate(app.dueAtUtc)}
-                            </span>
-                          )}
-                        </div>
+                        <DeadlineOutcomeBadge outcome={app.urgency === 'overdue' ? 'OVERDUE' : 'PENDING'} dueAtUtc={app.dueAtUtc} />
                       )}
                     </td>
 
