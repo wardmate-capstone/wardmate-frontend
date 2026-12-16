@@ -279,11 +279,6 @@ export function CreateDossierModal({
                 )}
               />
             )}
-            {requiresCaseChoice(cases) && (
-              <p className="text-xs text-slate-500">
-                Trường hợp được lưu cùng hồ sơ. Nếu chọn nhầm, bạn có thể đổi khi hồ sơ còn là bản nháp; hệ thống sẽ tạo hồ sơ nháp mới theo trường hợp mới.
-              </p>
-            )}
 
             {!unavailable && (!procedures.length || !wards.length) && (
               <p role="alert" className="text-sm text-red-800">

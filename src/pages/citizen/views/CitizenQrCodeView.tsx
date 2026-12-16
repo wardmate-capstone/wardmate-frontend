@@ -86,8 +86,7 @@ export function CitizenQrCodeView({
           </div>
           <h3 className="mt-4 text-base font-bold text-slate-800">Chưa có mã QR hồ sơ</h3>
           <p className="mx-auto mt-1.5 max-w-md text-xs text-slate-500 leading-relaxed">
-            Sau khi hồ sơ chuyển sang trạng thái{' '}
-            <strong className="text-slate-700">"Giấy tờ sẵn sàng"</strong>, bạn có thể mở hồ sơ và tạo PDF để nhận mã QR từ hệ thống.
+            Khi hồ sơ ở trạng thái <strong className="text-slate-700">Giấy tờ sẵn sàng</strong>, mở hồ sơ và tạo PDF để nhận mã QR.
           </p>
           {onSelectSection && (
             <div className="mt-5">
@@ -157,18 +156,10 @@ export function CitizenQrCodeView({
                         >
                           {d.code}
                         </strong>
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
-                          <CheckCircle size={11} weight="fill" />
-                          Sẵn sàng
-                        </span>
+                        <span className="text-[11px] text-slate-400">{renderDossierDate(d.updatedAt || d.createdAt)}</span>
                       </div>
 
                       <ProcedureName as="p" name={d.procedureName} className="font-semibold text-slate-700 mt-0.5 leading-snug" />
-
-                      <div className="flex items-center justify-between text-[10px] text-slate-400 mt-1">
-                        <span>{d.field || 'Hành chính công'}</span>
-                        <span>{renderDossierDate(d.updatedAt || d.createdAt)}</span>
-                      </div>
                     </button>
                   );
                 })
@@ -257,7 +248,8 @@ export function ApprovedQr({
         <Button variant="outline" onClick={() => { if (qr.isError) void qr.refetch(); else void binaryQuery.refetch(); }}>Tải lại mã QR</Button>
         {onOpenDossierDetail && <Button onClick={() => onOpenDossierDetail(dossier)}>Xem chi tiết hồ sơ</Button>}
       </div>
-      <p className="text-xs text-slate-500">Tiền kiểm không thay thế việc tiếp nhận hồ sơ chính thức tại UBND cấp xã/phường. Cán bộ sẽ đối chiếu giấy tờ khi bạn đến.</p>
+      {/* Trang chi tiết hồ sơ đã có sẵn thông báo này ở cuối trang. */}
+      {onOpenDossierDetail && <p className="text-xs text-slate-500">Tiền kiểm không thay thế việc tiếp nhận hồ sơ chính thức tại UBND cấp xã/phường.</p>}
     </div>;
   }
 
@@ -331,13 +323,6 @@ export function ApprovedQr({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
-              <span className="text-[11px] text-slate-400 font-medium">Lĩnh vực</span>
-              <p className="text-xs font-bold text-slate-800 mt-0.5">
-                {dossier.field || 'Hành chính công'}
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
               <span className="text-[11px] text-slate-400 font-medium">Thời gian cấp mã</span>
               <p className="text-xs font-bold text-slate-800 font-mono mt-0.5">
                 {generatedTime}
@@ -409,7 +394,7 @@ function QrNotCreated({ applicationId, dossier, onOpenDossierDetail }: {
       <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-amber-100 bg-amber-50 text-amber-600"><QrCode size={22} weight="duotone" aria-hidden="true" /></span>
       <div>
         <h3 className="font-bold text-slate-900">Hồ sơ chưa có mã QR</h3>
-        <p className="mt-1 text-sm leading-6 text-slate-600">Mã QR được tạo cùng bản PDF của tờ khai đã sẵn sàng. Bấm nút bên dưới để tạo PDF và mã QR cho hồ sơ <strong className="text-slate-800">{dossier.code}</strong>.</p>
+        <p className="mt-1 text-sm leading-6 text-slate-600">Mã QR được tạo cùng bản PDF của tờ khai.</p>
       </div>
     </div>
     {contents.isPending && <p role="status" className="text-sm text-slate-500">Đang kiểm tra tờ khai…</p>}
@@ -429,7 +414,8 @@ function QrNotCreated({ applicationId, dossier, onOpenDossierDetail }: {
       {ready && <Button onClick={() => void create()} loading={generatePdf.isPending}>Tạo PDF và mã QR</Button>}
       {onOpenDossierDetail && <Button variant="outline" onClick={() => onOpenDossierDetail(dossier)}>Xem chi tiết hồ sơ</Button>}
     </div>
-    <p className="text-xs text-slate-500">Tiền kiểm không thay thế việc tiếp nhận hồ sơ chính thức tại UBND cấp xã/phường. Cán bộ sẽ đối chiếu giấy tờ khi bạn đến.</p>
+    {/* Trang chi tiết hồ sơ đã có sẵn thông báo này ở cuối trang. */}
+    {onOpenDossierDetail && <p className="text-xs text-slate-500">Tiền kiểm không thay thế việc tiếp nhận hồ sơ chính thức tại UBND cấp xã/phường.</p>}
   </div>;
 }
 

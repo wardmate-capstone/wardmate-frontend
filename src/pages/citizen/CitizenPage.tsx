@@ -66,10 +66,10 @@ import { LoginNotificationToast } from '@/components/notifications/LoginNotifica
 // Re-export types for backward compatibility
 export type { CitizenSectionId, CitizenDossier } from './types';
 
-const sectionTitles: Record<CitizenSectionId, { title: string; subtitle?: string }> = {
-  dashboard: { title: 'Tổng quan', subtitle: 'Tình hình các hồ sơ tiền kiểm của bạn.' },
+const sectionTitles: Record<CitizenSectionId, { title: string }> = {
+  dashboard: { title: 'Tổng quan' },
   procedures: { title: 'Tra cứu thủ tục' },
-  dossiers_all: { title: 'Hồ sơ của tôi', subtitle: 'Theo dõi trạng thái và tiếp tục chuẩn bị các hồ sơ tiền kiểm.' },
+  dossiers_all: { title: 'Hồ sơ của tôi' },
   dossiers_draft: { title: 'Hồ sơ bản nháp' },
   dossiers_pending: { title: 'Hồ sơ chờ tiền kiểm' },
   dossiers_need_revision: { title: 'Hồ sơ cần chỉnh sửa' },
@@ -78,16 +78,10 @@ const sectionTitles: Record<CitizenSectionId, { title: string; subtitle?: string
   dossiers_received: { title: 'Hồ sơ đã tiếp nhận tại quầy' },
   dossiers_cancelled: { title: 'Hồ sơ đã hủy' },
   dossier_detail: { title: 'Chi tiết hồ sơ' },
-  submissions: {
-    title: 'Tờ khai của tôi',
-    subtitle: 'Các tờ khai bạn đã điền. Bạn có thể xem lại, sửa hoặc gắn vào hồ sơ.',
-  },
-  notifications: { title: 'Thông báo', subtitle: 'Cập nhật về hồ sơ, tờ khai và giấy tờ của bạn.' },
-  qr_code: {
-    title: 'Mã QR hồ sơ',
-    subtitle: 'Mã QR để tra cứu và đối chiếu hồ sơ nhanh tại Bộ phận Một cửa UBND.',
-  },
-  feedback: { title: 'Đánh giá dịch vụ', subtitle: 'Đánh giá hồ sơ đã có giấy tờ sẵn sàng để phường hỗ trợ tốt hơn.' },
+  submissions: { title: 'Tờ khai của tôi' },
+  notifications: { title: 'Thông báo' },
+  qr_code: { title: 'Mã QR hồ sơ' },
+  feedback: { title: 'Đánh giá dịch vụ' },
   profile: { title: 'Hồ sơ cá nhân' },
 };
 
@@ -513,8 +507,6 @@ export function CitizenPage({ embedded = false, initialSection = 'dashboard' }: 
           {activeSection !== 'profile' && <div className="admin-page-heading mb-6">
             <div>
               <h1>{meta.title}</h1>
-              {/* Mọi mục đều có dòng mô tả để tiêu đề thẳng hàng giữa các trang. */}
-              {(meta.subtitle ?? (isDossierSection ? sectionTitles.dossiers_all.subtitle : undefined)) && <p>{meta.subtitle ?? sectionTitles.dossiers_all.subtitle}</p>}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">

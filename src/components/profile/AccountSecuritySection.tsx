@@ -127,7 +127,6 @@ export const AccountSecuritySection: React.FC<AccountSecuritySectionProps> = ({
         </div>
         <div>
           <h2 className="text-base font-bold text-slate-900 leading-tight">Đổi mật khẩu</h2>
-          <p className="text-xs text-slate-500 mt-0.5">Bảo vệ an toàn cho tài khoản của bạn</p>
         </div>
       </div>
 

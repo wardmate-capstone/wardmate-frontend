@@ -179,12 +179,7 @@ export function CitizenSubmissionsView({
               <div className="flex size-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
                 <FileDoc size={32} weight="duotone" />
               </div>
-              <h3 className="mt-3.5 text-sm font-bold text-slate-800">Chưa có tờ khai phù hợp</h3>
-              <p className="mt-1 max-w-sm text-xs text-slate-500">
-                {searchTerm || status
-                  ? 'Không tìm thấy tờ khai nào khớp với bộ lọc hiện tại. Vui lòng thử tìm từ khóa khác.'
-                  : 'Bạn chưa có tờ khai trực tuyến nào. Khi bắt đầu kê khai thủ tục, các biểu mẫu sẽ được lưu tại đây.'}
-              </p>
+              <h3 className="mt-3.5 text-sm font-bold text-slate-800">{searchTerm || status ? 'Không tìm thấy tờ khai phù hợp' : 'Bạn chưa có tờ khai nào'}</h3>
               {(searchTerm || status) && (
                 <Button
                   variant="outline"
@@ -237,11 +232,6 @@ export function CitizenSubmissionsView({
                           <Clock size={13} className="text-slate-400" />
                           {formatDateTime(item.updatedAt || item.createdAt)}
                         </span>
-                        {item.fileSizeBytes > 0 && (
-                          <span className="text-slate-400">
-                            · {(item.fileSizeBytes / 1024).toFixed(0)} KB
-                          </span>
-                        )}
                       </div>
 
                       {item.officerComment && (
@@ -353,7 +343,6 @@ export function CitizenSubmissionsView({
           <DocxOnlineEditor
             sourceKey={selected.id}
             title={displayDocumentFileName(selected.fileName)}
-            subtitle="Xem nội dung tờ khai trực tuyến"
             author={user.profile?.fullName || user.username}
             readOnly
             onClose={() => setSelected(undefined)}

@@ -204,7 +204,7 @@ export function DossierChecklistView({ procedureName, checklist, applicationId, 
                   </div>
                   <h4 className="mt-0.5 break-words text-sm sm:text-base font-bold text-slate-900 leading-snug">{item.itemName}</h4>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    {checklistQuantityLabel(item)} · {item.submissionType === 'XUAT_TRINH' ? 'Xuất trình khi đến quầy' : 'Nộp theo yêu cầu'}
+                    {checklistQuantityLabel(item)}{item.submissionType === 'XUAT_TRINH' && ' · Xuất trình khi đến quầy'}
                   </p>
                 </div>
               </div>
@@ -247,7 +247,7 @@ export function DossierChecklistView({ procedureName, checklist, applicationId, 
             {/* Action Bar for Form Template (When no submission yet) */}
             {item.formTemplateId && applicationId && !submissions.length && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-100 bg-red-50/50 p-3 sm:px-4">
-                <span className="text-xs font-semibold text-red-950">Mẫu tờ khai điện tử có sẵn trên hệ thống</span>
+                <span className="text-xs font-semibold text-red-950">Tờ khai điện tử</span>
                 <Button
                   size="small"
                   className="shrink-0 gap-1.5"
@@ -324,7 +324,7 @@ export function DossierChecklistView({ procedureName, checklist, applicationId, 
                         <span className="truncate">{displayDocumentFileName(x.fileName)}</span>
                         <DownloadSimple size={14} className="shrink-0 text-slate-400" aria-hidden />
                       </button>
-                      <p className="text-[11px] text-slate-500">{x.quantity} bản{x.fileExists ? ' · Đã tải lên' : ' · Không tìm thấy tệp'}</p>
+                      <p className="text-[11px] text-slate-500">{x.quantity} bản{!x.fileExists && ' · Không tìm thấy tệp'}</p>
                     </div>
                   </div>
                   {!x.fileExists && <MissingFileNotice editable={editable && !busy} inputId={`upload-${item.checklistId}`} replaceHint="Chọn tệp mới, sau đó xóa tệp cũ này khỏi danh sách." />}
@@ -388,8 +388,6 @@ export function DossierChecklistView({ procedureName, checklist, applicationId, 
       );
     })}
     </div>)}
-    {!editable &&<p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Tài liệu đang được khóa chỉnh sửa theo trạng thái hồ sơ.</p>}
-    {current.some(item => item.submissionType === 'XUAT_TRINH') && <p className="text-xs leading-relaxed text-slate-500">Hồ sơ “{shortProcedureName(procedureName, PROCEDURE_NAME_MAX.compact)}” có giấy tờ cần xuất trình. Hãy mang bản giấy khi đến Bộ phận Một cửa.</p>}
     <Modal open={Boolean(upload)} onOpenChange={open => { if (!open && !busy) { setUploads(queue => queue.slice(1)); quantityForm.reset({ quantity: 1 }); } }} title={uploads.length > 1 ? `Khai số bản trong tệp (còn ${uploads.length} tệp)` : 'Khai số bản trong tệp'} description="Nhập số bản giấy tờ thực tế được thể hiện trong tệp, không phải số trang.">
       <form className="space-y-4" onSubmit={quantityForm.handleSubmit(async ({ quantity }) => {
         if (!upload || !applicationId) return;

@@ -27,7 +27,6 @@ export function GeneratedDocumentsPanel({ applicationId }: { applicationId: stri
   }
   return <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
     <h3 className="font-bold text-slate-900">Bản PDF sau tiền kiểm</h3>
-    <p className="text-sm text-slate-600">PDF được tạo từ tờ khai đã lưu và được xác nhận sẵn sàng. Không thay thế việc tiếp nhận hồ sơ chính thức.</p>
     {(contents.isPending || generated.isPending) && <ListSkeleton rows={2} />}
     {(contents.isError || generated.isError) && <div role="alert"><p>{documentFormError(contents.error || generated.error)}</p><Button variant="outline" onClick={() => { void contents.refetch(); void generated.refetch(); }}>Thử lại</Button></div>}
     {error && <p role="alert" className="text-sm text-red-800">{error}</p>}

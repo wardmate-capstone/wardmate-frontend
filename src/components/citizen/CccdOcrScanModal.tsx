@@ -273,7 +273,6 @@ export const CccdOcrScanModal: React.FC<CccdOcrScanModalProps> = ({
         open={open}
         onOpenChange={handleClose}
         title="Quét CCCD tự động"
-        description="Đọc thông tin từ ảnh chụp CCCD để tự động điền hồ sơ."
         className="sm:max-w-2xl"
       >
         <div className="space-y-4 text-xs">
@@ -531,7 +530,7 @@ export const CccdOcrScanModal: React.FC<CccdOcrScanModalProps> = ({
                       </div>
                       <div>
                         <span className="font-semibold text-slate-800 block text-xs group-hover:text-red-800 transition-colors">Tải ảnh mặt sau</span>
-                        <span className="text-[10px] text-slate-500 block mt-0.5">Không bắt buộc • Tối đa 8MB</span>
+                        <span className="text-[10px] text-slate-500 block mt-0.5">Tối đa 8 MB</span>
                         <span className="text-[10px] text-slate-400 block mt-1">Hỗ trợ nhận diện nơi thường trú/ngày cấp</span>
                       </div>
                     </button>
@@ -610,9 +609,6 @@ export const CccdOcrScanModal: React.FC<CccdOcrScanModalProps> = ({
                       </button>
                     )}
                   </div>
-                  <span className="text-[10px] text-slate-500 ml-auto italic">
-                    Nhấp vào ảnh để phóng to đối chiếu
-                  </span>
                 </div>
               )}
 
@@ -621,9 +617,6 @@ export const CccdOcrScanModal: React.FC<CccdOcrScanModalProps> = ({
                   <span className="font-bold text-slate-900 flex items-center gap-1.5 text-xs">
                     <PencilSimple size={16} className="text-red-700" weight="bold" />
                     Điền nhanh thông tin CCCD
-                  </span>
-                  <span className="text-[11px] text-slate-500">
-                    Đối chiếu trực tiếp từ ảnh chụp
                   </span>
                 </div>
 
@@ -773,9 +766,6 @@ export const CccdOcrScanModal: React.FC<CccdOcrScanModalProps> = ({
                       </button>
                     )}
                   </div>
-                  <span className="text-[10px] text-slate-500 ml-auto italic hidden sm:inline">
-                    Nhấp ảnh để phóng to đối chiếu
-                  </span>
                 </div>
               )}
 

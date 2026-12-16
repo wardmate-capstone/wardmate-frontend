@@ -33,7 +33,7 @@ export function CasePicker({ cases, value, onChange, checklist, forms, disabled,
         <legend className="text-sm font-semibold text-slate-900">
           {label} <span className="text-red-600" aria-hidden="true">*</span>
         </legend>
-        <p id={`${id}-hint`} className="text-xs text-slate-500">Thủ tục có {cases.length} trường hợp. Chọn trường hợp đúng với bạn; hồ sơ chỉ gồm giấy tờ chung và giấy tờ của trường hợp đó.</p>
+        <p id={`${id}-hint`} className="text-xs text-slate-500">Chọn đúng trường hợp để biết giấy tờ cần chuẩn bị.</p>
         <div className="grid gap-2">
           {cases.map((item, index) => {
             const own = dossierPreview(all, allForms, item.caseCode).filter(x => !x.common).length;

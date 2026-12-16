@@ -81,7 +81,6 @@ export function CitizenDossierDetailView({ dossier, wardName, onBack, onSubmitPr
   const attached = contents.data ? (dossier.checklist ?? []).filter(item => hasChecklistEvidence(item, contents.data!)) : [];
   // M-17: ghi chú yêu cầu bổ sung cũ không còn giá trị sau khi đã gửi lại hoặc đã tiếp nhận tại quầy.
   const showOfficerNote = Boolean(dossier.officerNote) && (revising || approved || dossier.status === 'Đã từ chối');
-  const resolvedComments = comments.filter(comment => comment.status === 'RESOLVED');
   const statusLabel = dossier.status === 'Đã duyệt' ? 'Giấy tờ sẵn sàng' : dossier.status;
   // Thủ tục nhiều trường hợp: bước "Chọn trường hợp" đã xong khi tạo hồ sơ (BE bắt buộc chọn lúc tạo)
   const baseSteps = ['Chuẩn bị giấy tờ', 'Gửi tiền kiểm', 'Nhận phản hồi', 'Tiếp nhận tại quầy'];
@@ -97,7 +96,6 @@ export function CitizenDossierDetailView({ dossier, wardName, onBack, onSubmitPr
     <section aria-label="Thông tin hồ sơ" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
       <div className="p-5 sm:p-6">
         <div className="mb-2.5 flex flex-wrap items-center gap-2.5">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Hồ sơ tiền kiểm</span>
           <Badge variant={approved || received ? 'success' : revising ? 'warning' : dossier.status === 'Đã từ chối' ? 'danger' : 'neutral'} className="text-xs">
             {statusLabel}
           </Badge>
@@ -167,7 +165,6 @@ export function CitizenDossierDetailView({ dossier, wardName, onBack, onSubmitPr
               <ChatText size={20} className="shrink-0 text-amber-700 mt-0.5" aria-hidden />
               <div>
                 <h3 className="font-bold text-slate-900 text-sm">Ý kiến của cán bộ cần hoàn thiện</h3>
-                <p className="mt-0.5 text-xs text-slate-600">Sửa lại các mục bên dưới theo hướng dẫn rồi gửi lại hồ sơ.</p>
               </div>
             </div>
             {commentsQuery.isError ? (
@@ -194,7 +191,6 @@ export function CitizenDossierDetailView({ dossier, wardName, onBack, onSubmitPr
                 </article>
               ))
             )}
-            {!!resolvedComments.length && <p className="text-xs text-slate-500">{resolvedComments.length} ý kiến trước đó đã xử lý xong.</p>}
           </section>
         )}
 
@@ -215,7 +211,6 @@ export function CitizenDossierDetailView({ dossier, wardName, onBack, onSubmitPr
                 </div>
               ))}
             </dl>
-            <p className="mt-3 text-xs leading-relaxed text-slate-600">Giữ giấy biên nhận để theo dõi và nhận kết quả theo ngày hẹn tại phường.</p>
           </section>
         )}
 
@@ -237,14 +232,8 @@ export function CitizenDossierDetailView({ dossier, wardName, onBack, onSubmitPr
               </span>
               <div>
                 <h3 id="dossier-papers-title" className="text-base font-bold text-slate-900">Giấy tờ và biểu mẫu</h3>
-                <p className="text-[11px] text-slate-500">Chuẩn bị đầy đủ theo danh mục bên dưới</p>
               </div>
             </div>
-            {contents.data && (
-              <span className="shrink-0 whitespace-nowrap rounded-full bg-slate-200/70 px-2.5 py-0.5 text-xs font-bold text-slate-700">
-                {readyCount}/{required.length} hoàn tất
-              </span>
-            )}
           </div>
           <div className="p-4 sm:p-5">
             {dossier.checklist === undefined ? (
@@ -292,8 +281,7 @@ export function CitizenDossierDetailView({ dossier, wardName, onBack, onSubmitPr
       <aside id="dossier-next-step" tabIndex={-1} aria-label="Tiến độ và bước tiếp theo" className="scroll-mt-24 space-y-3 focus:outline-red-700 xl:sticky xl:top-24">
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
           <div className="border-b border-slate-100 px-5 py-4">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{preparing ? 'Tiến độ hoàn thiện' : 'Trạng thái hồ sơ'}</p>
-            <h3 className="mt-1 text-base font-bold text-slate-900">{preparing ? 'Hoàn thiện hồ sơ' : statusLabel}</h3>
+            <h3 className="text-base font-bold text-slate-900">{preparing ? 'Hoàn thiện hồ sơ' : statusLabel}</h3>
             {dossier.dueAtUtc && dossier.status !== 'Giấy tờ sẵn sàng' && dossier.status !== 'Đã tiếp nhận tại quầy' && (
               <div className="mt-2.5 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs">
                 {/* SYS-SETTINGS-1212: số giờ, ngày làm và việc tạm dừng do IT_ADMIN cấu hình; không ghi cứng "45 giờ".
@@ -301,7 +289,7 @@ export function CitizenDossierDetailView({ dossier, wardName, onBack, onSubmitPr
                 {dossier.deadlinePausedAtUtc ? (
                   <>
                     <span className="block text-[12px] font-semibold text-amber-800">Thời hạn phản hồi đang tạm dừng</span>
-                    <span className="mt-0.5 block text-slate-600">Thời hạn tạm dừng trong lúc chờ bạn bổ sung và được tính tiếp khi bạn gửi lại hồ sơ.</span>
+                    <span className="mt-0.5 block text-slate-600">Được tính tiếp khi bạn gửi lại hồ sơ.</span>
                   </>
                 ) : (
                   <>
@@ -402,16 +390,14 @@ export function CitizenDossierDetailView({ dossier, wardName, onBack, onSubmitPr
                   <Trash size={16} aria-hidden />
                   <span>Hủy hồ sơ tiền kiểm</span>
                 </Button>
-                <p className="text-[11px] text-center text-slate-400">
-                  {documentBusy ? 'Lưu tờ khai đang mở trước khi gửi.' : missing.length ? 'Cần đủ giấy tờ để gửi kiểm tra.' : 'Gửi để cán bộ rà soát hồ sơ.'}
-                </p>
+                {documentBusy && <p className="text-center text-xs text-slate-500">Lưu tờ khai đang mở trước khi gửi.</p>}
               </div>
             )}
           </div>
         </section>
       </aside>
     </div>
-    <Modal open={confirmOpen} onOpenChange={open => { if (!submitting && !mutating) setConfirmOpen(open); }} title={revising ? 'Xác nhận gửi lại hồ sơ' : 'Xác nhận gửi tiền kiểm'} description="Kiểm tra tài liệu trước khi gửi. Sau khi gửi, tài liệu sẽ được khóa chỉnh sửa." footer={<><Button variant="outline" disabled={submitting} onClick={() => setConfirmOpen(false)}>Hủy</Button><Button loading={submitting} disabled={!acknowledged || !canSend} onClick={async () => { setSendError(''); try { if (revising) await onResubmitPrecheck?.(); else await onSubmitPrecheck(); setConfirmOpen(false); } catch (error) { setSendError(workflowError(error)); await contents.refetch(); } }}>Xác nhận gửi</Button></>}>
+    <Modal open={confirmOpen} onOpenChange={open => { if (!submitting && !mutating) setConfirmOpen(open); }} title={revising ? 'Xác nhận gửi lại hồ sơ' : 'Xác nhận gửi tiền kiểm'} description="Sau khi gửi, bạn không sửa được giấy tờ nữa." footer={<><Button variant="outline" disabled={submitting} onClick={() => setConfirmOpen(false)}>Hủy</Button><Button loading={submitting} disabled={!acknowledged || !canSend} onClick={async () => { setSendError(''); try { if (revising) await onResubmitPrecheck?.(); else await onSubmitPrecheck(); setConfirmOpen(false); } catch (error) { setSendError(workflowError(error)); await contents.refetch(); } }}>Xác nhận gửi</Button></>}>
       <div className="space-y-4">{!!attached.length && <div className="rounded-xl border border-slate-200 bg-slate-50 p-3"><p className="text-xs font-semibold text-slate-700">Giấy tờ sẽ gửi ({attached.length}):</p><ul className="mt-1.5 list-disc space-y-1 pl-5 text-xs text-slate-600">{attached.map(item => <li key={item.checklistId} className="break-words">{item.itemName}</li>)}</ul></div>}{contents.isPending && <Skeleton className="h-4 w-48" role="status" aria-label="Đang kiểm tra giấy tờ" />}{contents.isError && <p role="alert">Chưa tải được giấy tờ. Vui lòng thử lại.</p>}{!!missing.length && <p role="alert">Còn {missing.length} mục bắt buộc chưa đủ giấy tờ. Đóng hộp thoại để bổ sung.</p>}<label className="flex gap-3 text-sm leading-relaxed"><input type="checkbox" checked={acknowledged} disabled={submitting} onChange={e => setAcknowledged(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-red-800" />Tôi đã kiểm tra thông tin và hiểu rằng đây là yêu cầu tiền kiểm, chưa phải nộp hồ sơ hành chính chính thức.</label>{sendError && <p role="alert" className="text-sm text-red-800">{sendError}</p>}</div>
     </Modal>
     {canChangeCase && procedureQuery.data && (
@@ -431,7 +417,7 @@ export function CitizenDossierDetailView({ dossier, wardName, onBack, onSubmitPr
       open={cancelModalOpen}
       onOpenChange={open => { if (!cancelMutation.isPending) setCancelModalOpen(open); }}
       title="Xác nhận hủy hồ sơ tiền kiểm"
-      description="Hành động này sẽ hủy yêu cầu tiền kiểm của hồ sơ. Hồ sơ đã hủy sẽ được lưu trữ và không thể gửi đi tiếp."
+      description="Hồ sơ đã hủy không thể gửi lại."
     >
       <div className="space-y-4 text-xs">
         <p className="text-slate-600 leading-relaxed">
@@ -515,10 +501,6 @@ function ChangeCaseModal({ open, onOpenChange, cases, currentCaseCode, checklist
     >
       <div className="space-y-4">
         <CasePicker cases={cases} value={selected} onChange={setSelected} checklist={checklist} forms={forms} currentCaseCode={currentCaseCode} disabled={busy} label="Chọn trường hợp mới" />
-        <ul className="list-disc space-y-1 pl-5 text-xs leading-relaxed text-slate-600">
-          <li>Hồ sơ mới dùng danh mục giấy tờ hiện hành của thủ tục.</li>
-          <li>Giấy tờ chung cần đính kèm lại ở hồ sơ mới. Giấy tờ của trường hợp cũ không còn được yêu cầu.</li>
-        </ul>
         {hasFiles && (
           <label className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-relaxed text-amber-950">
             <input type="checkbox" checked={acknowledged} disabled={busy} onChange={e => setAcknowledged(e.target.checked)} className="mt-0.5 size-5 shrink-0 accent-red-800" />

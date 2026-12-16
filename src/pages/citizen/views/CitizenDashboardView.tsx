@@ -54,12 +54,11 @@ export function CitizenDashboardView({
   // L-17: "Hồ sơ gần đây" hiện giờ cập nhật thì phải xếp theo giờ cập nhật (mới nhất trước).
   const recent = [...dossiers].sort((a, b) => (parseVnDateTime(b.updatedAt) || 0) - (parseVnDateTime(a.updatedAt) || 0)).slice(0, 5);
 
-  // Giữ nguyên cách đếm hiện có; chỉ thêm dòng giải thích dưới mỗi số.
-  const stats: { label: string; value: number; hint: string; section: CitizenSectionId }[] = [
-    { label: 'Hồ sơ đang xử lý', value: pendingCount + revisionCount, hint: 'Chờ kiểm tra hoặc cần sửa', section: 'dossiers_pending' },
-    { label: 'Cần chỉnh sửa', value: revisionCount, hint: 'Cán bộ yêu cầu chỉnh sửa', section: 'dossiers_need_revision' },
-    { label: 'Giấy tờ sẵn sàng', value: approvedCount, hint: 'Mang giấy tờ, mã QR đến phường', section: 'dossiers_approved' },
-    { label: 'Đã hoàn tất', value: completedCount, hint: 'Đã tiếp nhận tại quầy', section: 'dossiers_all' },
+  const stats: { label: string; value: number; section: CitizenSectionId }[] = [
+    { label: 'Hồ sơ đang xử lý', value: pendingCount + revisionCount, section: 'dossiers_pending' },
+    { label: 'Cần chỉnh sửa', value: revisionCount, section: 'dossiers_need_revision' },
+    { label: 'Giấy tờ sẵn sàng', value: approvedCount, section: 'dossiers_approved' },
+    { label: 'Đã hoàn tất', value: completedCount, section: 'dossiers_all' },
   ];
 
   return (
@@ -85,11 +84,10 @@ export function CitizenDashboardView({
       {/* Dải chỉ số giống Admin; mỗi ô bấm được để mở danh sách tương ứng (nút phủ cả ô, giữ dl/dt/dd cho trình đọc màn hình). */}
       <section className="admin-card kpi-strip" aria-label="Chỉ số hồ sơ của tôi">
         <dl>
-          {stats.map(({ label, value, hint, section }) => (
+          {stats.map(({ label, value, section }) => (
             <div key={label} className="is-link">
               <dt>{label}</dt>
               <dd className="kpi-value">{isLoading ? <Skeleton className="h-7 w-12 rounded" aria-label={`Đang tải số liệu ${label}`} /> : value}</dd>
-              <dd className="kpi-hint">{hint}</dd>
               <button type="button" className="kpi-cover" onClick={() => onSelectSection(section)} aria-label={isLoading ? `Xem ${label.toLowerCase()}` : `Xem ${label.toLowerCase()}: ${value}`} />
             </div>
           ))}

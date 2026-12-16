@@ -82,7 +82,7 @@ export function CitizenNotificationsView({ notifications, connectionStatus, onMa
             </button>;
           })}
         </div>
-        {!connected && <p role="status" className="flex items-center gap-1.5 text-xs text-slate-500">
+        {!connected && connectionStatus !== 'offline' && <p role="status" className="flex items-center gap-1.5 text-xs text-slate-500">
           {connecting ? <CircleNotch size={14} className="animate-spin" aria-hidden="true" /> : <WifiSlash size={14} aria-hidden="true" />}
           {connecting ? 'Đang tải thông báo…' : 'Chưa cập nhật được thông báo mới'}
         </p>}
@@ -92,7 +92,7 @@ export function CitizenNotificationsView({ notifications, connectionStatus, onMa
       </div>
       {connectionStatus === 'offline' && <div role="alert" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
         <WifiSlash size={20} className="mt-0.5 shrink-0" aria-hidden="true" />
-        <p>Hệ thống sẽ tự kết nối lại. {notifications.length ? 'Bạn vẫn có thể xem các thông báo đang hiển thị và mở hồ sơ; việc đánh dấu đã đọc sẽ dùng được khi kết nối trở lại.' : 'Thông báo sẽ xuất hiện khi kết nối thành công.'}</p>
+        <p>Mất kết nối. Hệ thống sẽ tự kết nối lại.</p>
       </div>}
       {error && <ErrorAlert>{error}</ErrorAlert>}
       <div aria-busy={connecting}>
@@ -134,8 +134,7 @@ export function CitizenNotificationsView({ notifications, connectionStatus, onMa
           <span className="mb-4 grid size-16 place-items-center rounded-2xl bg-slate-50 text-slate-400">
             {connecting ? <CircleNotch size={30} className="animate-spin" aria-hidden="true" /> : connectionStatus === 'offline' ? <WifiSlash size={30} aria-hidden="true" /> : <BellSlash size={30} weight="duotone" aria-hidden="true" />}
           </span>
-          <h3 className="text-base font-bold text-slate-900">{connecting ? 'Đang lấy thông báo của bạn' : connectionStatus === 'offline' ? 'Chưa tải được thông báo' : filter === 'unread' ? 'Bạn đã đọc hết thông báo trong danh sách' : 'Bạn chưa có thông báo'}</h3>
-          <p className="mt-2 max-w-md text-sm leading-6 text-slate-500">{connecting ? 'Vui lòng chờ trong giây lát.' : connectionStatus === 'offline' ? 'Kết nối đang gián đoạn. Dữ liệu chưa tải được sẽ không hiển thị tại đây.' : filter === 'unread' ? 'Chuyển sang Tất cả để xem lại các cập nhật trước đó.' : 'Khi hồ sơ có cập nhật hoặc cần bổ sung giấy tờ, thông báo sẽ xuất hiện tại đây.'}</p>
+          <h3 className="text-base font-bold text-slate-900">{connecting ? 'Đang lấy thông báo của bạn' : connectionStatus === 'offline' ? 'Chưa tải được thông báo' : filter === 'unread' ? 'Bạn đã đọc hết thông báo' : 'Bạn chưa có thông báo'}</h3>
           {filter === 'unread' && connected && <Button variant="ghost" size="small" className="mt-4 min-h-11" onClick={() => changeFilter('all')}>Xem tất cả thông báo</Button>}
         </div>}
         {totalPages > 1 && <Pagination
@@ -147,7 +146,6 @@ export function CitizenNotificationsView({ notifications, connectionStatus, onMa
           unit="thông báo"
           onPageChange={setPage}
         />}
-        {notifications.length > 0 && <p className="mt-3 text-xs leading-5 text-slate-500">Bạn đang xem các thông báo gần nhất.</p>}
       </div>
     </section>
   );

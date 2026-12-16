@@ -266,13 +266,15 @@ export const UnifiedSelfProfileView: React.FC<{ variant?: 'staff' | 'citizen' }>
                   )}
                 </h1>
 
-                <span className="admin-status-badge is-success flex items-center gap-1">
-                  <ShieldCheck size={14} /> Thông tin kê khai
-                </span>
+                {!citizen && <>
+                  <span className="admin-status-badge is-success flex items-center gap-1">
+                    <ShieldCheck size={14} /> Thông tin kê khai
+                  </span>
 
-                <span className="admin-status-badge is-success">
-                  Tài khoản hoạt động
-                </span>
+                  <span className="admin-status-badge is-success">
+                    Tài khoản hoạt động
+                  </span>
+                </>}
 
                 {/* Huy hiệu Đơn vị: Chỉ hiển thị với cán bộ địa phương */}
                 {isStaffRole && (
@@ -353,7 +355,7 @@ export const UnifiedSelfProfileView: React.FC<{ variant?: 'staff' | 'citizen' }>
               <IdentificationCard size={20} className="text-red-800" weight="duotone" />
               Thông tin Định danh & Nhân thân
             </h2>
-            {isEditing && (
+            {isEditing && !citizen && (
               <span className="shrink-0 whitespace-nowrap text-[11px] font-semibold text-red-700 bg-red-50 px-2.5 py-0.5 rounded-full">
                 Được phép sửa
               </span>
@@ -491,8 +493,7 @@ export const UnifiedSelfProfileView: React.FC<{ variant?: 'staff' | 'citizen' }>
             {citizen && (
               <div>
                 <label htmlFor="profile-account-email" className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-500">Email đăng ký</label>
-                <Input id="profile-account-email" type="email" value={user?.email ?? ''} readOnly aria-describedby="profile-email-help" placeholder="Tài khoản chưa có email" className="min-w-0 bg-slate-50 text-sm" />
-                <p id="profile-email-help" className="mt-2 text-xs leading-5 text-slate-500">Dùng để nhận mã xác thực khi khôi phục tài khoản.</p>
+                <Input id="profile-account-email" type="email" value={user?.email ?? ''} readOnly placeholder="Tài khoản chưa có email" className="min-w-0 bg-slate-50 text-sm" />
               </div>
             )}
 
@@ -535,7 +536,7 @@ export const UnifiedSelfProfileView: React.FC<{ variant?: 'staff' | 'citizen' }>
               <MapPin size={20} className="text-red-800" weight="duotone" />
               Địa chỉ & Nơi cư trú
             </h2>
-            {isEditing && (
+            {isEditing && !citizen && (
               <span className="shrink-0 whitespace-nowrap text-[11px] font-semibold text-red-700 bg-red-50 px-2.5 py-0.5 rounded-full">
                 Được phép sửa
               </span>
@@ -670,7 +671,6 @@ export const UnifiedSelfProfileView: React.FC<{ variant?: 'staff' | 'citizen' }>
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h3 className="text-sm font-semibold text-red-950">Xóa dữ liệu thông tin cá nhân</h3>
-                <p className="mt-1 text-xs text-slate-600">Xóa các thông tin kê khai cá nhân khỏi tài khoản này.</p>
               </div>
               <Button variant="dangerOutline" size="small" onClick={() => setIsDeleteModalOpen(true)}>
                 <Trash size={16} aria-hidden="true" />
@@ -695,11 +695,10 @@ export const UnifiedSelfProfileView: React.FC<{ variant?: 'staff' | 'citizen' }>
           open={isDeleteModalOpen}
           onOpenChange={open => { if (!deleting) setIsDeleteModalOpen(open); }}
           title="Xác nhận xóa thông tin cá nhân"
-          description="Hành động này sẽ xóa các thông tin cá nhân đã lưu trong tài khoản của bạn."
         >
           <div className="space-y-4 text-sm">
             <p className="leading-relaxed text-slate-600">
-              Bạn có chắc chắn muốn xóa toàn bộ thông tin cá nhân đã kê khai không? Sau khi xóa, tài khoản trở về trạng thái chưa thiết lập hồ sơ và bạn có thể tạo lại bất cứ lúc nào.
+              Toàn bộ thông tin cá nhân đã kê khai sẽ bị xóa. Bạn có thể nhập lại bất cứ lúc nào.
             </p>
             <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-2">
               <Button variant="outline" size="small" disabled={deleting} onClick={() => setIsDeleteModalOpen(false)}>Hủy</Button>

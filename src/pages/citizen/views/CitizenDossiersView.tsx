@@ -136,7 +136,6 @@ export function CitizenDossiersView({
       <div className="admin-table-wrap">
         <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/70 px-4 py-2.5">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-700">Hồ sơ tiền kiểm</span>
             <span className="rounded-full bg-slate-200/80 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
               {isLoading ? 'Đang tải…' : `${filteredDossiers.length} hồ sơ`}
             </span>
@@ -169,11 +168,10 @@ export function CitizenDossiersView({
                 <tr key={item.code}>
                   <td>
                     <strong className="text-slate-900">{item.code}</strong>
-                    <small className="block text-[10px] text-slate-400">Tạo: {item.createdAt}</small>
                   </td>
                   <td>
                     <ProcedureName name={item.procedureName} className="block font-semibold text-slate-900" />
-                    <small className="block text-[11px] text-slate-500">Lĩnh vực: {item.field}</small>
+                    <small className="block text-[11px] text-slate-500">{item.field}</small>
                     <InactiveProcedureNote procedureId={item.procedureId} />
                   </td>
                   <td>{item.updatedAt}</td>

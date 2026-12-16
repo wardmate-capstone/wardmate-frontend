@@ -71,7 +71,7 @@ test('danh sách responsive, lỗi đánh dấu giữ chưa đọc, thử lại 
   await expect(inbox.getByRole('button', { name: 'Chưa đọc (1)', exact: true })).toBeVisible();
   hub.failRead = false;
   await inbox.getByRole('button', { name: 'Đánh dấu tất cả đã đọc' }).click();
-  await expect(inbox.getByText('Bạn đã đọc hết thông báo trong danh sách')).toBeVisible();
+  await expect(inbox.getByText('Bạn đã đọc hết thông báo')).toBeVisible();
   expect(hub.marks).toEqual([notice.id]);
   await inbox.getByRole('button', { name: 'Xem tất cả thông báo' }).click();
   await inbox.getByRole('listitem').first().getByRole('button', { name: 'Mở hồ sơ' }).click();

@@ -15,7 +15,7 @@ export function CitizenFeedbackView({ dossiers, onOpenFeedback, loading, error, 
     <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
       <div>
         <h2 className="text-base font-bold text-slate-900">Hồ sơ có thể đánh giá</h2>
-        <p className="mt-0.5 text-sm text-slate-500">Mỗi hồ sơ được đánh giá một lần, sau khi giấy tờ đã sẵn sàng.</p>
+        <p className="mt-0.5 text-sm text-slate-500">Mỗi hồ sơ được đánh giá một lần.</p>
       </div>
       {!loading && !error && eligible.length > 0 && <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">{eligible.length} hồ sơ</span>}
     </header>
