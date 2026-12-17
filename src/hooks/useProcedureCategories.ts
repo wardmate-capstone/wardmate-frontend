@@ -37,6 +37,22 @@ export function usePublicProcedureList(query: ProcedureQuery, debounce = false) 
   });
 }
 
+/** Tải đủ thủ tục công khai cho ô chọn (BE trả tối đa 50 thủ tục mỗi trang). */
+export function useAllPublicProcedures() {
+  return useQuery({
+    queryKey: ['procedures', 'public', 'all'],
+    queryFn: async ({ signal }) => {
+      const first = await procedureApi.list({ pageNumber: 1, pageSize: 50 }, false, signal);
+      const items = [...first.items];
+      for (let page = 2; page <= first.totalPages; page++) {
+        items.push(...(await procedureApi.list({ pageNumber: page, pageSize: 50 }, false, signal)).items);
+      }
+      return [...new Map(items.map(item => [item.id, item])).values()];
+    },
+    staleTime: 5 * 60_000,
+  });
+}
+
 export function usePublicProcedureDetail(id?: string) {
   return useQuery({
     queryKey: ['procedures', 'public', 'detail', id],

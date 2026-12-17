@@ -26,6 +26,8 @@ const revealInView = {
   transition: { duration: 0.34, ease: 'easeOut' as const },
 };
 
+const HOME_CATEGORIES = 8;
+
 export function HomePage() {
   const [query, setQuery] = useState('');
   const reduceMotion = useReducedMotion();
@@ -34,6 +36,10 @@ export function HomePage() {
   const navigate = useNavigate();
   const categories = useProcedureCategories();
   const featured = useFeaturedProcedures();
+  // Nhiều lĩnh vực: trang chủ chỉ hiện trước 8, bấm để xem thêm.
+  const [allCategories, setAllCategories] = useState(false);
+  const categoryList = categories.data ?? [];
+  const shownCategories = allCategories ? categoryList : categoryList.slice(0, HOME_CATEGORIES);
   const featuredList = featured.data ?? [];
 
   function handleSearch(event: FormEvent<HTMLFormElement>) {
@@ -90,7 +96,7 @@ export function HomePage() {
           <ProcedureFeedback error={categories.isError ? procedureError(categories.error) : ''} retry={() => { void categories.refetch(); }} />
           {categories.isPending && <CardGridSkeleton />}
           <div className="service-grid relative z-10">
-            {(categories.data ?? []).map((group, index) => (
+            {shownCategories.map((group, index) => (
               <m.button {...reveal} transition={{ ...revealInView.transition, delay: Math.min(index * 0.04, 0.12) }} key={group.id} type="button" onClick={() => navigate('/thu-tuc?category=' + group.id)} className="service-group group">
                 <span className="service-icon"><FileSearch size={25} strokeWidth={1.7} aria-hidden="true" /></span>
                 <span className="service-content"><strong>{group.categoryName}</strong><span>{group.description}</span></span>
@@ -98,6 +104,9 @@ export function HomePage() {
               </m.button>
             ))}
           </div>
+          {categoryList.length > HOME_CATEGORIES && <div className="relative z-10 mt-5 text-center">
+            <Button variant="outline" aria-expanded={allCategories} onClick={() => setAllCategories(open => !open)}>{allCategories ? 'Thu gọn' : `Xem thêm ${categoryList.length - HOME_CATEGORIES} lĩnh vực`}</Button>
+          </div>}
         </div>
 
         <div id="ket-qua-tra-cuu" className="mt-14 scroll-mt-52 border-t border-slate-200 pt-10">

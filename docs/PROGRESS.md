@@ -1,5 +1,14 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-MANY-ITEMS-1218 — Giới hạn danh sách dài trên toàn web | 2026-12-18 (Asia/Saigon)
+
+- **Sửa lỗi:** người dân lập hồ sơ chỉ chọn được trong 50 thủ tục đầu; nay tải đủ qua `useAllPublicProcedures()`. Màn Đánh giá và Mã QR của người dân cũng tải đủ hồ sơ.
+- Ô chọn phường, lĩnh vực, thủ tục (quản trị, quản lý, cán bộ, quản lý thủ tục, khung hỏi đáp AI) và "Mục cần sửa" của cán bộ dùng `ListSelect`: cuộn trong khung, nhiều mục thì có ô tìm không dấu. Hộp phân công lĩnh vực cho cán bộ có ô tìm và số đã chọn.
+- Chia trang: phường, đánh giá, hồ sơ kẹt 10 dòng; phiên bản thủ tục, mẫu đơn nghỉ, lịch sử công bố lịch 5 dòng. Trang Phường chỉ đếm nhân sự của các phường đang hiện.
+- Trang chủ hiện 8 lĩnh vực đầu, có "Xem thêm". Cột lĩnh vực ở trang thủ tục và danh sách hồ sơ cần bàn giao khi nghỉ phép cuộn trong khung.
+- `workspace-ui.css`: thẻ chứa bảng tạm bỏ cắt viền khi ô chọn đang mở, để danh sách không bị che.
+- Kiểm tra: typecheck, ESLint, build đạt; Playwright (mock) `many-items` (mới), `many-officers`, `dispatch-stranded` đạt 17/17. Chạy 141 ca liên quan có 31 ca lỗi: 26 ca lỗi cả trên code trước thay đổi; 4 ca đã đạt khi chạy lại hoặc sau khi sửa test; `public-search-chat.spec.ts:141` là test cũ, còn đòi lệ phí ở dòng kết quả trong khi `ProceduresPage.tsx` đã cố ý chỉ hiện tên. Chưa thử với BE thật.
+
 ## FE-MANY-OFFICERS-1217 — Chọn và xem cán bộ khi phường đông người | 2026-12-17 (Asia/Saigon)
 
 - Mọi ô chọn cán bộ ở Lịch ca làm, Duyệt nghỉ phép, giờ làm hằng tuần và danh sách hồ sơ của cán bộ dùng danh sách cuộn trong khung cố định; quá 7 người có ô tìm (gõ không dấu được). Dùng chung `src/components/staffing/OfficerSelect.tsx`; người trùng tên hiện kèm tên đăng nhập.

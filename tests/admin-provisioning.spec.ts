@@ -1,3 +1,4 @@
+import { pickOption } from './fixtures/listSelect';
 import { expect, test } from '@playwright/test';
 import { authReply, mockWorkspaceAuth } from './fixtures/auth';
 
@@ -28,7 +29,7 @@ test('admin tạo tài khoản Quản lý với phường bắt buộc', async (
   await dialog.getByRole('button', { name: 'Tạo tài khoản' }).click();
   await expect(dialog.getByText('Vui lòng chọn phường/xã công tác.')).toBeVisible();
 
-  await dialog.getByLabel('Phường / Xã công tác *').selectOption(ward.id);
+  await pickOption(dialog.getByLabel('Phường / Xã công tác *'), ward.name);
   await dialog.getByRole('button', { name: 'Tạo tài khoản' }).click();
   await expect(dialog).toBeHidden();
   expect(state.requests.find(request => request.path === '/api/v1/accounts/manager')?.body).toEqual({

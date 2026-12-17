@@ -50,15 +50,13 @@ test('bộ chọn tên thủ tục dài xuống dòng và không tràn ngang ở
   await page.goto('/officer?tab=all');
   await page.getByRole('button', { name: 'Mở menu điều hướng cán bộ', exact: true }).click();
   await page.getByRole('button', { name: 'Tất cả hồ sơ', exact: true }).click();
-  // Ô Thủ tục là ô chọn chuẩn (giống Lĩnh vực): danh sách do trình duyệt vẽ nổi, không xô lệch bố cục.
+  // Ô Thủ tục: danh sách nổi trong trang, tên dài xuống dòng, nút chọn giữ một dòng (tên đầy đủ ở title).
   const procedure = page.getByRole('combobox', { name: 'Lọc theo thủ tục' });
-  // Tên dài được rút gọn khi hiển thị để danh sách không tràn; tên đầy đủ ở title và vẫn là giá trị lọc.
-  const option = procedure.locator(`option[value="${title}"]`);
-  await expect(option).toHaveCount(1);
-  await expect(option).toHaveAttribute('title', title);
-  expect((await option.textContent())!.length).toBeLessThanOrEqual(61);
-  await procedure.selectOption(title);
-  await expect(procedure).toHaveValue(title);
+  await procedure.click();
+  await expect(page.getByRole('option', { name: title }).getByTitle(title)).toBeVisible();
+  await page.getByRole('option', { name: title }).click();
+  await expect(procedure).toHaveAttribute('data-value', title);
+  expect((await procedure.boundingBox())!.height).toBeLessThanOrEqual(56);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });

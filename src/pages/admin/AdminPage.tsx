@@ -1,5 +1,6 @@
 import '@/styles/workspace-ui.css';
 import { AdminAttention, AdminKpiStrip, AdminServicesPanel, useAdminOverviewData } from './AdminOverviewSections';
+import { useClientPagination } from '@/hooks/useClientPagination';
 import { useAutoStackTables } from '@/hooks/useAutoStackTables';
 import { UserDropdown } from '@/components/layout/UserDropdown';
 import { formatTime, formatDate } from '@/lib/dateFormat';
@@ -31,7 +32,7 @@ import {
   Users,
 } from "@phosphor-icons/react";
 import { toast } from "@/components/ui/Toast";
-import { Modal, RefreshButton, SearchInput, Skeleton, TableSkeletonRows, Select, EmptyState, ErrorAlert, Pagination } from "@/components/ui";
+import { LIST_SEARCH_THRESHOLD, ListSelect, Modal, RefreshButton, SearchInput, Skeleton, TableSkeletonRows, Select, EmptyState, ErrorAlert, Pagination } from "@/components/ui";
 import {
   getAdminUsers,
   getAccount,
@@ -1336,19 +1337,17 @@ function UsersView({
                                   : '') ||
                                 '';
                               return (
-                                <select
+                                <ListSelect
+                                  id={`assign-ward-${item.id}`}
+                                  ariaLabel={`Phường công tác của ${item.username}`}
                                   value={assignedWardId}
-                                  onChange={(e) => onAssignWard(item.id, e.target.value || null)}
-                                  className="text-[11px] bg-slate-50 hover:bg-white border border-slate-200 rounded px-1.5 py-0.5 text-slate-700 focus:border-red-600 focus:outline-none focus:ring-4 focus:ring-red-100"
-                                  title="Gán đơn vị phường công tác cho cán bộ"
-                                >
-                                  <option value="">(Chưa gán phường)</option>
-                                  {wards.map((w) => (
-                                    <option key={w.id} value={w.id}>
-                                      {w.name}
-                                    </option>
-                                  ))}
-                                </select>
+                                  onChange={(value) => { if (value !== assignedWardId) onAssignWard(item.id, value || null); }}
+                                  placeholder="(Chưa gán phường)"
+                                  searchable={wards.length > LIST_SEARCH_THRESHOLD}
+                                  searchPlaceholder="Tìm phường / xã…"
+                                  className="min-h-9 w-52 rounded-lg border-slate-200 bg-slate-50 px-2.5 py-1 text-xs"
+                                  options={[{ value: '', label: '(Chưa gán phường)' }, ...wards.map((w) => ({ value: w.id, label: w.name }))]}
+                                />
                               );
                             })()}
                           </div>
@@ -1440,22 +1439,24 @@ function WardsView({
   const [wardInput, setWardInput] = useState({ code: '', name: '' });
   // Đếm theo `total` của /admin/users?wardCode=… (pageSize 1); gọi song song, không chặn hiển thị bảng.
   const [staffCounts, setStaffCounts] = useState<Record<string, number | null>>({});
-  useEffect(() => {
-    let cancelled = false;
-    setStaffCounts({});
-    for (const ward of wards) {
-      getAdminUsers({ wardCode: ward.code, page: 1, pageSize: 1 })
-        .then((page) => page.total, () => null)
-        .then((total) => { if (!cancelled) setStaffCounts((current) => ({ ...current, [ward.id]: total })); });
-    }
-    return () => { cancelled = true; };
-  }, [wards]);
-
   const filteredWards = useMemo(() => {
     return wards.filter(
       (w) => matchesSearch(query, w.name, w.code)
     );
   }, [wards, query]);
+  const pager = useClientPagination(filteredWards, 10, query);
+
+  // Nhiều phường: chỉ đếm cho các phường đang hiện trên trang.
+  const pageWards = JSON.stringify(pager.pageItems.map((w) => [w.id, w.code]));
+  useEffect(() => {
+    let cancelled = false;
+    for (const [id, code] of JSON.parse(pageWards) as [string, string][]) {
+      getAdminUsers({ wardCode: code, page: 1, pageSize: 1 })
+        .then((page) => page.total, () => null)
+        .then((total) => { if (!cancelled) setStaffCounts((current) => ({ ...current, [id]: total })); });
+    }
+    return () => { cancelled = true; };
+  }, [wards, pageWards]);
 
   async function handleCreateWard(e: React.FormEvent) {
     e.preventDefault();
@@ -1520,7 +1521,7 @@ function WardsView({
                 lastCellClassName="text-right"
               />
             ) : (
-              filteredWards.map((w) => {
+              pager.pageItems.map((w) => {
                 const count = staffCounts[w.id];
                 return (
                   <tr key={w.id}>
@@ -1558,6 +1559,10 @@ function WardsView({
         <p className="admin-empty p-8 text-center text-xs text-slate-500">
           {query ? 'Không tìm thấy phường / xã phù hợp.' : 'Chưa có đơn vị phường / xã nào được khởi tạo.'}
         </p>
+      )}
+
+      {!loading && pager.paged && (
+        <Pagination className="border-t border-slate-100 p-4" page={pager.page} total={pager.total} pageSize={pager.pageSize} onPageChange={pager.setPage} unit="phường / xã" label="Phân trang phường / xã" />
       )}
 
       {/* Modal tạo Phường công tác mới (API 57) */}

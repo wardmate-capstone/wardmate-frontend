@@ -56,15 +56,7 @@ function submittedTime(app: OfficerApplication): number {
   return Number.isNaN(time) ? 0 : time;
 }
 
-/** Rút gọn chữ hiển thị trong ô chọn chuẩn (tối đa ~60 ký tự, cắt ở ranh giới từ) để danh sách không tràn màn hình. */
-const OPTION_MAX = 60;
 const CATEGORY_HINT_KEY = 'wardmate:officer-category-hint-dismissed';
-function shortOptionLabel(text: string): string {
-  if (text.length <= OPTION_MAX) return text;
-  const cut = text.slice(0, OPTION_MAX);
-  const space = cut.lastIndexOf(' ');
-  return `${(space > OPTION_MAX * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
-}
 
 export const OfficerApplicationListView: React.FC<OfficerApplicationListViewProps> = ({
   applications,
@@ -297,42 +289,43 @@ export const OfficerApplicationListView: React.FC<OfficerApplicationListViewProp
             </p>
           )}
 
-          {/* Cùng loại ô chọn với Lĩnh vực (danh sách nổi của trình duyệt, không xô lệch bố cục khi mở) */}
           <div className="f-proc min-w-0">
             <label htmlFor="filter-proc-select" className="f-label">Thủ tục</label>
-            <Select
+            <ListSelect
               id="filter-proc-select"
-              aria-label="Lọc theo thủ tục"
+              ariaLabel="Lọc theo thủ tục"
+              floating
               value={selectedProcedure}
-              onChange={(e) => setSelectedProcedure(e.target.value)}
-            >
-              <option value="ALL">Tất cả thủ tục ({procedureOptions.length})</option>
-              {/* Danh sách của ô chọn chuẩn rộng theo tên dài nhất; tên thủ tục có thể > 150 ký tự nên rút gọn chữ hiển thị
-                  (giá trị lọc vẫn là tên đầy đủ, rê chuột xem đủ qua title). */}
-              {procedureOptions.map((proc) => (
-                <option key={proc} value={proc} title={proc}>
-                  {shortOptionLabel(proc)}
-                </option>
-              ))}
-            </Select>
+              onChange={setSelectedProcedure}
+              placeholder="Tất cả thủ tục"
+              searchable={procedureOptions.length > LIST_SEARCH_THRESHOLD}
+              searchPlaceholder="Tìm theo tên thủ tục…"
+              className="[&>span]:truncate"
+              options={[
+                { value: 'ALL', label: `Tất cả thủ tục (${procedureOptions.length})` },
+                ...procedureOptions.map((proc) => ({ value: proc, label: proc })),
+              ]}
+            />
           </div>
 
           <div className="f-cat min-w-0">
             <span className="f-label" aria-hidden="true">Lĩnh vực</span>
-            <Select
+            <ListSelect
               id="filter-category-select"
-              aria-label="Lọc theo lĩnh vực"
-              value={categoryId ?? ''}
+              ariaLabel="Lọc theo lĩnh vực"
+              floating
+              value={categoryId ? String(categoryId) : ''}
               disabled={!onCategoryChange}
-              onChange={(e) => onCategoryChange?.(e.target.value ? Number(e.target.value) : null)}
-            >
-              <option value="">Tất cả lĩnh vực</option>
-              {categories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.categoryName}
-                </option>
-              ))}
-            </Select>
+              onChange={(value) => onCategoryChange?.(value ? Number(value) : null)}
+              placeholder="Tất cả lĩnh vực"
+              searchable={categories.length > LIST_SEARCH_THRESHOLD}
+              searchPlaceholder="Tìm lĩnh vực…"
+              className="[&>span]:truncate"
+              options={[
+                { value: '', label: 'Tất cả lĩnh vực' },
+                ...categories.map((category) => ({ value: String(category.id), label: category.categoryName })),
+              ]}
+            />
           </div>
 
           <div className="f-officer min-w-0">

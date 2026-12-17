@@ -1,7 +1,7 @@
 import type { Locator } from '@playwright/test';
 
-/** Chọn cán bộ trong ô OfficerSelect/ListSelect theo tên hiển thị. */
-export async function pickOfficer(combobox: Locator, name: string | RegExp) {
+/** Chọn một mục trong ô ListSelect/OfficerSelect theo nhãn hiển thị. */
+export async function pickOption(combobox: Locator, name: string | RegExp) {
   await combobox.click();
   await combobox.page().getByRole('listbox').getByRole('option', { name, exact: true }).click();
 }

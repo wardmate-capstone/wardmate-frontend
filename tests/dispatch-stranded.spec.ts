@@ -109,7 +109,11 @@ test('Quá 50 hồ sơ chỉ chọn được 50', async ({ page }) => {
   await page.getByRole('tab', { name: /^Bị kẹt/ }).click();
   await card.getByRole('checkbox', { name: 'Chọn 50 hồ sơ đầu' }).check();
   await expect(card.getByRole('button', { name: 'Gỡ về hàng chờ (50)' })).toBeEnabled();
+  // 10 hồ sơ mỗi trang; lựa chọn được giữ khi chuyển trang.
+  await expect(card.locator('tbody tr')).toHaveCount(10);
+  for (let i = 0; i < 5; i++) await card.getByRole('button', { name: 'Trang sau' }).click();
   await expect(card.getByRole('checkbox', { name: 'Chọn hồ sơ HS-KET-52' })).toBeDisabled();
+  await expect(card.getByRole('button', { name: 'Gỡ về hàng chờ (50)' })).toBeEnabled();
 });
 
 test('Chỉ có quyền xem: thấy danh sách, không có ô chọn và nút gỡ', async ({ page }) => {

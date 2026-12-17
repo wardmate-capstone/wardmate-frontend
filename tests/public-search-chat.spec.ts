@@ -1,4 +1,5 @@
-﻿import { expect, test, type Page } from '@playwright/test';
+import { pickOption } from './fixtures/listSelect';
+import { expect, test, type Page } from '@playwright/test';
 import { authReply, mockWorkspaceAuth } from './fixtures/auth';
 import { mockCatalog, procedureId } from './fixtures/procedures';
 
@@ -62,7 +63,7 @@ test('guest chat survives navigation and reload, retaining conversation and sele
   const { sends } = await publicMocks(page);
   await page.goto('/'); await toggle(page).click();
   await expect(page.getByLabel('Phường/xã cần tư vấn')).toBeEnabled();
-  await page.getByLabel('Phường/xã cần tư vấn').selectOption('WARD_B');
+  await pickOption(page.getByLabel('Phường/xã cần tư vấn'), 'Phường kiểm thử B');
   await send(page, 'Câu hỏi kiểm thử lưu trữ');
   const stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), key);
   expect(stored.expiresAt - stored.updatedAt).toBe(ttl);
@@ -73,7 +74,7 @@ test('guest chat survives navigation and reload, retaining conversation and sele
   await expect(log(page)).toContainText('Câu hỏi kiểm thử lưu trữ');
   await page.reload(); await toggle(page).click();
   await expect(log(page)).toContainText('Câu hỏi kiểm thử lưu trữ');
-  await expect(page.getByLabel('Phường/xã cần tư vấn')).toHaveValue('WARD_B');
+  await expect(page.getByLabel('Phường/xã cần tư vấn')).toHaveAttribute('data-value', 'WARD_B');
   expect((await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), key)).expiresAt).toBe(stored.expiresAt);
   await send(page, 'Câu hỏi tiếp theo');
   expect(sends[0]).toMatchObject({ conversationId: null, wardCode: 'WARD_B' });
@@ -171,7 +172,7 @@ test('authenticated chat never writes private messages into guest browser storag
   await page.route('**/api/v1/ai/chat/completions', route => authReply(route, { json: { conversationId, answer: 'Câu trả lời từ API kiểm thử' } }));
   await page.goto('/citizen'); await toggle(page).click();
   await expect(page.getByLabel('Phường/xã cần tư vấn')).toBeEnabled();
-  await page.getByLabel('Phường/xã cần tư vấn').selectOption('WARD_A');
+  await pickOption(page.getByLabel('Phường/xã cần tư vấn'), 'Phường kiểm thử A');
   await send(page, 'Tin riêng của người đã đăng nhập');
   expect(await page.evaluate(key => localStorage.getItem(key), key)).toBeNull();
   expect(await page.evaluate(() => localStorage.getItem('wardmate_guest_chat_messages'))).toBeNull();

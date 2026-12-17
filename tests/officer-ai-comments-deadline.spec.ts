@@ -1,3 +1,4 @@
+import { pickOption } from './fixtures/listSelect';
 import { expect, test, type Page } from '@playwright/test';
 import { authReply } from './fixtures/auth';
 import { documentIds, mockDocumentWorkflow } from './fixtures/documentWorkflow';
@@ -45,7 +46,7 @@ test('thêm một nhận xét từ gợi ý AI: sửa được nội dung, gửi
   await page.getByRole('button', { name: 'Thêm nhận xét', exact: true }).last().click();
   await dialog.getByRole('button', { name: 'Lưu nhận xét' }).click();
   await expect(dialog.getByRole('alert')).toHaveText('Chọn mục cần nhận xét.');
-  await dialog.getByLabel('Mục cần sửa').selectOption({ label: 'Tờ khai thử nghiệm' });
+  await pickOption(dialog.getByLabel('Mục cần sửa'), 'Tờ khai thử nghiệm');
   await dialog.getByRole('button', { name: 'Lưu nhận xét' }).click();
   await expect(dialog).toBeHidden();
   expect(state.comments.at(-1)).toMatchObject({ targetId: documentIds.checklist, source: 'AI_SUGGESTION' });

@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { ArrowUUpLeft, CheckCircle, UserSwitch, X } from "@phosphor-icons/react";
-import { Button, EmptyState, ErrorAlert, ProcedureName } from "@/components/ui";
+import { Button, EmptyState, ErrorAlert, Pagination, ProcedureName } from "@/components/ui";
 import { toast } from "@/components/ui/Toast";
 import { ApplicationStatusBadge } from "@/components/workflow/ApplicationStatusBadge";
 import { staffingApi, type StrandedApplication, type StrandedReleaseResult } from "@/lib/api/staffing";
 import { staffingError, staffingErrorCode } from "@/lib/api/staffingError";
+import { useClientPagination } from "@/hooks/useClientPagination";
 import { formatDateTime } from "@/lib/dateFormat";
 import { PROCEDURE_NAME_MAX } from "@/lib/procedureName";
 import { ActionForm, QueryState, type useStaffQuery } from "./shared";
@@ -28,6 +29,7 @@ const skippedLabels: Record<string, string> = {
   OFFICER_AVAILABLE: "Cán bộ đã xử lý được trở lại, không gỡ",
 };
 // BE không gỡ hồ sơ đã đủ giấy tờ (USE_TRANSFER), chỉ chuyển cho cán bộ khác
+const PAGE_SIZE = 10;
 const canRelease = (app: StrandedApplication) => app.status !== "DOCUMENTS_READY";
 const codeOf = (app: StrandedApplication) =>
   app.applicationCode || `HS-${app.id.slice(0, 8).toUpperCase()}`;
@@ -52,6 +54,7 @@ export function StrandedApplications({
 
   const all = query.isError ? [] : (query.data ?? []);
   const rows = all.filter(matches);
+  const pager = useClientPagination(rows, PAGE_SIZE);
   const releasable = rows.filter(canRelease);
   const selected = releasable.filter((app) => checked.has(app.id));
   const selectable = releasable.slice(0, MAX_RELEASE);
@@ -159,7 +162,7 @@ export function StrandedApplications({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((app) => (
+                {pager.pageItems.map((app) => (
                   <tr key={app.id} className="border-b border-slate-100 align-middle last:border-0">
                     {canWrite && (
                       <td data-label="">
@@ -209,6 +212,9 @@ export function StrandedApplications({
               </tbody>
             </table>
           </div>
+          {pager.paged && (
+            <Pagination className="border-t border-slate-100 p-4" page={pager.page} total={pager.total} pageSize={PAGE_SIZE} onPageChange={pager.setPage} unit="hồ sơ" label="Phân trang hồ sơ bị kẹt" />
+          )}
         </section>
       )}
 

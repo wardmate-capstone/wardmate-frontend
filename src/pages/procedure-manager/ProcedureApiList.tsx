@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ClockCounterClockwise, ArrowSquareOut } from '@phosphor-icons/react';
-import { Button, TableSkeletonRows, SearchInput, Select } from '@/components/ui';
+import { Button, TableSkeletonRows, SearchInput, Select, ListSelect, LIST_SEARCH_THRESHOLD } from '@/components/ui';
 import { ProcedureFeedback } from '@/components/ui/ProcedureFeedback';
 import { useProcedureQuery } from '@/hooks/useProcedureQuery';
 import { procedureApi, type Category, type ProcedureSummary } from '@/lib/api/procedures';
@@ -87,10 +87,10 @@ export function ProcedureApiList({
           </div>
           <div className="min-w-0">
             <label htmlFor="pm-category" className="mb-1.5 block text-xs font-medium text-slate-600">Lĩnh vực</label>
-            <Select id="pm-category" value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }}>
-              <option value="">Tất cả lĩnh vực</option>
-              {categories.map((c) => <option key={c.id} value={c.id}>{c.categoryName}</option>)}
-            </Select>
+            <ListSelect id="pm-category" floating value={category} onChange={(value) => { setCategory(value); setPage(1); }}
+              placeholder="Tất cả lĩnh vực" searchable={categories.length > LIST_SEARCH_THRESHOLD} searchPlaceholder="Tìm lĩnh vực…"
+              className="min-h-11 rounded-lg border-slate-200 py-2 text-xs font-semibold text-slate-700 [&>span]:truncate"
+              options={[{ value: '', label: 'Tất cả lĩnh vực' }, ...categories.map((c) => ({ value: String(c.id), label: c.categoryName }))]} />
           </div>
           <div className="min-w-0">
             <label htmlFor="pm-status" className="mb-1.5 block text-xs font-medium text-slate-600">Trạng thái</label>

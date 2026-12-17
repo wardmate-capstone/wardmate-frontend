@@ -15,9 +15,11 @@ import {
   ConfirmDeleteModal,
   Input,
   Modal,
+  Pagination,
 } from "@/components/ui";
 import { ProcedureFeedback } from "@/components/ui/ProcedureFeedback";
 import { useProcedureQuery } from "@/hooks/useProcedureQuery";
+import { useClientPagination } from "@/hooks/useClientPagination";
 import {
   procedureApi,
   procedureError,
@@ -77,6 +79,8 @@ export function ProcedureApiDetail({
       [row.id, permissions, readOnly],
     ),
   );
+  // Mỗi phiên bản chứa trọn nội dung thủ tục nên chỉ dựng 5 bản một trang.
+  const versionPager = useClientPagination(versions.data ?? [], 5, row.id);
   const [editing, setEditing] = useState<Record<string, unknown> | null>(null);
   const [editingStep, setEditingStep] = useState(0);
   const [checklistOpen, setChecklistOpen] = useState(false);
@@ -292,7 +296,7 @@ export function ProcedureApiDetail({
             retry={versions.refresh}
           />
           {versions.data?.length === 0 && <p>Chưa có bản lưu.</p>}
-          {versions.data?.map((version) => (
+          {versionPager.pageItems.map((version) => (
             <details key={version.id} className="rounded-xl border p-4">
               <summary className="cursor-pointer text-[13px] font-semibold text-slate-800">
                 Bản lưu {version.versionNumber} ·{" "}
@@ -331,6 +335,7 @@ export function ProcedureApiDetail({
               </div>
             </details>
           ))}
+          {versionPager.paged && <Pagination page={versionPager.page} total={versionPager.total} pageSize={versionPager.pageSize} onPageChange={versionPager.setPage} unit="phiên bản" label="Phân trang phiên bản" />}
         </section>
       )}
       <Modal

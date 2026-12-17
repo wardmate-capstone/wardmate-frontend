@@ -321,6 +321,9 @@
 :is(.citizen-layout, .officer-layout, .procedure-manager-layout) .admin-main .group:hover .group-hover\:scale-105 { transform: none; }
 :is(.citizen-layout, .officer-layout, .procedure-manager-layout) .admin-main :is(.font-black, .font-extrabold) { font-weight: 700; }
 
+/* Khung bảng cắt phần tràn để bo góc: khi ô chọn trong khung đang mở thì cho danh sách nổi ra ngoài. */
+:is(.admin-card, .admin-table-card, .admin-content-card):has(.ui-listselect-trigger[aria-expanded="true"]) { overflow: visible !important; }
+
 /* ── Ô chọn có tìm kiếm (ListSelect) trong khu làm việc: cùng kiểu ô chọn thường, danh sách gọn ── */
 /* Nút mở ô chọn là <button class="min-h-12"> nên bị quy tắc nút chung đặt chữ 600; trả về chữ thường như <select>. */
 :is(.manager-layout, .it-admin-layout, .citizen-layout, .officer-layout, .procedure-manager-layout) .admin-main button.ui-listselect-trigger { font-weight: 400; }

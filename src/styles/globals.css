@@ -465,7 +465,8 @@
   .procedures-filter-heading h2 { @apply flex items-center gap-2 text-sm font-bold text-slate-950; }
   .procedures-filter-heading span { @apply rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600; }
   .procedures-filter-description { @apply mt-2 text-xs leading-5 text-slate-500; }
-  .procedures-filter-list { @apply mt-3 grid grid-cols-2 gap-1 lg:grid-cols-1; }
+  /* Nhiều lĩnh vực: cuộn trong khung để phần còn lại của trang không bị đẩy xuống. */
+  .procedures-filter-list { @apply mt-3 grid max-h-[26rem] grid-cols-2 gap-1 overflow-y-auto lg:grid-cols-1; }
   .procedures-filter-list button { @apply flex min-h-12 w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-transparent px-3 py-2 text-left text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-red-800; overflow-wrap: anywhere; }
   .procedures-filter-list button svg { @apply shrink-0; }
   .procedures-filter-list button.is-selected { @apply border-red-100 bg-red-50 font-semibold text-red-800; }

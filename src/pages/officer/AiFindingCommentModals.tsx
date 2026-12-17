@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { Button, Modal, formSelectClass, textareaClass } from '@/components/ui';
+import { Button, LIST_SEARCH_THRESHOLD, ListSelect, Modal, textareaClass } from '@/components/ui';
 import type { DossierAssistFindingDto } from '@/lib/api/aiOcr';
 
 export interface CommentTarget { id: string; label: string; type: 'CHECKLIST_ITEM' | 'FORM_FIELD' }
@@ -75,16 +75,13 @@ export function AiFindingCommentModal({ finding, targets, onClose, onSave }: {
           ) : (
             <div className="grid gap-1.5">
               <label htmlFor={`${id}-target`} className="text-xs font-bold text-slate-700">Mục cần sửa</label>
-              <select id={`${id}-target`} className={formSelectClass} value={targetId} disabled={saving}
-                onChange={e => { setTargetId(e.target.value); setError(''); }}>
-                <option value="">Chọn mục…</option>
-                <optgroup label="Giấy tờ">
-                  {targets.filter(t => t.type === 'CHECKLIST_ITEM').map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
-                </optgroup>
-                <optgroup label="Ô tờ khai">
-                  {targets.filter(t => t.type === 'FORM_FIELD').map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
-                </optgroup>
-              </select>
+              <ListSelect id={`${id}-target`} value={targetId} disabled={saving} placeholder="Chọn mục…"
+                onChange={value => { setTargetId(value); setError(''); }}
+                searchable={targets.length > LIST_SEARCH_THRESHOLD} searchPlaceholder="Tìm giấy tờ hoặc ô tờ khai…"
+                options={[
+                  ...targets.filter(t => t.type === 'CHECKLIST_ITEM').map(t => ({ value: t.id, label: t.label, group: 'Giấy tờ' })),
+                  ...targets.filter(t => t.type === 'FORM_FIELD').map(t => ({ value: t.id, label: t.label, group: 'Ô tờ khai' })),
+                ]} />
             </div>
           )}
 

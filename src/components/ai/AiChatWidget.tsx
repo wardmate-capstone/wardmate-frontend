@@ -19,7 +19,7 @@ import { authClient, getPublicWards } from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
 import { copyToClipboard } from '@/lib/clipboard';
 import { Link, useLocation } from 'react-router-dom';
-import { toast } from '@/components/ui';
+import { LIST_SEARCH_THRESHOLD, ListSelect, toast } from '@/components/ui';
 import { BrandMark } from '@/components/brand/BrandMark';
 import { useProcedureSuggestions } from '@/hooks/useProcedureCategories';
 import { ChatFeedbackControls } from '@/components/ai/ChatFeedbackControls';
@@ -645,16 +645,18 @@ function ChatPanel({ authenticated, compact = false }: { authenticated: boolean;
             <>
               <div className="border-b border-slate-200 px-3 py-2 text-xs bg-slate-50/40">
                 <label htmlFor="ai-chat-ward" className="font-semibold text-slate-700">Phường/xã cần tư vấn</label>
-                <select
+                <ListSelect
                   id="ai-chat-ward"
+                  floating
                   value={wardCode}
                   disabled={loading || wards.isPending || wards.isError}
-                  onChange={event => { setWardCode(event.target.value); handleResetConversation(); }}
-                  className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-2 text-slate-800 focus:border-red-600 focus:outline-none focus:ring-4 focus:ring-red-100"
-                >
-                  <option value="">Chọn phường/xã</option>
-                  {wards.data?.map(ward => <option key={ward.id} value={ward.code}>{ward.name}</option>)}
-                </select>
+                  onChange={value => { if (value !== wardCode) { setWardCode(value); handleResetConversation(); } }}
+                  placeholder="Chọn phường/xã"
+                  searchable={(wards.data?.length ?? 0) > LIST_SEARCH_THRESHOLD}
+                  searchPlaceholder="Tìm phường/xã…"
+                  options={(wards.data ?? []).map(ward => ({ value: ward.code, label: ward.name }))}
+                  className="mt-1 min-h-11 rounded-lg px-2 text-xs"
+                />
                 {wards.isPending && <p role="status" className="text-[11px] text-slate-500 mt-1">Đang tải phường/xã...</p>}
                 {wards.isError && <p role="alert" className="text-[11px] text-red-700 mt-1">Chưa tải được phường/xã. <button type="button" className="underline font-semibold" onClick={() => void wards.refetch()}>Thử lại</button></p>}
                 {!wards.isPending && !wards.isError && !wards.data?.length && <p role="status" className="text-[11px] text-slate-500 mt-1">Chưa có phường/xã để tư vấn.</p>}

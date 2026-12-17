@@ -6,7 +6,7 @@ export { validateProcedure } from "@/lib/procedureValidation";
 import { ProcedureFormPicker as FormDefinitionsEditor } from './ProcedureFormPicker';
 import { QuickCategoryCreate, useMergedCategories } from './QuickCategoryCreate';
 import { ChecklistPreviewModal, ProcedureChecklistCasesEditor } from './ProcedureChecklistCasesEditor';
-import { Button } from "@/components/ui";
+import { Button, LIST_SEARCH_THRESHOLD, ListSelect } from "@/components/ui";
 import {
   type Category,
 } from "@/lib/api/procedures";
@@ -468,22 +468,20 @@ export function ProcedureApiEditor({
                     {/* -my-1.5: nút không làm dòng nhãn cao hơn ô bên cạnh (ô lệch hàng) */}
                     {!disabled && <span className="-my-1.5"><QuickCategoryCreate onCreated={(category) => set("categoryId", category.id)} /></span>}
                   </span>
-                  <select
+                  <ListSelect
                     id="procedure-category"
-                    aria-label="Danh mục"
-                    aria-invalid={Boolean(errors.categoryId)}
-                    aria-describedby={errors.categoryId ? 'category-error' : undefined}
-                    className={getInputBoxClass(Boolean(errors.categoryId))}
+                    ariaLabel="Danh mục"
+                    invalid={Boolean(errors.categoryId)}
+                    describedBy={errors.categoryId ? 'category-error' : undefined}
+                    className="min-h-11"
+                    disabled={disabled}
                     value={String(value.categoryId ?? "")}
-                    onChange={(e) => set("categoryId", e.target.value ? Number(e.target.value) : null)}
-                  >
-                    <option value="">Chọn danh mục</option>
-                    {categories.map((category) => (
-                      <option key={category.id} value={category.id}>
-                        {category.categoryName}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(next) => set("categoryId", next ? Number(next) : null)}
+                    placeholder="Chọn danh mục"
+                    searchable={categories.length > LIST_SEARCH_THRESHOLD}
+                    searchPlaceholder="Tìm danh mục…"
+                    options={categories.map((category) => ({ value: String(category.id), label: category.categoryName }))}
+                  />
                   {errors.categoryId && <span id="category-error" className="flex items-center gap-1 text-xs font-medium text-red-700"><span>•</span><span>{errors.categoryId}</span></span>}
                 </div>
               </div>

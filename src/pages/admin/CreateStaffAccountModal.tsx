@@ -1,9 +1,9 @@
 import { useEffect, type ReactNode } from 'react';
 import axios from 'axios';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Modal } from '@/components/ui';
+import { LIST_SEARCH_THRESHOLD, ListSelect, Modal } from '@/components/ui';
 import { toast } from '@/components/ui/Toast';
 import { PasswordStrength } from '@/components/auth/PasswordStrength';
 import { authErrorMessage, createStaffAccount, type StaffAccountRole, type WardDto } from '@/lib/api';
@@ -46,7 +46,7 @@ export function CreateStaffAccountModal({ open, wards, onOpenChange, onCreated }
   onOpenChange: (open: boolean) => void;
   onCreated: () => void;
 }) {
-  const { register, handleSubmit, reset, setError, watch, formState: { errors, isSubmitting } } = useForm<StaffFormValues>({
+  const { control, register, handleSubmit, reset, setError, watch, formState: { errors, isSubmitting } } = useForm<StaffFormValues>({
     resolver: zodResolver(staffSchema),
     defaultValues,
   });
@@ -108,10 +108,16 @@ export function CreateStaffAccountModal({ open, wards, onOpenChange, onCreated }
           </select>
         ))}
         {field('wardId', wardRequiredRoles.includes(role) ? 'Phường / Xã công tác *' : 'Phường / Xã công tác (không bắt buộc)', (
-          <select {...register('wardId')} {...aria('wardId')} className={inputClass}>
-            <option value="">{wards.length ? '— Chọn phường / xã —' : 'Chưa có phường / xã nào'}</option>
-            {wards.map(ward => <option key={ward.id} value={ward.id}>{ward.name}</option>)}
-          </select>
+          <Controller control={control} name="wardId" render={({ field: ward }) => (
+            <ListSelect id="staff-wardId" value={ward.value} onChange={ward.onChange} onBlur={ward.onBlur} className="min-h-11"
+              invalid={Boolean(errors.wardId)} describedBy={errors.wardId ? 'staff-wardId-error' : undefined}
+              placeholder={wards.length ? '— Chọn phường / xã —' : 'Chưa có phường / xã nào'}
+              searchable={wards.length > LIST_SEARCH_THRESHOLD} searchPlaceholder="Tìm phường / xã…"
+              options={[
+                ...(!wardRequiredRoles.includes(role) && wards.length ? [{ value: '', label: 'Không gán phường / xã' }] : []),
+                ...wards.map(item => ({ value: item.id, label: item.name })),
+              ]} />
+          )} />
         ))}
         {field('fullName', 'Họ và tên *', <input {...register('fullName')} {...aria('fullName')} autoComplete="off" placeholder="Ví dụ: Trần Minh Hoàng" className={inputClass} />)}
         {field('username', 'Tên đăng nhập *', <input {...register('username')} {...aria('username')} autoComplete="off" placeholder="Ví dụ: hoang.tm" className={inputClass} />)}

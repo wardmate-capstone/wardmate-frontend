@@ -126,9 +126,9 @@ function LeaveDetail({ id, name, onClose }: { id: string; name: (id: string) => 
             <span>Ca {dateText(row.shiftStartsAtUtc)} – {dateText(row.shiftEndsAtUtc).slice(-5)}</span><span className="font-semibold">Nghỉ {dateText(row.overlapStartsAtUtc).slice(-5)} – {dateText(row.overlapEndsAtUtc).slice(-5)}</span>
           </li>)}</ul>}
         </section>
-        <section className="space-y-2"><h3 className="text-sm font-semibold text-slate-950">Hồ sơ cần bàn giao</h3>
+        <section className="space-y-2"><h3 className="text-sm font-semibold text-slate-950">Hồ sơ cần bàn giao{impact.isSuccess && impact.data.length > 0 ? ` (${impact.data.length})` : ''}</h3>
           {impact.isSuccess && !impact.data.length ? <p className="text-sm text-slate-500">Cán bộ không giữ hồ sơ nào.</p> : <QueryState describeError={leaveActionError} query={impact} />}
-          {impact.isSuccess && impact.data.length > 0 && <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">{impact.data.map(app => <li key={app.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5">
+          {impact.isSuccess && impact.data.length > 0 && <ul className="max-h-80 overflow-y-auto divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">{impact.data.map(app => <li key={app.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5">
             <span className="min-w-0"><span className="block font-semibold tabular-nums text-slate-900">{app.applicationCode || app.id}</span><span className="line-clamp-2 break-words text-slate-600" title={app.procedureTitle}>{app.procedureTitle}</span></span>
             {can('workflow.dispatch.write') && <Button variant="outline" size="small" className="shrink-0" onClick={() => setAssign(app)}>Bàn giao</Button>}
           </li>)}</ul>}

@@ -13,7 +13,7 @@ import { toast } from '@/components/ui/Toast';
 import { Button, ErrorAlert } from '@/components/ui';
 import { CitizenFeedbackModal } from '@/components/feedback/CitizenFeedbackModal';
 import { ProceduresPage } from '@/pages/public/ProceduresPage';
-import { usePublicProcedureDetail, usePublicProcedureList } from '@/hooks/useProcedureCategories';
+import { useAllPublicProcedures, usePublicProcedureDetail } from '@/hooks/useProcedureCategories';
 import { getPublicWards } from '@/lib/api';
 import {
   useCitizenApplications,
@@ -104,8 +104,7 @@ export function CitizenPage({ embedded = false, initialSection = 'dashboard' }: 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   // TanStack Query: Lấy danh sách hồ sơ công dân từ backend
-  const [dossierPage, setDossierPage] = useState(1);
-  const citizenAppsQuery = useCitizenApplications(dossierPage, 50);
+  const citizenAppsQuery = useCitizenApplications(1, 50);
   // Danh sách "Hồ sơ của tôi": tải đủ hồ sơ (50 mỗi lần gọi), bảng tự phân trang
   const dossierListQuery = useCitizenApplicationsInfinite(50);
   const submitMutation = useSubmitApplicationMutation();
@@ -114,7 +113,7 @@ export function CitizenPage({ embedded = false, initialSection = 'dashboard' }: 
   const cancelApplicationMutation = useCancelApplicationMutation();
 
   // Lấy danh sách thủ tục công khai từ Catalog để chọn khi tạo hồ sơ
-  const proceduresQuery = usePublicProcedureList({ pageNumber: 1, pageSize: 50 });
+  const proceduresQuery = useAllPublicProcedures();
 
   // Lấy danh sách phường xã từ IAM
   const wardsQuery = useQuery({
@@ -134,7 +133,7 @@ export function CitizenPage({ embedded = false, initialSection = 'dashboard' }: 
   const [newWardCode, setNewWardCode] = useState('');
   const selectedProcedureQuery = usePublicProcedureDetail(selectedProcedureId);
   const availableProcedures = useMemo(() => {
-    const listed = proceduresQuery.data?.items ?? [];
+    const listed = proceduresQuery.data ?? [];
     const detail = selectedProcedureQuery.data;
     return detail && !listed.some(item => item.id === detail.id) ? [...listed, detail] : listed;
   }, [proceduresQuery.data, selectedProcedureQuery.data]);
@@ -176,6 +175,11 @@ export function CitizenPage({ embedded = false, initialSection = 'dashboard' }: 
     () => (dossierListQuery.data?.pages ?? []).flatMap(page => (page.items ?? []).map(mapSummaryDtoToCitizenDossier)),
     [dossierListQuery.data?.pages],
   );
+  // Trang đánh giá cần đủ hồ sơ để lọc; trang danh sách hồ sơ tự tải tiếp.
+  const { hasNextPage, isFetchingNextPage, isError: listFailed, fetchNextPage } = dossierListQuery;
+  useEffect(() => {
+    if (['feedback', 'qr_code'].includes(activeSection) && hasNextPage && !isFetchingNextPage && !listFailed) void fetchNextPage();
+  }, [activeSection, hasNextPage, isFetchingNextPage, listFailed, fetchNextPage]);
 
   // State Chi tiết hồ sơ đang chọn
   const [selectedDossierDetail, setSelectedDossierDetail] = useState<CitizenDossier | null>(null);
@@ -401,7 +405,6 @@ export function CitizenPage({ embedded = false, initialSection = 'dashboard' }: 
 
   function selectSection(id: CitizenSectionId) {
     setActiveSection(id);
-    setDossierPage(1);
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.set('section', id);
@@ -602,7 +605,7 @@ export function CitizenPage({ embedded = false, initialSection = 'dashboard' }: 
 
           {activeSection === 'qr_code' && (
             <CitizenQrCodeView
-              dossiers={dossiers}
+              dossiers={listedDossiers}
               onOpenDossierDetail={handleOpenDossierDetail}
               onSelectSection={selectSection}
               initialSelectedId={qrDossierId}
@@ -610,7 +613,7 @@ export function CitizenPage({ embedded = false, initialSection = 'dashboard' }: 
           )}
 
           {activeSection === 'feedback' && (
-            <CitizenFeedbackView page={dossierPage} total={citizenAppsQuery.data?.total ?? 0} onPageChange={setDossierPage} dossiers={dossiers} loading={citizenAppsQuery.isPending} error={citizenAppsQuery.isError} onRetry={() => void citizenAppsQuery.refetch()} onOpenFeedback={handleOpenFeedback} />
+            <CitizenFeedbackView dossiers={listedDossiers} loading={dossierListQuery.isPending} loadingMore={dossierListQuery.isFetchingNextPage} error={dossierListQuery.isError} onRetry={() => void dossierListQuery.refetch()} onOpenFeedback={handleOpenFeedback} />
           )}
 
           {activeSection === 'profile' && (

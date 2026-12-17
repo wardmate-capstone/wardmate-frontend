@@ -6,7 +6,8 @@ import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import axios from 'axios';
-import { Button, Modal } from '@/components/ui';
+import { Button, Modal, Pagination } from '@/components/ui';
+import { useClientPagination } from '@/hooks/useClientPagination';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { MAX_MONTHLY_SCHEDULE_SLOTS, workScheduleApi, type ScheduleRevision, type ScheduleSlot } from '@/lib/api/workSchedules';
 import { isHoursOnlyConflict, scheduleConflictText } from '@/lib/api/staffingError';
@@ -349,5 +350,6 @@ function DayEditor({ day, rows, official, all, data, officerId, name, onSave, on
 }
 function ScheduleHistory({ month, onClose }: { month: string; onClose: () => void }) {
   const query = useStaffQuery(['schedule-history', month], signal => workScheduleApi.history(month, signal));
-  return <Modal open title="Các lần công bố lịch" onOpenChange={v => !v && onClose()}><QueryState query={query} empty={!query.data?.length} /><div className="space-y-3">{query.data?.map(r => <article key={r.id} className="staff-card"><h3>{r.status === 'BASELINE' ? 'Dữ liệu ban đầu' : 'Lịch đã công bố'}</h3><p>{r.reason}</p><p>{r.slots.length} ca{r.publishedAtUtc ? ` · ${formatDateTime(r.publishedAtUtc)}` : ''}</p></article>)}</div></Modal>;
+  const pager = useClientPagination(query.data ?? [], 5);
+  return <Modal open title="Các lần công bố lịch" onOpenChange={v => !v && onClose()}><QueryState query={query} empty={!query.data?.length} /><div className="space-y-3">{pager.pageItems.map(r => <article key={r.id} className="staff-card"><h3>{r.status === 'BASELINE' ? 'Dữ liệu ban đầu' : 'Lịch đã công bố'}</h3><p>{r.reason}</p><p>{r.slots.length} ca{r.publishedAtUtc ? ` · ${formatDateTime(r.publishedAtUtc)}` : ''}</p></article>)}{pager.paged && <Pagination page={pager.page} total={pager.total} pageSize={pager.pageSize} onPageChange={pager.setPage} unit="lần" label="Phân trang lần công bố" />}</div></Modal>;
 }

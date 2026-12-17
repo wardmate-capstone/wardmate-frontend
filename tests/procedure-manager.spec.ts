@@ -1,3 +1,4 @@
+import { pickOption } from './fixtures/listSelect';
 import { test, expect } from '@playwright/test';
 import { mockWorkspaceAuth } from './fixtures/auth';
 import { mockCatalog, catalogReply, procedureId, draftId, savedRevision, sampleProcedure } from './fixtures/procedures';
@@ -335,7 +336,7 @@ test('manager create sends full reviewed form without invented defaults', async 
   const dialog = page.getByRole('main');
   await expect(dialog.getByLabel('Mã thủ tục', { exact: true })).toHaveValue('');
   for (const [label, value] of [['Mã thủ tục', 'TEST-NEW'], ['Tên thủ tục', 'Thủ tục mới từ API'], ['Cấp thực hiện', 'Cấp Xã'], ['Đối tượng thực hiện', 'Công dân'], ['Tóm tắt lệ phí', 'Theo quy định'], ['Tóm tắt thời hạn', 'Theo quy định']]) await dialog.getByLabel(label, { exact: true }).fill(value);
-  await dialog.getByLabel('Danh mục', { exact: true }).selectOption('1');
+  await pickOption(dialog.getByLabel('Danh mục', { exact: true }), 'Hộ tịch');
   await dialog.getByRole('checkbox', { name: /xác nhận công khai/ }).check();
   await dialog.getByRole('button', { name: 'Tạo và công khai' }).click();
   await expect(page).toHaveURL(/\/procedure-manager\?section=procedures$/);
@@ -531,7 +532,7 @@ test('WF-CASE-01: giấy tờ chung, trường hợp (accordion), đổi mã, x�
   const dialog = page.getByRole('main');
   await dialog.getByLabel('Mã thủ tục', { exact: true }).fill('TEST-CASES');
   await dialog.getByLabel('Tên thủ tục', { exact: true }).fill('Thủ tục nhiều trường hợp');
-  await dialog.getByLabel('Danh mục', { exact: true }).selectOption('1');
+  await pickOption(dialog.getByLabel('Danh mục', { exact: true }), 'Hộ tịch');
   await dialog.getByRole('button', { name: /Thành phần hồ sơ/ }).first().click();
 
   await dialog.getByRole('button', { name: 'Thêm giấy tờ chung' }).click();

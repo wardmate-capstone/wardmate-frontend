@@ -5,8 +5,9 @@ import {
   Plus,
   Trash,
 } from '@phosphor-icons/react';
-import { Button, TableSkeletonRows, ConfirmDeleteModal, RefreshButton, SearchInput, Select } from '@/components/ui';
+import { Button, TableSkeletonRows, ConfirmDeleteModal, LIST_SEARCH_THRESHOLD, ListSelect, RefreshButton, SearchInput, Select } from '@/components/ui';
 import { Modal } from '@/components/ui/Modal';
+import { matchesSearch } from '@/lib/utils';
 import { getInitials } from '@/hooks/useUserProfile';
 import { toast } from '@/components/ui/Toast';
 import { createFrontDeskAccount, authErrorMessage } from '@/lib/api';
@@ -102,6 +103,8 @@ export const ManagerProfilesView: React.FC<ManagerProfilesViewProps> = ({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [categoryProfile, setCategoryProfile] = useState<ManagerProfileItem>();
   const [selectedCategories, setSelectedCategories] = useState<number[]>([]);
+  const [categorySearch, setCategorySearch] = useState('');
+  const shownCategories = categories.filter((category) => matchesSearch(categorySearch, category.categoryName));
   const [categorySubmitting, setCategorySubmitting] = useState(false);
   const [accountToToggle, setAccountToToggle] = useState<ManagerProfileItem | null>(null);
   const [togglingBusy, setTogglingBusy] = useState(false);
@@ -187,16 +190,23 @@ export const ManagerProfilesView: React.FC<ManagerProfilesViewProps> = ({
         </form>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Select
-            value={assignedCategory ?? ''}
-            onChange={(e) => onAssignedCategoryChange(e.target.value ? Number(e.target.value) : undefined)}
-            aria-label="Lọc theo lĩnh vực phụ trách"
-          >
-            <option value="">Tất cả lĩnh vực</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>{category.categoryName}</option>
-            ))}
-          </Select>
+          <div className="w-56">
+            <ListSelect
+              id="profile-filter-category"
+              ariaLabel="Lọc theo lĩnh vực phụ trách"
+              floating
+              value={assignedCategory ? String(assignedCategory) : ''}
+              onChange={(value) => onAssignedCategoryChange(value ? Number(value) : undefined)}
+              placeholder="Tất cả lĩnh vực"
+              searchable={categories.length > LIST_SEARCH_THRESHOLD}
+              searchPlaceholder="Tìm lĩnh vực…"
+              className="min-h-11 rounded-lg border-slate-200 py-2 text-xs font-semibold text-slate-700 [&>span]:truncate"
+              options={[
+                { value: '', label: 'Tất cả lĩnh vực' },
+                ...categories.map((category) => ({ value: String(category.id), label: category.categoryName })),
+              ]}
+            />
+          </div>
 
           <Select
             value={statusFilter}
@@ -303,7 +313,7 @@ export const ManagerProfilesView: React.FC<ManagerProfilesViewProps> = ({
                       type="button"
                       className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-red-900 transition-colors"
                       onClick={() => {
-                        setCategoryProfile(item);
+                        setCategorySearch(''); setCategoryProfile(item);
                         setSelectedCategories(item.assignedCategories ?? []);
                       }}
                     >
@@ -397,8 +407,20 @@ export const ManagerProfilesView: React.FC<ManagerProfilesViewProps> = ({
           </button>
         </>}
       >
-        <div className="grid gap-2 sm:grid-cols-2">
-          {categories.map((category) => (
+        {categories.length > LIST_SEARCH_THRESHOLD && (
+          <SearchInput
+            containerClassName="mb-3"
+            aria-label="Tìm lĩnh vực"
+            placeholder="Tìm lĩnh vực…"
+            value={categorySearch}
+            onChange={(event) => setCategorySearch(event.target.value)}
+            onClear={() => setCategorySearch('')}
+          />
+        )}
+        {categories.length > 0 && <p className="mb-2 text-xs font-medium text-slate-600" aria-live="polite">Đã chọn {selectedCategories.length}/{categories.length} lĩnh vực</p>}
+        {categories.length > 0 && !shownCategories.length && <p className="text-sm text-slate-500">Không tìm thấy lĩnh vực phù hợp.</p>}
+        <div className="grid max-h-80 gap-2 overflow-y-auto sm:grid-cols-2">
+          {shownCategories.map((category) => (
             <label key={category.id} className="flex min-h-11 items-center gap-3 rounded-lg border border-slate-200 px-3 py-2 text-sm">
               <input
                 type="checkbox"

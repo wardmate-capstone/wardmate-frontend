@@ -1,3 +1,4 @@
+import { pickOption } from './fixtures/listSelect';
 import { expect, test } from '@playwright/test';
 import { authReply, mockWorkspaceAuth } from './fixtures/auth';
 import { mockCatalog, procedureId } from './fixtures/procedures';
@@ -93,7 +94,7 @@ test('chat mobile: chọn phường thật, giữ câu hỏi khi lỗi và xử 
   await trigger.click();
   await page.getByRole('textbox', { name: 'Câu hỏi cho trợ lý' }).fill('Tôi cần chuẩn bị gì?');
   await expect(page.getByRole('button', { name: 'Gửi tin nhắn' })).toBeDisabled();
-  await page.getByLabel('Phường/xã cần tư vấn').selectOption('WARD_B');
+  await pickOption(page.getByLabel('Phường/xã cần tư vấn'), 'Phường kiểm thử B');
   await page.getByRole('button', { name: 'Gửi tin nhắn' }).click();
   await expect(page.getByRole('textbox', { name: 'Câu hỏi cho trợ lý' })).toHaveValue('Tôi cần chuẩn bị gì?');
   await page.getByRole('button', { name: 'Gửi tin nhắn' }).click();

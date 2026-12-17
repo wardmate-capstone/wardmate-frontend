@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { DownloadSimple, FileDoc } from '@phosphor-icons/react';
-import { Button, Modal } from '@/components/ui';
+import { Button, Modal, Pagination } from '@/components/ui';
+import { useClientPagination } from '@/hooks/useClientPagination';
 import { downloadBlob } from '@/lib/api/documentForms';
 import { leaveFormError } from '@/lib/api/staffingError';
 import { leaveTemplateFileError, MAX_LEAVE_TEMPLATE_BYTES, workScheduleApi } from '@/lib/api/workSchedules';
@@ -18,6 +19,7 @@ function fileSize(bytes: number) {
 
 export function LeaveTemplatesDialog({ onClose }: { onClose: () => void }) {
   const history = useStaffQuery(['ward-leave-templates'], workScheduleApi.wardTemplates);
+  const historyPager = useClientPagination(history.data ?? [], 5);
   const current = useStaffQuery(['leave-template'], workScheduleApi.template);
   const capabilities = useStaffQuery(['capabilities'], workScheduleApi.capabilities);
   const operation = useStaffOperation(undefined, leaveFormError, 'Đã cập nhật mẫu đơn nghỉ phép.');
@@ -120,7 +122,7 @@ export function LeaveTemplatesDialog({ onClose }: { onClose: () => void }) {
           <QueryState query={history} describeError={leaveFormError} />
           {history.isSuccess && !history.data.length && <p role="status" className="text-sm text-slate-600">Phường chưa tải mẫu Word nào lên.</p>}
           {history.isSuccess && history.data.length > 0 && <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200">
-            {history.data.map(item => (
+            {historyPager.pageItems.map(item => (
               <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -135,6 +137,7 @@ export function LeaveTemplatesDialog({ onClose }: { onClose: () => void }) {
               </li>
             ))}
           </ul>}
+          {historyPager.paged && <Pagination page={historyPager.page} total={historyPager.total} pageSize={historyPager.pageSize} onPageChange={historyPager.setPage} unit="mẫu" label="Phân trang mẫu đơn" />}
           {downloadError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">{downloadError}</p>}
         </section>
       </div>

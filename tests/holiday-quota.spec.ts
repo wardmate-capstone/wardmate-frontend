@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
-import { pickOfficer } from './fixtures/officerSelect';
+import { pickOption } from './fixtures/listSelect';
 import { authReply, mockWorkspaceAuth } from './fixtures/auth';
 import { addScheduledTestShift, mockWorkSchedules, scheduleIds as ids } from './fixtures/workSchedules';
 
@@ -395,7 +395,7 @@ test('Chặn ca qua nửa đêm giao ngày lễ và cho gửi ca kết thúc đ�
 test('Lịch tháng: tối đa 2 ca/ngày khi đặt giờ, conflict DAILY_SHIFT_LIMIT_EXCEEDED hiện đúng cán bộ và ngày', async ({ page }) => {
   const state = await mockWorkSchedules(page, true);
   await page.goto('/manager?section=shifts&view=month');
-  await pickOfficer(page.getByLabel('1. Chọn cán bộ'), 'Cán bộ kiểm thử');
+  await pickOption(page.getByLabel('1. Chọn cán bộ'), 'Cán bộ kiểm thử');
   await page.getByRole('button', { name: /^Ngày 10\/11\/2026/ }).click();
   const editor = page.getByRole('dialog', { name: 'Giờ làm ngày 10/11/2026' });
   await expect(editor.getByRole('button', { name: 'Thêm ca trong ngày' })).toBeDisabled();
@@ -409,13 +409,13 @@ test('Lịch tháng: tối đa 2 ca/ngày khi đặt giờ, conflict DAILY_SHIFT
 test('Giờ tuần: dòng thứ 3 cùng cán bộ cùng ngày bị chặn trước khi gửi', async ({ page }) => {
   const state = await mockWorkSchedules(page, true);
   await page.goto('/manager?section=shifts&view=month');
-  await pickOfficer(page.getByRole('combobox', { name: '1. Chọn cán bộ', exact: true }), 'Cán bộ kiểm thử');
+  await pickOption(page.getByRole('combobox', { name: '1. Chọn cán bộ', exact: true }), 'Cán bộ kiểm thử');
   await page.getByText('Tiện ích xếp lịch', { exact: true }).click();
   await page.getByRole('button', { name: 'Thiết lập giờ tuần', exact: true }).click();
   const week = page.getByRole('dialog', { name: 'Giờ làm lặp lại hằng tuần', exact: true });
   for (let i = 0; i < 3; i++) {
     await week.getByRole('button', { name: 'Thêm giờ làm', exact: true }).click();
-    await pickOfficer(week.getByRole('combobox', { name: 'Cán bộ', exact: true }).nth(i), 'Cán bộ kiểm thử');
+    await pickOption(week.getByRole('combobox', { name: 'Cán bộ', exact: true }).nth(i), 'Cán bộ kiểm thử');
   }
   await expect(week.getByRole('alert').filter({ hasText: 'Mỗi cán bộ chỉ được tối đa 2 ca mỗi ngày' })).toContainText('Cán bộ kiểm thử');
   await week.getByRole('button', { name: 'Lưu thiết lập', exact: true }).click();
@@ -432,7 +432,7 @@ test('Thống kê: approvedDays thập phân hiển thị 0,5 và 1,5, không l�
   const summary = page.getByRole('region', { name: 'Tổng hợp nghỉ phép tháng 11/2026' });
   await expect(summary.getByText('1,5', { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('table', { name: /Thống kê nghỉ phép theo cán bộ/ })).toHaveCount(0);
-  await pickOfficer(page.getByRole('combobox', { name: 'Cán bộ', exact: true }), 'Cán bộ kiểm thử');
+  await pickOption(page.getByRole('combobox', { name: 'Cán bộ', exact: true }), 'Cán bộ kiểm thử');
   await expect(summary.getByText('0,5', { exact: true })).toBeVisible();
 });
 

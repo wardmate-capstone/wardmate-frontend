@@ -1,8 +1,9 @@
 import { useCallback, useRef, useState } from 'react';
 import { formatDateTime } from '@/lib/dateFormat';
-import { Modal, Button, Input, ListSkeleton, EmptyState } from '@/components/ui';
+import { Modal, Button, Input, Pagination, ListSkeleton, EmptyState } from '@/components/ui';
 import { ProcedureFeedback } from '@/components/ui/ProcedureFeedback';
 import { useProcedureQuery } from '@/hooks/useProcedureQuery';
+import { useClientPagination } from '@/hooks/useClientPagination';
 import { procedureApi, procedureError, type Category, type ProcedureSummary, type ProcedureVersion } from '@/lib/api/procedures';
 import { ProcedureApiEditor } from './ProcedureApiEditor';
 import { PdfSource } from './ProcedureDraftWorkspace';
@@ -30,6 +31,8 @@ export function ProcedureVersionsModal({ procedure, categories, onClose, onChang
       [procedure]
     )
   );
+  // Mỗi phiên bản chứa trọn nội dung thủ tục nên chỉ dựng 5 bản một trang.
+  const versionPager = useClientPagination(versions.data ?? [], 5, procedure?.id);
 
   return (
     <Modal
@@ -50,7 +53,7 @@ export function ProcedureVersionsModal({ procedure, categories, onClose, onChang
           <EmptyState title="Chưa có phiên bản." />
         )}
 
-        {procedure && versions.data?.map((version) => (
+        {procedure && versionPager.pageItems.map((version) => (
           <details key={version.id} className="rounded-xl border border-slate-200 bg-white p-4 transition-all">
             <summary className="cursor-pointer font-semibold text-slate-900 select-none">
               Phiên bản {version.versionNumber} · {version.decisionNumber ? `QĐ: ${version.decisionNumber}` : 'Chưa có số quyết định'} · Ngày hiệu lực: {version.effectiveDate}
@@ -72,6 +75,7 @@ export function ProcedureVersionsModal({ procedure, categories, onClose, onChang
             </div>
           </details>
         ))}
+        {versionPager.paged && <Pagination page={versionPager.page} total={versionPager.total} pageSize={versionPager.pageSize} onPageChange={versionPager.setPage} unit="phiên bản" label="Phân trang phiên bản" />}
       </div>
       <Modal open={!readOnly && !!rollback} onOpenChange={open => { if (!open && !busy) setRollback(undefined); }} title={`Khôi phục phiên bản ${rollback?.versionNumber ?? ''}`} description="Nội dung của phiên bản này sẽ được khôi phục thành bản mới. Các phiên bản cũ vẫn được giữ lại." footer={<Button loading={busy} onClick={async () => { if (readOnly || lock.current || !procedure || !rollback) return; lock.current = true; setBusy(true); setError(''); try { if (!reason.trim() || !decisionNumber.trim() || !effectiveDate) throw new Error('Nhập đủ lý do, số quyết định và ngày hiệu lực.'); await procedureApi.rollback(procedure.id, rollback.versionNumber, { reason: reason.trim(), decisionNumber: decisionNumber.trim(), effectiveDate }); setRollback(undefined); versions.refresh(); onChanged(); toast.success('Đã khôi phục nội dung và tạo phiên bản mới.'); } catch (e) { setError(procedureError(e)); } finally { setBusy(false); lock.current = false; } }}>Xác nhận khôi phục</Button>}>
         <ProcedureFeedback error={error} /><div className="space-y-4"><Input label="Lý do khôi phục" value={reason} disabled={busy} onChange={e => setReason(e.target.value)} /><Input label="Số quyết định" value={decisionNumber} disabled={busy} onChange={e => setDecisionNumber(e.target.value)} /><Input label="Ngày hiệu lực" type="date" value={effectiveDate} disabled={busy} onChange={e => setEffectiveDate(e.target.value)} /></div>
