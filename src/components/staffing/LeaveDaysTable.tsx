@@ -52,7 +52,9 @@ export async function loadLeaveDays(year: number, month: number | undefined, off
   const inScope = (id: string) => !officerId || id.toLowerCase() === officerId.toLowerCase();
   const leaves = new Map(batches.flatMap(([items]) => items.filter(leave => inScope(leave.officerId))
     .map(leave => [leave.id.toLowerCase(), leave])));
-  const shifts = new Map(batches.flatMap(([, items]) => items.filter(shift => inScope(shift.officerId) && !shift.cancelledAtUtc)
+  // Ca bị hủy do đơn nghỉ đã duyệt vẫn là giờ làm được nghỉ.
+  const cancelledByLeave = (id?: string | null) => Boolean(id) && leaves.get(id!.toLowerCase())?.status === 'APPROVED';
+  const shifts = new Map(batches.flatMap(([, items]) => items.filter(shift => inScope(shift.officerId) && (!shift.cancelledAtUtc || cancelledByLeave(shift.cancelledByLeaveId)))
     .map(shift => [shift.id.toLowerCase(), { officerId: shift.officerId, ...interval(shift.startsAtUtc, shift.endsAtUtc) }])));
   const approved = new Map([...leaves].filter(([, leave]) => leave.status === 'APPROVED')
     .map(([id, leave]) => [id, { officerId: leave.officerId, ...interval(leave.startsAtUtc, leave.endsAtUtc) }]));

@@ -2,9 +2,10 @@ import { Warning } from '@phosphor-icons/react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Skeleton } from '@/components/ui';
 import { formatDays, leaveQuotasApi } from '@/lib/api/leaveQuotas';
+import { NO_SHIFT_IN_LEAVE } from '@/lib/api/staffingError';
 import { addCalendarDays } from '@/lib/calendarRules';
 import { estimateLeaveDays, loadLeaveQuotaSchedule } from '@/lib/leaveDayEstimate';
-import { calendarDate, scheduleDay } from '@/lib/scheduleCalendar';
+import { scheduleDay } from '@/lib/scheduleCalendar';
 import { vietnamLocal } from '@/lib/staffingValidation';
 import { useStaffAccess, useStaffQuery } from './shared';
 
@@ -75,11 +76,11 @@ export function useLeaveQuotaAssessment({ startsAt, endsAt }: QuotaPeriod, decid
     && (withPending ? row.approved + row.pending + row.requested : row.approved + row.alone) > row.limit;
   const exceeds = (row: (typeof monthly)[number]) => over(row, !approval);
   const missing = requireActiveShift && scheduleReady && schedule.data
-    ? estimateLeaveDays(new Date(start).toISOString(), new Date(end).toISOString(), schedule.data.activeShifts).days.find(day => day.covered === 0)
-    : undefined;
+    ? estimateLeaveDays(new Date(start).toISOString(), new Date(end).toISOString(), schedule.data.activeShifts).days.every(day => day.covered === 0)
+    : false;
   // Chỉ vượt khi cộng phần đang chờ: cán bộ vẫn bị chặn (BE tính cả đơn chờ) nhưng cần biết nguyên nhân.
   const pendingOnly = !approval && ![...monthly, ...yearly].some(row => over(row, false));
-  const warning = missing ? `Ngày ${calendarDate(missing.date)} chưa có ca làm trong khoảng nghỉ.`
+  const warning = missing ? NO_SHIFT_IN_LEAVE
     : (yearly.some(exceeds) || monthly.some(exceeds)) && pendingOnly ? 'Không đủ hạn mức do còn đơn đang chờ duyệt.'
     : yearly.some(exceeds) ? 'Không đủ hạn mức nghỉ phép trong năm.'
     : monthly.some(exceeds) ? 'Không đủ hạn mức nghỉ phép trong tháng.' : undefined;

@@ -333,76 +333,31 @@ const newYearClosure = {
   cancelled: false, cancelledBy: null, cancelledAtUtc: null, cancellationReason: null,
 };
 
-test('Chặn tạo đơn Word và đơn không Word khi chọn Tết Dương lịch 2027', async ({ page }) => {
+// SCHEDULE-GAPS-1216 (WF-WS-11): ngày lễ không có ca thì không xin nghỉ riêng, nhưng được nằm giữa khoảng nghỉ có ca.
+test('Nghỉ riêng ngày lễ không có ca bị chặn, nghỉ nhiều ngày đi qua ngày lễ được gửi', async ({ page }) => {
   test.setTimeout(90000);
   const state = await mockWorkSchedules(page);
   addScheduledTestShift(state, '2027-01-02');
   state.wordRequired = false;
-  await page.route('**/api/v1/staffing/closures?*', route => {
-    if (route.request().method() === 'OPTIONS') return authReply(route, { status: 204 });
-    const dates = new URL(route.request().url()).searchParams;
-    const inRange = (dates.get('from') ?? '') <= newYearClosure.date && (dates.get('to') ?? '') >= newYearClosure.date;
-    return authReply(route, { json: inRange ? [newYearClosure] : [] });
-  });
+  await page.route('**/api/v1/staffing/closures?*', route => authReply(route, { json: [newYearClosure] }));
   await page.goto('/officer?section=leaves');
   await page.getByRole('button', { name: 'Tạo đơn nghỉ phép' }).first().click();
   const form = page.getByRole('dialog', { name: 'Tạo đơn xin nghỉ', exact: true });
-  const reason = form.getByLabel('Lý do nghỉ', { exact: true });
-  const warning = form.getByText(/Ngày 01\/01\/2027 là ngày nghỉ/);
-  await reason.fill('Việc gia đình');
-  await form.getByLabel('Ngày nghỉ', { exact: true }).fill('2027-01-01');
-  await expect(warning).toBeVisible();
-  await expect(form.getByRole('button', { name: 'Tạo nháp Word', exact: true })).toBeDisabled();
+  const warning = form.getByText('Khoảng nghỉ không có ca làm nào của bạn.');
+  await form.getByLabel('Lý do nghỉ', { exact: true }).fill('Việc gia đình');
   await form.getByRole('checkbox', { name: 'Soạn đơn Word trực tiếp' }).uncheck();
   const submit = form.getByRole('button', { name: 'Gửi đơn không kèm Word' });
+  await form.getByLabel('Ngày nghỉ', { exact: true }).fill('2027-01-01');
+  await expect(warning).toBeVisible();
   await expect(submit).toBeDisabled();
-  await form.locator('form').evaluate((element: HTMLFormElement) => element.requestSubmit());
-  await expect(reason).toBeEnabled();
-  await expect(form.getByRole('region', { name: 'Hạn mức nghỉ phép dự kiến' })).toHaveCount(0);
 
   await form.getByRole('radio', { name: 'Nghỉ nhiều ngày', exact: true }).check();
   await form.getByLabel('Từ ngày', { exact: true }).fill('2026-12-31');
   await form.getByLabel('Đến ngày', { exact: true }).fill('2027-01-02');
-  await expect(warning).toBeVisible();
-  await expect(submit).toBeDisabled();
-  expect(state.requests.filter(r => r.method === 'POST')).toHaveLength(0);
-  await form.getByLabel('Từ ngày', { exact: true }).fill('2027-01-02');
+  await expect(warning).toHaveCount(0);
   await expect(submit).toBeEnabled();
-  await expect(reason).toHaveValue('Việc gia đình');
   await submit.click();
   await expect.poll(() => state.requests.filter(r => r.method === 'POST' && r.path.endsWith('/leaves'))).toHaveLength(1);
-});
-
-test('Giữ khóa tạo đơn khi lỗi tải lịch hoặc lịch có ngày nghỉ mới ngay lúc gửi', async ({ page }) => {
-  test.setTimeout(90000);
-  const state = await mockWorkSchedules(page);
-  addScheduledTestShift(state, '2027-01-01');
-  let calendar: 'error' | 'cancelled' | 'active' = 'error';
-  await page.route('**/api/v1/staffing/closures?*', route => {
-    if (route.request().method() === 'OPTIONS') return authReply(route, { status: 204 });
-    const dates = new URL(route.request().url()).searchParams;
-    if (dates.get('from') !== '2027-01-01') return authReply(route, { json: [] });
-    if (calendar === 'error') return authReply(route, { status: 503, json: {} });
-    return authReply(route, { json: [{ ...newYearClosure, cancelled: calendar === 'cancelled' }] });
-  });
-  await page.goto('/officer?section=leaves');
-  await page.getByRole('button', { name: 'Tạo đơn nghỉ phép' }).first().click();
-  const form = page.getByRole('dialog', { name: 'Tạo đơn xin nghỉ', exact: true });
-  await form.getByLabel('Lý do nghỉ', { exact: true }).fill('Việc gia đình');
-  await form.getByLabel('Ngày nghỉ', { exact: true }).fill('2027-01-01');
-  const submit = form.getByRole('button', { name: 'Tạo nháp Word' });
-  await expect(form.getByRole('alert')).toContainText('Chưa kiểm tra được lịch nghỉ.');
-  await expect(submit).toBeDisabled();
-  calendar = 'cancelled';
-  await form.getByRole('button', { name: 'Thử lại', exact: true }).click();
-  await expect(submit).toBeEnabled();
-
-  calendar = 'active';
-  await submit.click();
-  await expect(form.getByRole('alert')).toContainText('Ngày 01/01/2027 là ngày nghỉ');
-  await expect(submit).toBeDisabled();
-  await expect(form.getByLabel('Lý do nghỉ', { exact: true })).toHaveValue('Việc gia đình');
-  expect(state.requests.filter(r => r.method === 'POST')).toHaveLength(0);
 });
 
 test('Chặn ca qua nửa đêm giao ngày lễ và cho gửi ca kết thúc đúng nửa đêm', async ({ page }) => {
@@ -507,5 +462,14 @@ test('Tạo đơn qua hai năm dùng đúng số dư từng kỳ và phân biệ
   expect(periods).toEqual(new Set(['2026/12', '2027/1']));
   await form.getByRole('radio', { name: 'Nghỉ 1 ngày', exact: true }).check();
   await form.getByLabel('Ngày nghỉ', { exact: true }).fill('2026-11-09');
-  await expect(preview.getByRole('alert')).toHaveText('Ngày 09/11/2026 chưa có ca làm trong khoảng nghỉ.');
+  await expect(preview.getByRole('alert')).toHaveText('Khoảng nghỉ không có ca làm nào của bạn.');
+  // SCHEDULE-GAPS-1216: ngày không ca ở giữa được bỏ qua; nghỉ cả ngày hôm nay chuyển sang nghỉ theo ca.
+  await form.getByRole('radio', { name: 'Nghỉ nhiều ngày', exact: true }).check();
+  await form.getByLabel('Từ ngày', { exact: true }).fill('2026-12-28');
+  await form.getByLabel('Đến ngày', { exact: true }).fill('2026-12-31');
+  await expect(preview).toContainText('Tính vào hạn mức: 1 ngày');
+  await expect(preview.getByRole('alert')).toHaveCount(0);
+  await form.getByRole('radio', { name: 'Nghỉ 1 ngày', exact: true }).check();
+  await form.getByLabel('Ngày nghỉ', { exact: true }).fill('2026-11-06');
+  await expect(form.getByRole('alert')).toContainText('Nghỉ theo ca');
 });

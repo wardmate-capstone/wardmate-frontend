@@ -6,7 +6,7 @@ import { Badge, Button, ErrorAlert, Modal, formSelectClass } from '@/components/
 import { workScheduleApi, type BulkScheduleInput } from '@/lib/api/workSchedules';
 import { staffingErrorCode } from '@/lib/api/staffingError';
 import { DEFAULT_SHIFTS } from '@/lib/defaultStaffSchedule';
-import { clockMinutes, formatMinutes, MIN_DAILY_MINUTES } from '@/lib/scheduleHours';
+import { clockMinutes, formatMinutes, MAX_DAILY_MINUTES } from '@/lib/scheduleHours';
 import { fieldClass, useStaffAccess } from './shared';
 
 type Officer = { id: string; label: string };
@@ -37,7 +37,7 @@ function validateHours(config: WorkingHours) {
     shifts[1].start = 'Hai ca không được chồng giờ.';
   }
   const minutes = durations[0] + durations[1];
-  const total = durations.every(Boolean) && minutes < MIN_DAILY_MINUTES ? 'Tổng hai ca phải đủ ít nhất 8 giờ.' : '';
+  const total = durations.every(Boolean) && minutes > MAX_DAILY_MINUTES ? 'Tổng hai ca không được vượt quá 8 giờ.' : '';
   const days = config.daysOfWeek.length ? '' : 'Chọn ít nhất một ngày làm việc.';
   return { days, shifts, total, minutes, valid: !days && !total && shifts.every(shift => !shift.start && !shift.end) };
 }

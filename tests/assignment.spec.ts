@@ -84,6 +84,25 @@ test.describe('Cán bộ: hàng đợi theo lĩnh vực', () => {
   });
 });
 
+// WORK-HOURS-CLAIM-1216 (WF-WS-13)
+test('Cán bộ ngoài ca bấm Nhận xử lý: báo đúng lý do, không tự gửi lại, hồ sơ vẫn trong danh sách', async ({ page }) => {
+  await mockWorkspaceAuth(page, ['FRONT_DESK_OFFICER'], ['iam.profile.read', 'workflow.queue.read', 'workflow.read', 'workflow.assign']);
+  await mockOfficerList(page, () => [summary('aaaaaaaa-0000-4000-8000-000000000005', 'HS-NGOAI-CA')]);
+  let attempts = 0;
+  await page.route('**/api/v1/officer/applications/*/assign', route => {
+    if (route.request().method() !== 'OPTIONS') attempts++;
+    return authReply(route, { status: 409, json: { title: 'Conflict', code: 'application.no_active_shift' } });
+  });
+  await page.goto('/officer');
+  await page.getByRole('button', { name: 'Tất cả hồ sơ', exact: true }).click();
+  await page.getByRole('tab', { name: 'Toàn phường' }).click();
+  const row = page.getByRole('row').filter({ hasText: 'HS-NGOAI-CA' });
+  await row.getByRole('button', { name: 'Nhận xử lý' }).click();
+  await expect(page.getByText('Chỉ nhận hồ sơ mới trong ca làm việc.')).toBeVisible();
+  await expect(row).toBeVisible();
+  expect(attempts).toBe(1);
+});
+
 test('Cán bộ: trả hồ sơ về hàng đợi cần lý do 5–500 ký tự', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockDocumentWorkflow(page, 'officer', 'UNDER_REVIEW');
@@ -119,6 +138,7 @@ test.describe('Manager: giám sát, giao/chuyển và lịch sử phân công', 
       'iam.profile.read', 'iam.profile.write', 'iam.accounts.read', 'iam.accounts.manage', 'iam.wards.read',
       'workflow.queue.read', 'workflow.read', 'workflow.dispatch.read', 'workflow.dispatch.write',
     ]);
+    await page.route('**/api/v1/manager/applications/stranded', route => authReply(route, { json: [] }));
   });
 
   test('điều phối hồ sơ: lý do bắt buộc, gửi assignmentVersion và báo xung đột 409', async ({ page }) => {
@@ -151,6 +171,32 @@ test.describe('Manager: giám sát, giao/chuyển và lịch sử phân công', 
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0]).toEqual({ officerId: OFFICER_A, reason: 'Đúng lĩnh vực phụ trách', expectedAssignmentVersion: 3 });
     await expect(modal.getByRole('alert')).toContainText('kiểm tra dữ liệu mới nhất');
+  });
+
+  test('điều phối cho cán bộ vừa hết ca: chọn lại ngay trong hộp thoại', async ({ page }) => {
+    const id = 'aaaaaaaa-0000-4000-8000-000000000006';
+    await page.route('**/api/v1/manager/applications?*', route => authReply(route, { json: { items: [summary(id, 'HS-HET-CA', { assignmentVersion: 1 })], page: 1, pageSize: 10, total: 1 } }));
+    let offShift = false;
+    await page.route(`**/api/v1/manager/applications/${id}/assignment-candidates`, route => authReply(route, { json: [
+      { officerId: OFFICER_A, fullName: 'Nguyễn Văn An', eligible: !offShift, activeApplicationCount: 0, blockingReasons: offShift ? ['NO_ACTIVE_SHIFT'] : [] },
+      { officerId: OFFICER_B, fullName: 'Trần Thị Bình', eligible: true, activeApplicationCount: 0, blockingReasons: [] },
+    ] }));
+    await page.route(`**/api/v1/manager/applications/${id}/assignments`, route => {
+      if (route.request().method() === 'OPTIONS') return authReply(route, { status: 204 });
+      offShift = true;
+      return authReply(route, { status: 422, json: { title: 'Unprocessable', code: 'dispatch.officer_unavailable' } });
+    });
+    await page.goto('/manager?section=dispatch');
+    await page.getByRole('row').filter({ hasText: 'HS-HET-CA' }).getByRole('button', { name: 'Phân công', exact: true }).click();
+    const modal = page.getByRole('dialog', { name: 'Phân công cán bộ' });
+    await modal.getByRole('combobox').click();
+    await modal.getByRole('option', { name: /Nguyễn Văn An/ }).click();
+    await modal.getByLabel('Lý do phân công').fill('Đúng lĩnh vực phụ trách');
+    await modal.getByRole('button', { name: 'Xác nhận' }).click();
+    await expect(modal.getByRole('alert').filter({ hasText: 'hiện không trong ca làm việc' })).toBeVisible();
+    await modal.getByRole('combobox').click();
+    await modal.getByRole('option', { name: /Trần Thị Bình/ }).click();
+    await expect(modal.getByRole('button', { name: 'Xác nhận' })).toBeEnabled();
   });
 
   test('giám sát hồ sơ ẩn nút giao và chuyển cán bộ, vẫn xem được lịch sử phân công', async ({ page }) => {

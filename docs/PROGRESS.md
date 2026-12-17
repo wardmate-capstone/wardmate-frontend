@@ -1,5 +1,28 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-ASSIGN-GAPS-1216 — Hồ sơ kẹt ở cán bộ không còn xử lý được | 2026-12-17 (Asia/Saigon)
+
+- Theo handoff BE `fe-handoff-2026-12-16-stranded-assignments.md` (ASSIGN-GAPS-1216). Chỉ web, màn Điều phối của Quản lý; không sửa BE.
+- `StrandedApplications.tsx`: có hồ sơ kẹt thì hiện một dòng cảnh báo, bấm "Xem và xử lý" mới mở bảng. Chọn tối đa 50 hồ sơ, nhập lý do 5–500 ký tự rồi gỡ về hàng chờ. Không có hồ sơ kẹt thì không hiện gì.
+- Hồ sơ bị bỏ qua được liệt kê kèm lý do. Mọi dòng có nút "Chuyển cán bộ" dùng hộp thoại chuyển có sẵn; dòng "Giấy tờ sẵn sàng" khóa ô chọn vì BE không cho gỡ (`USE_TRANSFER`).
+- `503 dispatch.dependency_unavailable`: giữ lý do đã nhập, cho gửi lại ngay (BE kiểm tra cán bộ trước khi ghi). Người chỉ có quyền xem không thấy ô chọn và nút gỡ.
+- API: `GET /api/v1/manager/applications/stranded`, `POST /api/v1/manager/applications/stranded/release`.
+- Hướng dẫn test: `docs/STRANDED_APPLICATIONS_UI_TEST_GUIDE_2026-12-17.md`.
+- Kiểm tra: typecheck, ESLint (phần đã sửa), build đạt; Playwright (mock) `dispatch-stranded` (mới) và `dispatch-order` đạt; `assignment` đạt 7/9, 2 ca lỗi là tab mặc định và lịch sử xử lý của cán bộ, đã lỗi từ trước. Chưa thử với BE thật.
+
+## FE-WORK-HOURS-CLAIM-1216 — Giờ làm, nhận hồ sơ trong ca, ngày lễ và nghỉ phép | 2026-12-17 (Asia/Saigon)
+
+- Theo handoff BE `fe-handoff-2026-12-16-work-hours-claim.md` (WORK-HOURS-CLAIM-1216, SCHEDULE-GAPS-1216; BE ghi nhận cả hai phần đã deploy). Chỉ web; mobile không có màn cán bộ/quản lý; không sửa BE.
+- Giờ làm: ba chỗ xếp ca (lịch tháng, giờ tuần, hàng loạt) chặn khi quá 8 giờ/ngày, bỏ mức tối thiểu. Ca qua đêm chia theo từng ngày như BE. Dòng mới ở giờ tuần mặc định 07:30–11:30 (trước là 9 giờ, nay sẽ bị từ chối). Đổi mã lỗi sang `daily_hours_exceeded`/`DAILY_HOURS_EXCEEDED`.
+- Nhận hồ sơ: `409 application.no_active_shift` hiện cảnh báo, không tải lại, không tự gửi lại; 409 khác giữ như cũ. Phân công gặp `dispatch.officer_unavailable` thì tải lại danh sách và cho chọn người khác ngay (`ActionForm.canRetry`). Chưa làm mờ nút Nhận xử lý (handoff ghi không bắt buộc).
+- Ngày nghỉ: thông báo hiện số ca bị hủy/khôi phục. Lịch: ẩn nút, nhắc lúc đăng nhập và dòng "Đã xem lịch" khi `confirmationRequired === false`.
+- Nghỉ phép: khoảng nghỉ chỉ cần một ca, được đi qua ngày lễ; không cho bắt đầu ở quá khứ. Nghỉ cả ngày tính từ 00:00 nên sớm nhất là ngày mai; nghỉ hôm nay dùng "Nghỉ theo ca". Ca bị hủy do duyệt nghỉ (`cancelledByLeaveId`) vẫn tính vào ngày nghỉ và bảng thống kê.
+- `staffingApi.createShift` nhận `allowClosure` nhưng web chưa có màn tạo ca lẻ; xếp ca vào ngày lễ đang xác nhận bằng ô chọn khi công bố lịch tháng.
+- Hướng dẫn test: `docs/WORK_HOURS_LEAVE_UI_TEST_GUIDE_2026-12-17.md`. Web không có nút hủy đơn nghỉ đã duyệt (ẩn từ `c2611582`) dù BE hỗ trợ và khôi phục ca (WF-WS-16).
+- Người dùng báo đã test đạt theo hướng dẫn trên, trừ phần cần cán bộ đang trong ca (Ca 5). Không test/demo được việc nhận, phân công hồ sơ ngoài giờ: đã viết `docs/BE_REQUEST_2026-12-17_ENABLE_SHIFT_TEST_MODE.md` nhờ BE bật tạm `Staffing__SkipShiftCheck`.
+- **BE báo đã sửa 17/12 (`LEAVE-DAYS-1217`), web không đổi code, chờ nghiệm thu thật.** Trước đó: tài liệu (WF-WS-11) nói ngày không có ca không tính vào số ngày nghỉ, nhưng `LeaveStatisticsCalculator.CalculateDayLeaveWeight` trên `origin/main` vẫn trả 1 ngày. FE ước tính theo tài liệu nên có thể thấp hơn số BE tính; BE có thể từ chối vì vượt hạn mức. Đã viết yêu cầu `docs/BE_REQUEST_2026-12-17_LEAVE_DAYS_WITHOUT_SHIFT.md`.
+- Kiểm tra: typecheck, ESLint, build và `staffing-validation-check` đạt; Playwright (mock) cho lịch, hạn mức, ngày nghỉ và phân công đạt, trừ 2 ca `assignment.spec.ts` (tab mặc định, ô tìm kiếm) không thuộc phần đã sửa. 5 ca `work-schedules.spec.ts` (:684, :753, :898, :954, :988) lỗi cả trên code trước thay đổi. Chưa thử với BE thật.
+
 ## FE-LEAVE-REVIEW-FIX-1215 — Sửa luồng nghỉ phép Officer và Manager | 2026-12-15 22:56 UTC+07 (Asia/Saigon)
 
 - Tab yêu cầu theo ca của Quản lý dùng bảng 10 dòng/trang, ưu tiên đang chờ, có bộ lọc cán bộ, trạng thái, ngày và tìm tên. Hộp thoại chi tiết giữ thông tin ca, lý do, quyết định và liên kết đến đơn nghỉ có lịch sử, hồ sơ bàn giao. Mã ở `ShiftChangesView.tsx`, `StaffingView.tsx`, `LeaveRequestsView.tsx` và `shared.tsx` trong `src/components/staffing`.

@@ -3,9 +3,9 @@ import axios from "axios";
 import { personName } from "@/lib/personName";
 import { ProcedureName, Button, ErrorAlert, Modal, RefreshButton, SearchInput, Select } from "@/components/ui";
 import { ApplicationStatusBadge } from "@/components/workflow/ApplicationStatusBadge";
-import { staffingApi, type DispatchApplication } from "@/lib/api/staffing";
+import { staffingApi, type DispatchApplication, type StrandedApplication } from "@/lib/api/staffing";
 import { getManagerOfficers } from "@/lib/api";
-import { officerBlockers, staffingError } from "@/lib/api/staffingError";
+import { officerBlockers, staffingError, staffingErrorCode } from "@/lib/api/staffingError";
 import {
   ActionForm,
   dateText,
@@ -15,6 +15,7 @@ import {
   useStaffAccess,
   useStaffQuery,
 } from "./shared";
+import { StrandedApplications } from "./StrandedApplications";
 import { ConsultationPanel } from "./ConsultationsView";
 import { ReleaseApplicationModal } from "@/components/workflow/AssignmentModals";
 import { useManagerReleaseMutation } from "@/hooks/useWorkflow";
@@ -47,7 +48,10 @@ export function AssignDialog({
   onClose,
   leave = false,
 }: {
-  application: DispatchApplication;
+  application: Pick<
+    DispatchApplication,
+    "id" | "applicationCode" | "assignedOfficerId" | "assignmentVersion"
+  >;
   onClose: () => void;
   leave?: boolean;
 }) {
@@ -145,6 +149,8 @@ export function AssignDialog({
           reason: v.reason,
         })
       }
+      // Cán bộ vừa hết ca: tải lại danh sách để Manager chọn người khác ngay.
+      canRetry={(e) => staffingErrorCode(e) === 'dispatch.officer_unavailable'}
     >
       {/* Đang tải: chỉ hiện một dòng gọn thay cho khung lớn */}
       {candidates.isFetching && !candidates.isError && (
@@ -296,6 +302,12 @@ export function DispatchView({
     mode: "assign" | "history" | "consult" | "release";
   }>();
   const releaseMutation = useManagerReleaseMutation();
+  const strandedQuery = useStaffQuery(
+    ["dispatch-stranded"],
+    (signal) => staffingApi.stranded(signal),
+    manager && can("workflow.dispatch.read"),
+  );
+  const [transfer, setTransfer] = useState<StrandedApplication>();
   // Ô tìm kiếm: chờ người dùng ngừng gõ 300ms mới tìm, đổi từ khóa thì quay về trang 1
   const [searchInput, setSearchInput] = useState("");
   const [term, setTerm] = useState("");
@@ -341,12 +353,13 @@ export function DispatchView({
     return officerDir.get(id.toLowerCase()) || savedName?.trim() || `Cán bộ (${id.slice(0, 8)})`;
   };
 
-  const refreshing = query.isFetching || focusQuery.isFetching || officersQuery.isFetching;
+  const refreshing = query.isFetching || focusQuery.isFetching || officersQuery.isFetching || strandedQuery.isFetching;
   const refresh = async () => {
     const [result] = await Promise.all([
       query.refetch({ cancelRefetch: false }),
       canReadDirectory ? officersQuery.refetch({ cancelRefetch: false }) : undefined,
       focusId ? focusQuery.refetch({ cancelRefetch: false }) : undefined,
+      strandedQuery.refetch({ cancelRefetch: false }),
     ]);
     if (result.isSuccess) {
       const lastPage = Math.max(1, Math.ceil(result.data.total / DISPATCH_PAGE_SIZE));
@@ -367,6 +380,11 @@ export function DispatchView({
 
   return (
     <section className="staff-workspace">
+      <StrandedApplications
+        query={strandedQuery}
+        canWrite={can("workflow.dispatch.write")}
+        onTransfer={setTransfer}
+      />
       <div role="search" className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:flex-wrap">
         <label htmlFor="dispatch-search" className="sr-only">
           Tìm hồ sơ điều phối
@@ -671,6 +689,12 @@ export function DispatchView({
         setPage={setPage}
         pageSize={DISPATCH_PAGE_SIZE}
       />
+      {transfer && (
+        <AssignDialog
+          application={{ ...transfer, assignedOfficerId: transfer.officerId }}
+          onClose={() => setTransfer(undefined)}
+        />
+      )}
       {selection?.mode === "assign" && (
         <AssignDialog
           application={selection.app}

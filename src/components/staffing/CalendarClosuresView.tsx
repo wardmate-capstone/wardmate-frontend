@@ -72,7 +72,8 @@ function ClosureForm({ item, national, canSubmit, onClose, onSaved }: { item?: C
     try {
       const result = item ? await calendarClosuresApi.cancel(item.id, values.reason) : await calendarClosuresApi.create(values, national);
       await refresh();
-      toast.success(`${item ? 'Đã hủy ngày nghỉ' : 'Đã thêm ngày nghỉ'}; ${result.rescheduledApplications} hồ sơ được cập nhật hạn tiền kiểm.`);
+      const shiftText = item ? result.restoredShifts && `; đã khôi phục ${result.restoredShifts} ca` : result.cancelledShifts && `; đã hủy ${result.cancelledShifts} ca trong ngày này`;
+      toast.success(`${item ? 'Đã hủy ngày nghỉ' : 'Đã thêm ngày nghỉ'}${shiftText || ''}; ${result.rescheduledApplications} hồ sơ được cập nhật hạn tiền kiểm.`);
       onSaved(result.closure.date);
       onClose();
     } catch (e) {
@@ -116,7 +117,7 @@ function ClosureForm({ item, national, canSubmit, onClose, onSaved }: { item?: C
           {form.formState.errors.reason && <p id={`${formId}-reason-error`} role="alert" className="text-sm text-red-800">{form.formState.errors.reason.message}</p>}
         </div>
       </fieldset>
-      <p className="text-sm text-slate-600">Hệ thống tính lại hạn tiền kiểm theo lịch làm việc. {item ? 'Hủy lịch không bảo đảm khôi phục đúng hạn ban đầu nếu thời gian hoặc trạng thái hồ sơ đã thay đổi.' : 'Nếu chọn hôm nay, lịch chỉ có hiệu lực từ thời điểm khai báo.'}</p>
+      <p className="text-sm text-slate-600">{item ? 'Các ca bị hủy vì ngày này sẽ được khôi phục. Hạn tiền kiểm được tính lại, có thể khác hạn ban đầu.' : 'Các ca chưa bắt đầu trong ngày này sẽ bị hủy. Hạn tiền kiểm được tính lại.'}</p>
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {!canSubmit && !busy && <p role="status" className="text-sm text-amber-900">Đang chờ lịch hợp lệ và quyền thao tác mới nhất. Nếu ngày nghỉ đã hủy hoặc đã bắt đầu, hãy đóng hộp thoại và xem lại lịch.</p>}
     </form>

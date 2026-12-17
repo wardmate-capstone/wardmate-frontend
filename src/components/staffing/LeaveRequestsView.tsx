@@ -120,7 +120,7 @@ function LeaveDetail({ id, name, onClose }: { id: string; name: (id: string) => 
       {manage && item.status === 'PENDING' && <LeaveQuotaPreview assessment={approvalQuota} />}
       {manage && (item.status === 'PENDING' || item.status === 'APPROVED') && <>
         <section className="space-y-2"><h3 className="text-sm font-semibold text-slate-950">Ca bị ảnh hưởng</h3>
-          {shifts.isSuccess && !shifts.data.length ? <p className="text-sm text-slate-500">Không có ca bị ảnh hưởng.</p> : <QueryState describeError={leaveActionError} query={shifts} />}
+          {shifts.isSuccess && !shifts.data.length ? <p className="text-sm text-slate-500">{item.status === 'APPROVED' ? 'Không còn ca cần xếp lại.' : 'Không có ca bị ảnh hưởng.'}</p> : <QueryState describeError={leaveActionError} query={shifts} />}
           {shifts.isSuccess && shifts.data.length > 0 && <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">{shifts.data.map(row => <li key={row.shiftId} className="flex flex-wrap justify-between gap-x-4 gap-y-0.5 px-3 py-2 tabular-nums">
             <span>Ca {dateText(row.shiftStartsAtUtc)} – {dateText(row.shiftEndsAtUtc).slice(-5)}</span><span className="font-semibold">Nghỉ {dateText(row.overlapStartsAtUtc).slice(-5)} – {dateText(row.overlapEndsAtUtc).slice(-5)}</span>
           </li>)}</ul>}
@@ -158,7 +158,7 @@ function LeaveDetail({ id, name, onClose }: { id: string; name: (id: string) => 
     </>}
     {assign && <AssignDialog application={assign} leave onClose={() => setAssign(undefined)} />}
     {word && query.data && !query.isError && <WordViewer title="Đơn nghỉ đã nộp — chỉ xem" load={async signal => { const latest = await workScheduleApi.leaveDetail(id, signal); if (!latest.hasSubmittedDocx || latest.submittedRevisionId !== query.data.submittedRevisionId) throw new Error('Tài liệu đã thay đổi. Đóng trình đọc và tải lại trạng thái.'); return workScheduleApi.submittedDocx(id, latest.sha256, signal); }} onClose={() => setWord(false)} />}
-    {decision && <ActionForm compact title={decisionCopy[decision.value].title} submitLabel={decisionCopy[decision.value].submit} successMessage={decisionSuccess[decision.value]} describeError={leaveActionError} submitDisabled={Date.parse(decision.leave.endsAtUtc) <= Date.now() || (decision.value === 'APPROVED' && Boolean(approvalQuota.warning))}
+    {decision && <ActionForm compact title={decisionCopy[decision.value].title} description={decision.value === 'APPROVED' ? 'Ca trong khoảng nghỉ sẽ tự hủy.' : undefined} submitLabel={decisionCopy[decision.value].submit} successMessage={decisionSuccess[decision.value]} describeError={leaveActionError} submitDisabled={Date.parse(decision.leave.endsAtUtc) <= Date.now() || (decision.value === 'APPROVED' && Boolean(approvalQuota.warning))}
       fields={[{ name: 'reason', label: decision.value === 'CANCELLED' ? 'Lý do hủy đơn' : 'Lý do quyết định', type: 'textarea' }]} submit={async v => {
         const latest = await workScheduleApi.leaveDetail(id);
         if (latest.leave.version !== decision.leave.version || latest.leave.status !== decision.leave.status) throw new Error('Đơn đã thay đổi. Đóng biểu mẫu và tải lại trạng thái trước khi thao tác.');

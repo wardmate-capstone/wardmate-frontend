@@ -51,6 +51,36 @@ async function mockCalendar(page: Page, handlers: {
   return calls;
 }
 
+// SCHEDULE-GAPS-1216 (WF-WS-15)
+test('Manager: thêm ngày nghỉ báo số ca bị hủy, hủy ngày nghỉ báo số ca khôi phục', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-18T02:00:00Z'));
+  await mockWorkspaceAuth(page, ['MANAGER'], ['iam.profile.read', 'workflow.staffing.read', 'workflow.staffing.manage']);
+  const items: ReturnType<typeof closure>[] = [];
+  await mockCalendar(page, { yearly: year => yearly(year, items) });
+  const added = closure(1, '2026-12-03', 'P01', 'Phường 1');
+  await page.route('**/api/v1/staffing/closures', route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    items.push(added);
+    return authReply(route, { json: { closure: added, rescheduledApplications: 2, cancelledShifts: 5, restoredShifts: 0 } });
+  });
+  await page.route('**/api/v1/staffing/closures/*/cancel', route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    return authReply(route, { json: { closure: { ...added, cancelled: true }, rescheduledApplications: 0, cancelledShifts: 0, restoredShifts: 4 } });
+  });
+  await page.goto('/manager?section=closures');
+  await page.getByRole('button', { name: 'Thêm ngày nghỉ phường' }).click({ timeout: 30000 });
+  const form = page.getByRole('dialog', { name: 'Thêm ngày nghỉ phường' });
+  await form.getByLabel(/Ngày nghỉ/).fill('2026-12-03');
+  await form.getByLabel(/Lý do nghỉ/).fill('Bảo trì trụ sở');
+  await form.getByRole('button', { name: 'Thêm ngày nghỉ', exact: true }).click();
+  await expect(page.getByText('đã hủy 5 ca trong ngày này', { exact: false })).toBeVisible();
+  await page.locator('tr.closure-row').getByRole('button', { name: /Hủy/ }).first().click();
+  const cancel = page.getByRole('dialog', { name: 'Hủy ngày nghỉ' });
+  await cancel.getByLabel(/Lý do hủy/).fill('Khai báo nhầm');
+  await cancel.getByRole('button', { name: 'Xác nhận hủy' }).click();
+  await expect(page.getByText('đã khôi phục 4 ca', { exact: false })).toBeVisible();
+});
+
 test('Manager: bảng lịch theo năm, bản ghi cũ thiếu tên phường hiện tên tra từ danh mục, không hiện mã', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-18T02:00:00Z'));
   await mockWorkspaceAuth(page, ['MANAGER'], ['iam.profile.read', 'workflow.staffing.read', 'workflow.staffing.manage']);

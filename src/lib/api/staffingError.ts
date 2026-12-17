@@ -1,6 +1,9 @@
 import axios from 'axios';
 import { workflowError } from './workflow';
 import { ScheduleResponseMismatchError } from './workSchedules';
+import { LEAVE_START_IN_PAST } from '@/lib/staffingValidation';
+
+export const NO_SHIFT_IN_LEAVE = 'Khoảng nghỉ không có ca làm nào của bạn.';
 
 const messages: Record<string, string> = {
   'leave.version_conflict': 'Đơn đã thay đổi. Đọc lại phiên bản mới trước khi lưu hoặc nộp.',
@@ -17,13 +20,16 @@ const messages: Record<string, string> = {
   'staffing.schedule_editor_required': 'Lịch đã công bố. Hãy dùng Sửa lịch trong Sắp xếp lịch tháng và công bố lại trong hạn cho phép.',
   'schedule.closure': 'Ca giao với ngày đóng cửa. Kiểm tra lịch và xác nhận ngoại lệ khi công bố.',
   'schedule.conflicts': 'Các ca đang xung đột. Kiểm tra trùng giờ, nghỉ đã duyệt và ca đã bắt đầu.',
-  'staffing.daily_hours_insufficient': 'Tổng thời lượng ca làm trong ngày phải đạt ít nhất 8 giờ.',
+  'staffing.daily_hours_exceeded': 'Tổng giờ làm trong ngày vượt quá 8 giờ.',
+  'schedule.daily_hours_exceeded': 'Tổng giờ làm trong ngày vượt quá 8 giờ.',
+  'schedule.weekly_hours_exceeded': 'Tổng giờ làm trong tuần vượt quá 48 giờ.',
   'staffing.weekly_hours_exceeded': 'Tổng thời lượng ca làm trong tuần (Thứ Hai–Chủ nhật) không được vượt quá 48 giờ.',
   'staffing.invalid_period': 'Kỳ thống kê không hợp lệ. Chọn năm từ 2000 đến 2100 và tháng từ 1 đến 12.',
   'schedule.invalid_week': 'Mẫu tuần không hợp lệ; tối đa 200 dòng, giờ bắt đầu và kết thúc phải khác nhau.',
   'schedule.officer_ineligible': 'Cán bộ không còn đủ điều kiện làm ca. Vui lòng chọn lại.',
   'staffing.invalid_date': 'Ngày tạo phải từ hôm nay đến 366 ngày tiếp theo; khoảng xem tối đa 400 ngày.',
   'staffing.reason_required': 'Vui lòng nhập lý do trong giới hạn cho phép.',
+  'staffing.closure': 'Ngày này là ngày đóng cửa/nghỉ lễ.',
   'staffing.closure_exists': 'Đã có ngày nghỉ đang hiệu lực trong phạm vi này. Vui lòng xem lại lịch.',
   'staffing.closure_started': 'Ngày nghỉ đã bắt đầu, không thể hủy.',
   'staffing.closure_cancelled': 'Ngày nghỉ này đã được hủy. Vui lòng xem lại lịch.',
@@ -36,9 +42,13 @@ const messages: Record<string, string> = {
   'schedule.quota_exceeded': 'Yêu cầu vượt quá hạn mức nghỉ phép cho phép.',
   'staffing.daily_shift_limit_exceeded': 'Cán bộ chỉ được xếp tối đa 2 ca làm việc mỗi ngày.',
   'schedule.daily_shift_limit_exceeded': 'Lịch làm việc vượt quá giới hạn 2 ca/ngày.',
-  'staffing.no_scheduled_shift': 'Chỉ được xin nghỉ vào ngày đã có lịch làm việc.',
-  'leave.no_scheduled_shift': 'Chỉ được xin nghỉ vào ngày đã có lịch làm việc.',
-  'dispatch.officer_unavailable': 'Không có ca trực phù hợp để thực hiện phân công hồ sơ: cán bộ cần đang trong ca làm và không trong thời gian nghỉ đã duyệt. Vui lòng chọn cán bộ khác.',
+  // SCHEDULE-GAPS-1216: khoảng nghỉ chỉ cần có ít nhất một ca; không xin nghỉ hồi tố.
+  'staffing.no_scheduled_shift': NO_SHIFT_IN_LEAVE,
+  'leave.no_scheduled_shift': NO_SHIFT_IN_LEAVE,
+  'staffing.start_in_past': LEAVE_START_IN_PAST,
+  'leave.start_in_past': LEAVE_START_IN_PAST,
+  'dispatch.officer_unavailable': 'Cán bộ này hiện không trong ca làm việc, chọn cán bộ khác.',
+  'dispatch.dependency_unavailable': 'Không kiểm tra được tình trạng cán bộ, thử lại sau.',
   'dispatch.invalid_query': 'Từ khóa, cách sắp xếp hoặc trạng thái lọc chưa hợp lệ. Vui lòng rút ngắn từ khóa (tối đa 200 ký tự) và thử lại.',
   'dispatch.invalid_page': 'Trang danh sách không hợp lệ. Vui lòng quay về trang 1.',
   'dispatch.officer_ineligible': 'Cán bộ không còn đủ điều kiện nhận hồ sơ. Vui lòng xem lại danh sách.',
@@ -59,8 +69,8 @@ const messages: Record<string, string> = {
 };
 
 /** Mã có tiêu đề ProblemDetails của BE cụ thể hơn câu chung của FE (ngày vi phạm, số ngày dự kiến, mức trần). */
-const titledCodes = new Set(['staffing.daily_hours_insufficient', 'staffing.weekly_hours_exceeded', 'staffing.quota_exceeded', 'leave.quota_exceeded', 'schedule.quota_exceeded',
-  'staffing.quota_exceeded_admin_limit', 'staffing.daily_shift_limit_exceeded', 'schedule.daily_shift_limit_exceeded', 'staffing.no_scheduled_shift', 'leave.no_scheduled_shift']);
+const titledCodes = new Set(['staffing.daily_hours_exceeded', 'staffing.weekly_hours_exceeded', 'staffing.quota_exceeded', 'leave.quota_exceeded', 'schedule.quota_exceeded',
+  'staffing.quota_exceeded_admin_limit', 'staffing.daily_shift_limit_exceeded', 'schedule.daily_shift_limit_exceeded']);
 
 // Lý do cán bộ chưa đủ điều kiện (danh sách ứng viên phân công/tham vấn)
 export const officerBlockers: Record<string, string> = { NO_ACTIVE_SHIFT: 'Không có ca trực hiện tại', APPROVED_LEAVE: 'Đang nghỉ phép', CATEGORY_MISMATCH: 'Chưa được gán lĩnh vực của hồ sơ (gán tại Cán bộ Một cửa)', WARD_MISMATCH: 'Khác phường', ROLE_MISMATCH: 'Sai vai trò', ACCOUNT_INACTIVE: 'Tài khoản bị khóa', ASSIGN_PERMISSION_MISSING: 'Thiếu quyền nhận hồ sơ', RESPOND_PERMISSION_MISSING: 'Thiếu quyền trả lời tham vấn', APPLICATION_OWNER: 'Là chủ hồ sơ', CURRENT_ASSIGNEE: 'Đang phụ trách hồ sơ' };
@@ -82,7 +92,7 @@ function officerLabel(officerId: string, name?: OfficerNameLookup) {
 export function scheduleHoursRuleText(item: string, name?: OfficerNameLookup): string | undefined {
   const [rule, officerId, day] = item.split(':');
   if (!officerId || !isDay(day)) return undefined;
-  if (rule === 'DAILY_HOURS_INSUFFICIENT') return `${officerLabel(officerId, name)}: Tổng thời lượng làm việc ngày ${vnDate(day)} phải đạt ít nhất 8 giờ.`;
+  if (rule === 'DAILY_HOURS_EXCEEDED') return `${officerLabel(officerId, name)}: Tổng giờ làm ngày ${vnDate(day)} vượt quá 8 giờ.`;
   if (rule === 'WEEKLY_HOURS_EXCEEDED') return `${officerLabel(officerId, name)}: Tổng thời lượng làm việc trong tuần từ ${vnDate(day)} đến ${vnDate(addDays(day, 6))} không được vượt quá 48 giờ.`;
   // HOLIDAY-QUOTA-1211: tối đa 2 ca/ngày/cán bộ (preview, draft, publish).
   if (rule === 'DAILY_SHIFT_LIMIT_EXCEEDED') return `${officerLabel(officerId, name)}: Ngày ${vnDate(day)} được xếp quá 2 ca làm việc (tối đa 2 ca/ngày).`;
@@ -96,7 +106,7 @@ export function scheduleConflictText(items: readonly unknown[], name?: OfficerNa
   const others = values.filter(v => !scheduleHoursRuleText(v)).map(v => { const [code, id] = v.split(':'); return (conflictLabels[code] || 'Xung đột ca') + (id ? ` (${id})` : ''); });
   const hoursOnly = values.length > 0 && hours.length === values.length;
   const detail = [others.join('; '), hours.map(text => `• ${text}`).join('\n')].filter(Boolean).join('\n');
-  return { lead: hoursOnly ? 'Lịch chưa đạt quy định giờ làm (tối thiểu 8 giờ/ngày có ca, tối đa 2 ca/ngày, tối đa 48 giờ/tuần). Bản đang soạn được giữ nguyên; hãy chỉnh lại rồi thử lưu hoặc công bố.' : messages['schedule.conflicts'], hoursOnly, detail };
+  return { lead: hoursOnly ? 'Lịch vượt quy định giờ làm (tối đa 8 giờ và 2 ca/ngày, 48 giờ/tuần). Bản đang soạn được giữ nguyên.' : messages['schedule.conflicts'], hoursOnly, detail };
 }
 
 function errorData(error: unknown): { status?: number; code?: string; data?: Record<string, unknown> & { extensions?: Record<string, unknown> } } {
@@ -126,7 +136,8 @@ export function leaveActionError(error: unknown): string {
   const quota = leaveQuotaWarning(error);
   if (quota) return quota;
   if (code === 'schedule.changed' || code === 'staffing.version_or_status') return 'Đơn hoặc ca làm đã thay đổi. Hãy tải lại.';
-  if (code === 'leave.no_scheduled_shift' || code === 'staffing.no_scheduled_shift') return 'Khoảng nghỉ có ngày chưa được xếp ca.';
+  if (code === 'leave.no_scheduled_shift' || code === 'staffing.no_scheduled_shift') return NO_SHIFT_IN_LEAVE;
+  if (code === 'leave.start_in_past' || code === 'staffing.start_in_past') return LEAVE_START_IN_PAST;
   if (code === 'leave.overlap' || code === 'staffing.overlap') return 'Khoảng nghỉ trùng với đơn đã gửi.';
   if (status === 401) return 'Phiên đã hết hạn. Vui lòng đăng nhập lại.';
   if (status === 403) return 'Bạn không có quyền thực hiện thao tác này.';

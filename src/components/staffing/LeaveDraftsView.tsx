@@ -6,19 +6,18 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { Badge, Button, Modal, toast, DateField, EmptyState, ErrorAlert } from '@/components/ui';
-import { addCalendarDays } from '@/lib/calendarRules';
+import { addCalendarDays, vietnamToday } from '@/lib/calendarRules';
 import { calendarDate } from '@/lib/scheduleCalendar';
 import { describeLeavePeriod, leaveKindLabel, leavePeriodText } from '@/lib/leavePeriod';
 import { staffingApi } from '@/lib/api/staffing';
 import { workScheduleApi, type LeaveCapabilities, type LeaveDraft } from '@/lib/api/workSchedules';
 import { leaveFormError, leaveQuotaWarning } from '@/lib/api/staffingError';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
-import { leaveMetadataSchema, vietnamIso, vietnamLocal } from '@/lib/staffingValidation';
+import { LEAVE_START_IN_PAST, leaveMetadataSchema, leaveStartsInPast, vietnamIso, vietnamLocal } from '@/lib/staffingValidation';
 import { OperationError, Pager, QueryState, dateText, fieldClass, useStaffAccess, useStaffOperation, useStaffQuery, validatePeriod } from './shared';
 import { PersonalLeaveListToolbar, PersonalLeaveTable } from './PersonalLeaveList';
 import { useShiftLeaveRequest } from './ShiftChangesView';
 import { LeaveQuotaPreview, useLeaveQuotaAssessment } from './LeaveQuotaPanels';
-import { LeaveCalendarNotice, useLeaveCalendar } from './LeaveCalendarCheck';
 
 const DocxEditor = lazy(() => import('@/components/documents/DocxOnlineEditor'));
 const createLeaveDialogClass = 'inset-auto left-2 right-2 top-1/2 max-h-[calc(100dvh-1rem)] -translate-y-1/2 rounded-xl sm:max-w-xl';
@@ -67,16 +66,14 @@ function CreateLeave({ capabilities, onClose, onCreated, onSubmitted, onShiftLea
   const locked = submitting || operation.busy || Boolean(request.current);
   // Nghỉ theo ca dùng luồng shift-change-requests (ShiftChangesView); nghỉ 1 ngày / nhiều ngày giữ nguyên luồng đơn nghỉ và Word.
   const [kind, setKind] = useState<LeaveKind>('single');
-  const overdue = days > 0 && Date.parse(`${addCalendarDays(to, 1)}T00:00:00+07:00`) <= Date.now();
-  const checkCalendar = kind !== 'shift' && days > 0 && days <= 93 && !overdue;
-  const quota = useLeaveQuotaAssessment(checkCalendar ? isoPeriod(fullDayPeriod(from, to)) : {}, undefined, true);
-  const calendar = useLeaveCalendar(from, to, checkCalendar);
-  const holiday = calendar.ready ? calendar.closureThrough() : undefined;
-  const calendarErrorId = useId();
+  // Nghỉ cả ngày tính từ 00:00 nên sớm nhất là ngày mai; hôm nay dùng hình thức nghỉ theo ca.
+  const today = vietnamToday(), tomorrow = addCalendarDays(today, 1);
+  const pastStart = days > 0 && from <= today;
+  const quota = useLeaveQuotaAssessment(kind !== 'shift' && days > 0 && days <= 93 && !pastStart ? isoPeriod(fullDayPeriod(from, to)) : {}, undefined, true);
   const shiftLeave = useShiftLeaveRequest({ enabled: kind === 'shift', onSent: onShiftLeaveSent, onClose });
   const kindLocked = locked || shiftLeave.busy;
   const duplicate = !word && quota.overlapsLeave;
-  const blocked = Boolean(quota.warning || quotaWarning || duplicate || overdue);
+  const blocked = Boolean(quota.warning || quotaWarning || duplicate || pastStart);
   const clearQuotaWarning = () => {
     if (!quotaWarning) return;
     setQuotaWarning('');
@@ -87,7 +84,7 @@ function CreateLeave({ capabilities, onClose, onCreated, onSubmitted, onShiftLea
     if (!request.current && blocked) return;
     if (word && (!capabilities.templateConfigured || !template.data || template.isError)) return;
     const lastDay = values.range === 'single' ? values.from : values.to;
-    if (values.from !== from || lastDay !== to || !await calendar.verify()) return;
+    if (values.from !== from || lastDay !== to) return;
     const period = fullDayPeriod(values.from, lastDay);
     request.current ??= { body: { startsAt: vietnamIso(period.startsAt), endsAt: vietnamIso(period.endsAt), reason: values.reason, ...(word ? { templateVersionId: template.data!.versionId } : {}) }, key: crypto.randomUUID(), word };
     const sent = request.current;
@@ -135,7 +132,7 @@ function CreateLeave({ capabilities, onClose, onCreated, onSubmitted, onShiftLea
   if (kind === 'shift') return <Modal open title="Tạo đơn xin nghỉ" className={createLeaveDialogClass} headerClassName="px-5 py-4 pr-16" bodyClassName="p-4 sm:p-5" footerClassName="px-5 py-3" onOpenChange={v => !v && !shiftLeave.busy && onClose()} footer={shiftLeave.footer}>
     {kindPicker}{shiftLeave.body}
   </Modal>;
-  return <Modal open title="Tạo đơn xin nghỉ" className={createLeaveDialogClass} headerClassName="px-5 py-4 pr-16" bodyClassName="p-4 sm:p-5" footerClassName="px-5 py-3" onOpenChange={v => !v && !submitting && !operation.busy && onClose()} footer={<><Button variant="ghost" className="border border-slate-200 hover:text-slate-900" disabled={locked} onClick={() => { form.reset(); operation.reset(); clearQuotaWarning(); setTemplateChanged(false); setKind('single'); setWord(capabilities.wordRequired || capabilities.templateConfigured); }}>Đặt lại</Button><Button disabled={submitting || operation.busy || (!request.current && blocked) || (checkCalendar && !calendar.ready) || Boolean(holiday) || (word && (!template.data || template.isError || !capabilities.templateConfigured)) || (!word && operation.review)} onClick={() => void submit()}>{operation.busy ? 'Đang lưu…' : request.current && operation.review && word ? 'Gửi lại cùng yêu cầu' : word ? 'Tạo nháp Word' : 'Gửi đơn không kèm Word'}</Button></>}>
+  return <Modal open title="Tạo đơn xin nghỉ" className={createLeaveDialogClass} headerClassName="px-5 py-4 pr-16" bodyClassName="p-4 sm:p-5" footerClassName="px-5 py-3" onOpenChange={v => !v && !submitting && !operation.busy && onClose()} footer={<><Button variant="ghost" className="border border-slate-200 hover:text-slate-900" disabled={locked} onClick={() => { form.reset(); operation.reset(); clearQuotaWarning(); setTemplateChanged(false); setKind('single'); setWord(capabilities.wordRequired || capabilities.templateConfigured); }}>Đặt lại</Button><Button disabled={submitting || operation.busy || (!request.current && blocked) || (word && (!template.data || template.isError || !capabilities.templateConfigured)) || (!word && operation.review)} onClick={() => void submit()}>{operation.busy ? 'Đang lưu…' : request.current && operation.review && word ? 'Gửi lại cùng yêu cầu' : word ? 'Tạo nháp Word' : 'Gửi đơn không kèm Word'}</Button></>}>
     {kindPicker}
     {word && !capabilities.templateConfigured && <p role="alert" className="mb-4 text-red-800">Chưa có mẫu đơn Word. Vui lòng liên hệ quản trị viên.</p>}
     {word && capabilities.templateConfigured && (template.isPending
@@ -143,12 +140,11 @@ function CreateLeave({ capabilities, onClose, onCreated, onSubmitted, onShiftLea
       : template.isError && <ErrorAlert onRetry={() => void template.refetch()}>Chưa tải được mẫu Word.</ErrorAlert>)}
     <form onSubmit={e => void submit(e)} noValidate className="space-y-3"><fieldset disabled={locked} className="space-y-3">
       <div className={`grid gap-4 ${range === 'multiple' ? 'sm:grid-cols-2' : ''}`}>
-        <label className="staff-field">{range === 'single' ? 'Ngày nghỉ' : 'Từ ngày'}<DateField className={fieldClass} {...form.register('from', { onChange: clearQuotaWarning })} aria-invalid={Boolean(form.formState.errors.from || holiday)} aria-describedby={form.formState.errors.from ? 'create-leave-from-error' : holiday ? calendarErrorId : undefined} /></label>
-        {range === 'multiple' && <label className="staff-field">Đến ngày<DateField className={fieldClass} {...form.register('to', { onChange: clearQuotaWarning })} aria-invalid={Boolean(form.formState.errors.to || holiday)} aria-describedby={form.formState.errors.to ? 'create-leave-to-error' : holiday ? calendarErrorId : undefined} /></label>}
+        <label className="staff-field">{range === 'single' ? 'Ngày nghỉ' : 'Từ ngày'}<DateField className={fieldClass} min={tomorrow} {...form.register('from', { onChange: clearQuotaWarning })} aria-invalid={Boolean(form.formState.errors.from || pastStart)} aria-describedby={form.formState.errors.from ? 'create-leave-from-error' : undefined} /></label>
+        {range === 'multiple' && <label className="staff-field">Đến ngày<DateField className={fieldClass} min={from > tomorrow ? from : tomorrow} {...form.register('to', { onChange: clearQuotaWarning })} aria-invalid={Boolean(form.formState.errors.to)} aria-describedby={form.formState.errors.to ? 'create-leave-to-error' : undefined} /></label>}
       </div>
-      <LeaveCalendarNotice calendar={calendar} closure={holiday} id={calendarErrorId} />
-      {overdue ? <p role="alert" className="text-sm text-red-800">Đã quá hạn gửi đơn nghỉ phép.</p>
-        : !!days && days <= 93 && !holiday && !calendar.unavailable && <LeaveQuotaPreview assessment={quota} serverWarning={quotaWarning} onQuotaReload={clearQuotaWarning} />}
+      {pastStart ? <p role="alert" className="text-sm text-red-800">{from === today ? 'Để nghỉ hôm nay, hãy chọn “Nghỉ theo ca”.' : 'Ngày nghỉ phải từ ngày mai trở đi.'}</p>
+        : !!days && days <= 93 && <LeaveQuotaPreview assessment={quota} serverWarning={quotaWarning} onQuotaReload={clearQuotaWarning} />}
       <label className="staff-field">Lý do nghỉ<textarea rows={2} maxLength={2000} placeholder="Ví dụ: Giải quyết công việc cá nhân…" className={fieldClass} {...form.register('reason')} aria-invalid={Boolean(form.formState.errors.reason)} aria-describedby={form.formState.errors.reason ? 'create-leave-reason-error' : undefined} /></label>
       <label className="flex min-h-9 items-start gap-2 text-sm"><input type="checkbox" checked={word} disabled={capabilities.wordRequired || locked} onChange={e => setWord(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-red-700" /><span>Soạn đơn Word trực tiếp{capabilities.wordRequired && <span className="block text-xs text-slate-500">Đơn nghỉ cần kèm mẫu Word.</span>}</span></label>
     </fieldset>{Object.entries(form.formState.errors).map(([name, error]) => <p id={`create-leave-${name}-error`} key={name} role="alert" className="text-sm text-red-800">{error.message}</p>)}</form>
@@ -226,10 +222,10 @@ function DraftInfoStep({ formId, draft, disabled, onDirtyChange, onBlocked, onSa
         </label>)}</div>
     </fieldset>
     {values.mode === 'days' ? <div className="grid gap-4 sm:grid-cols-2">
-      <label className="staff-field">Từ ngày<DateField className={fieldClass} {...form.register('from')} aria-invalid={Boolean(issues.period)} /></label>
-      <label className="staff-field">Đến ngày<DateField className={fieldClass} {...form.register('to')} aria-invalid={Boolean(issues.period)} /></label>
+      <label className="staff-field">Từ ngày<DateField className={fieldClass} min={addCalendarDays(vietnamToday(), 1)} {...form.register('from')} aria-invalid={Boolean(issues.period)} /></label>
+      <label className="staff-field">Đến ngày<DateField className={fieldClass} min={addCalendarDays(vietnamToday(), 1)} {...form.register('to')} aria-invalid={Boolean(issues.period)} /></label>
     </div> : <div className="grid gap-4 sm:grid-cols-2">
-      <label className="staff-field">Bắt đầu nghỉ (giờ Việt Nam)<input type="datetime-local" step={60} lang="vi-VN" className={fieldClass} {...form.register('startsAt')} aria-invalid={Boolean(issues.period)} /></label>
+      <label className="staff-field">Bắt đầu nghỉ (giờ Việt Nam)<input type="datetime-local" step={60} lang="vi-VN" min={vietnamLocal(new Date().toISOString())} className={fieldClass} {...form.register('startsAt')} aria-invalid={Boolean(issues.period)} /></label>
       <label className="staff-field">Kết thúc nghỉ (giờ Việt Nam)<input type="datetime-local" step={60} lang="vi-VN" className={fieldClass} {...form.register('endsAt')} aria-invalid={Boolean(issues.period)} /></label>
     </div>}
     {issues.period && <p role="alert" className="text-sm text-red-800">{issues.period}</p>}
@@ -266,8 +262,8 @@ function DraftWorkspace({ id, capabilities, onClose, onSubmitted }: { id: string
   const submitRequest = useRef<{ draft: LeaveDraft; key: string } | null>(null);
   const item = query.data;
   const submitQuota = useLeaveQuotaAssessment(item && !item.submittedLeaveId ? { startsAt: item.startsAtUtc, endsAt: item.endsAtUtc } : {}, undefined, true);
-  const overdue = Boolean(item && Date.parse(item.endsAtUtc) <= Date.now());
-  const submitBlocked = Boolean(submitQuota.warning || submitQuotaWarning || submitQuota.overlapsLeave || overdue);
+  const pastStart = Boolean(item && leaveStartsInPast(item.startsAtUtc));
+  const submitBlocked = Boolean(submitQuota.warning || submitQuotaWarning || submitQuota.overlapsLeave || pastStart);
   const update = (draft: LeaveDraft) => { client.setQueriesData({ queryKey: ['staffing', user?.id], predicate: q => q.queryKey.includes('leave-draft') && q.queryKey.includes(id) }, draft); };
   const replay = Boolean(submitRequest.current && operation.review);
   const busy = operation.busy || infoOp.busy;
@@ -377,9 +373,9 @@ function DraftWorkspace({ id, capabilities, onClose, onSubmitted }: { id: string
             </dl>
           </section>
           {documentCard(true)}
-          {overdue ? <p role="alert" className="text-sm text-red-800">Đã quá hạn gửi đơn nghỉ phép.</p>
+          {pastStart ? <p role="alert" className="text-sm text-red-800">{LEAVE_START_IN_PAST}</p>
             : <LeaveQuotaPreview assessment={submitQuota} serverWarning={submitQuotaWarning} onQuotaReload={() => { setSubmitQuotaWarning(''); operation.reset(); }} />}
-          {!overdue && submitQuota.overlapsLeave && !submitQuota.warning && !submitQuotaWarning && <p role="alert" className="text-sm text-red-800">Khoảng nghỉ trùng với đơn đã gửi.</p>}
+          {!pastStart && submitQuota.overlapsLeave && !submitQuota.warning && !submitQuotaWarning && <p role="alert" className="text-sm text-red-800">Khoảng nghỉ trùng với đơn đã gửi.</p>}
           {!submitQuotaWarning && <OperationError compact operation={operation} />}
         </section>}
         {step !== 3 && !submitQuotaWarning && operation.error && <OperationError compact operation={operation} />}

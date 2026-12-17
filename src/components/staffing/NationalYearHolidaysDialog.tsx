@@ -97,7 +97,7 @@ export function NationalYearHolidaysDialog({ currentYear, onClose, onSaved }: { 
     try {
       const result = await calendarClosuresApi.syncNationalYear(submitted);
       await Promise.all(['staffing', 'workflow', 'analytics'].map(key => client.invalidateQueries({ queryKey: [key] })));
-      toast.success(`Đã thêm ${result.addedCount} ngày lễ năm ${result.year}; ${result.rescheduledApplications} hồ sơ được cập nhật hạn tiền kiểm.`);
+      toast.success(`Đã thêm ${result.addedCount} ngày lễ năm ${result.year}${result.cancelledShifts ? `; đã hủy ${result.cancelledShifts} ca` : ''}; ${result.rescheduledApplications} hồ sơ được cập nhật hạn tiền kiểm.`);
       // Lịch có thể đã đổi giữa lúc xem trước và lúc gửi: báo đúng theo kết quả BE.
       if (result.addedCount !== expected) {
         toast.warning(`Lịch đã thay đổi sau lúc xem trước: dự kiến thêm ${expected} ngày, thực tế thêm ${result.addedCount} ngày (bỏ qua ${result.skippedExistingCount} ngày đã có, ${result.skippedPastCount} ngày đã qua).`);

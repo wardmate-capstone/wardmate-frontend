@@ -561,6 +561,13 @@ export function isInvalidCaseError(error: unknown): boolean {
   return (data?.code ?? data?.extensions?.code) === 'application.invalid_case';
 }
 
+/** Cán bộ tự nhận hồ sơ khi không trong ca: hồ sơ giữ nguyên, không phải xung đột với người khác. */
+export function isNoActiveShift(error: unknown): boolean {
+  if (!axios.isAxiosError(error)) return false;
+  const data = error.response?.data as { code?: string; extensions?: { code?: string } } | undefined;
+  return (data?.code ?? data?.extensions?.code) === 'application.no_active_shift';
+}
+
 export function workflowError(error: unknown): string {
   if (error instanceof z.ZodError) {
     return 'Đã có lỗi khi tải dữ liệu. Vui lòng thử lại sau.';
@@ -642,6 +649,13 @@ export function workflowError(error: unknown): string {
       }
       if (code === 'workflow.same_assignee') {
         return 'Cán bộ được chọn đang phụ trách hồ sơ này.';
+      }
+      // WF-WS-13: chỉ nhận hoặc được giao hồ sơ mới khi đang trong ca.
+      if (code === 'application.no_active_shift') {
+        return 'Chỉ nhận hồ sơ mới trong ca làm việc.';
+      }
+      if (code === 'workflow.officer_unavailable') {
+        return 'Cán bộ này hiện không trong ca làm việc, chọn cán bộ khác.';
       }
       if (code === 'workflow.invalid_assignee') {
         return 'Cán bộ được chọn không còn hoạt động, không cùng phường hoặc không phải cán bộ Một cửa.';

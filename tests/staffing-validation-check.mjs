@@ -27,7 +27,9 @@ try {
   // WF-WS-03/04 (STAFFING-LEAVE-AND-SHIFT-RULES-1207): phút nguyên, giờ Việt Nam, tuần Thứ Hai–Chủ nhật.
   const vn = (day, time) => vietnamIso(`${day}T${time}`);
   const shift = (day, start, end, endDay = day) => ({ startsAt: vn(day, start), endsAt: vn(endDay, end) });
-  check('one 4h shift below daily minimum', hours.periodMinutes(shift('2026-12-10', '08:00', '12:00')) < hours.MIN_DAILY_MINUTES, true);
+  check('one 4h shift allowed', hours.overHoursDay([shift('2026-12-10', '08:00', '12:00')]), undefined);
+  check('8.5h day blocked', hours.overHoursDay([shift('2026-12-10', '08:00', '16:30')]), '2026-12-10');
+  check('overnight hours split by day', hours.overHoursDay([shift('2026-12-10', '17:00', '07:00', '2026-12-11')]), undefined);
   check('two 4h shifts reach 8h', [shift('2026-12-10', '08:00', '12:00'), shift('2026-12-10', '13:00', '17:00')].reduce((s, p) => s + hours.periodMinutes(p), 0), 480);
   check('9h shift minutes', hours.periodMinutes(shift('2026-12-10', '07:30', '16:30')), 540);
   check('clock minutes overnight', hours.clockMinutes('22:00', '06:00', true), 480);
@@ -43,11 +45,11 @@ try {
   check('format minutes', hours.formatMinutes(510), '8 giờ 30 phút');
   const officerId = '11111111-1111-4111-8111-111111111111';
   const named = id => id === officerId ? 'Nguyễn Văn A' : id;
-  check('daily code text', scheduleHoursRuleText(`DAILY_HOURS_INSUFFICIENT:${officerId}:2026-12-10`, named), 'Cán bộ Nguyễn Văn A: Tổng thời lượng làm việc ngày 10/12/2026 phải đạt ít nhất 8 giờ.');
+  check('daily code text', scheduleHoursRuleText(`DAILY_HOURS_EXCEEDED:${officerId}:2026-12-10`, named), 'Cán bộ Nguyễn Văn A: Tổng giờ làm ngày 10/12/2026 vượt quá 8 giờ.');
   check('weekly code text', scheduleHoursRuleText(`WEEKLY_HOURS_EXCEEDED:${officerId}:2026-12-07`, named), 'Cán bộ Nguyễn Văn A: Tổng thời lượng làm việc trong tuần từ 07/12/2026 đến 13/12/2026 không được vượt quá 48 giờ.');
-  check('unknown officer falls back to id', scheduleHoursRuleText('DAILY_HOURS_INSUFFICIENT:abc:2026-12-10', named).startsWith('Cán bộ (mã abc)'), true);
-  check('hours-only conflict list', scheduleConflictText([`DAILY_HOURS_INSUFFICIENT:${officerId}:2026-12-10`, `WEEKLY_HOURS_EXCEEDED:${officerId}:2026-12-07`]).hoursOnly, true);
-  check('mixed conflicts keep old handling', scheduleConflictText(['SHIFT_OVERLAP:x', `DAILY_HOURS_INSUFFICIENT:${officerId}:2026-12-10`]).hoursOnly, false);
+  check('unknown officer falls back to id', scheduleHoursRuleText('DAILY_HOURS_EXCEEDED:abc:2026-12-10', named).startsWith('Cán bộ (mã abc)'), true);
+  check('hours-only conflict list', scheduleConflictText([`DAILY_HOURS_EXCEEDED:${officerId}:2026-12-10`, `WEEKLY_HOURS_EXCEEDED:${officerId}:2026-12-07`]).hoursOnly, true);
+  check('mixed conflicts keep old handling', scheduleConflictText(['SHIFT_OVERLAP:x', `DAILY_HOURS_EXCEEDED:${officerId}:2026-12-10`]).hoursOnly, false);
   check('old conflict label unchanged', scheduleConflictText(['SHIFT_OVERLAP:x']).detail, 'Ca trùng thời gian (x)');
   // Lịch mặc định (07/12/2026): hai ca riêng 07:30–11:30 và 13:00–17:00, 8 giờ/ngày, 40 giờ/tuần, nghỉ trưa không tính.
   const { DEFAULT_SHIFTS, DEFAULT_DAILY_MINUTES, DEFAULT_WEEKLY_MINUTES, defaultWorkingHours } = await server.ssrLoadModule('/src/lib/defaultStaffSchedule.ts');
@@ -55,12 +57,14 @@ try {
   check('default daily minutes', DEFAULT_DAILY_MINUTES, 480);
   check('default weekly minutes', DEFAULT_WEEKLY_MINUTES, 2400);
   check('default hours text has no 16:30', defaultWorkingHours.includes('16:30'), false);
+  const { estimateLeaveDays } = await server.ssrLoadModule('/src/lib/leaveDayEstimate.ts');
+  check('days without shifts are not counted', estimateLeaveDays(vn('2026-12-10', '00:00'), vn('2026-12-15', '00:00'), [shift('2026-12-10', '07:30', '11:30'), shift('2026-12-14', '07:30', '11:30')]).total, 2);
   const period = (start, end, shift = false) => validatePeriod({ startsAt: start, endsAt: end }, shift, now);
   check('valid future shift', period('2026-11-02T08:00', '2026-11-02T16:30', true), undefined);
   check('24-hour shift allowed', period('2026-11-02T08:00', '2026-11-03T08:00', true), undefined);
   check('shift longer than 24 hours blocked', Boolean(period('2026-11-02T08:00', '2026-11-03T08:01', true)), true);
   check('shift in past blocked', Boolean(period('2026-10-31T08:00', '2026-11-01T10:00', true)), true);
-  check('ongoing leave allowed', period('2026-10-31T08:00', '2026-11-02T10:00'), undefined);
+  check('leave starting in the past blocked', period('2026-10-31T08:00', '2026-11-02T10:00'), 'Giờ bắt đầu nghỉ không được ở quá khứ.');
   check('finished leave blocked', Boolean(period('2026-10-30T08:00', '2026-10-31T10:00')), true);
   check('equal times blocked', Boolean(period('2026-11-02T08:00', '2026-11-02T08:00')), true);
   check('reversed times blocked', Boolean(period('2026-11-02T09:00', '2026-11-02T08:00')), true);

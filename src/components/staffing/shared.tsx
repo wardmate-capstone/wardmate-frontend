@@ -54,7 +54,7 @@ export function useStaffQuery<T>(key: readonly unknown[], fn: (signal: AbortSign
   const { user } = useStaffAccess();
   return useQuery({ queryKey: ['staffing', user?.id, user?.wardId, user?.roles.slice().sort().join('|'), user?.permissions.slice().sort().join('|'), ...key], queryFn: ({ signal }) => fn(signal), enabled: Boolean(user) && enabled, retry: false, refetchOnMount: 'always', refetchInterval });
 }
-/** `name`: tra tên cán bộ để diễn giải mã vi phạm giờ làm (DAILY_HOURS_INSUFFICIENT/WEEKLY_HOURS_EXCEEDED). */
+/** `name`: tra tên cán bộ để diễn giải mã vi phạm giờ làm (DAILY_HOURS_EXCEEDED/WEEKLY_HOURS_EXCEEDED). */
 export function useStaffOperation(name?: OfficerNameLookup, describeError = staffingError, successMessage: string | false = 'Đã lưu thay đổi.') {
   const client = useQueryClient();
   const lock = useRef(false);
@@ -109,16 +109,19 @@ export function Pager({ page, total, setPage, pageSize = 20 }: { page: number; t
 const SEARCH_THRESHOLD = LIST_SEARCH_THRESHOLD;
 // 'listbox': ô chọn tùy biến (ListSelect) cho lựa chọn cần nhiều dòng thông tin, danh sách nằm trong hộp thoại
 type Field = { name: string; label: string; type?: 'text' | 'textarea' | 'time' | 'datetime-local' | 'select' | 'listbox'; options?: ListSelectOption[]; max?: number; placeholder?: string };
-export function ActionForm({ title, description, fields, validate, beforeSubmit, submit, onClose, children, defaultValues, inline = false, compact = false, onDirtyChange, submitLabel = 'Xác nhận', submitDisabled = false, successMessage = 'Đã lưu thay đổi.', describeError }: {
+export function ActionForm({ title, description, fields, validate, beforeSubmit, submit, onClose, children, defaultValues, inline = false, compact = false, onDirtyChange, submitLabel = 'Xác nhận', submitDisabled = false, successMessage = 'Đã lưu thay đổi.', describeError, canRetry }: {
   title: string; description?: string; fields: Field[]; validate?: (values: Record<string, string>) => string | undefined;
   submit: (values: Record<string, string>) => Promise<unknown>; onClose: () => void; children?: ReactNode; defaultValues?: Record<string, string>;
   beforeSubmit?: () => Promise<boolean>;
   inline?: boolean; onDirtyChange?: (dirty: boolean) => void;
-  compact?: boolean; successMessage?: string;
+  /** false: màn hình tự báo kết quả. */
+  compact?: boolean; successMessage?: string | false;
   /** Nhãn nút lưu (mặc định "Xác nhận") và khóa nút khi chưa có lựa chọn hợp lệ */
   submitLabel?: string; submitDisabled?: boolean;
   /** Thông báo lỗi riêng cho màn hình; trả undefined để dùng thông báo chung. */
   describeError?: (error: unknown) => string | undefined;
+  /** Lỗi chưa lưu gì và chỉ cần chọn lại: làm mới dữ liệu nhưng không khóa biểu mẫu. */
+  canRetry?: (error: unknown) => boolean;
 }) {
   const formId = useId();
   const client = useQueryClient();
@@ -143,7 +146,7 @@ export function ActionForm({ title, description, fields, validate, beforeSubmit,
       if (beforeSubmit && !await beforeSubmit()) return;
       await submit(values);
       await Promise.all(['staffing', 'workflow', 'document-form'].map(key => client.invalidateQueries({ queryKey: [key] })));
-      toast.success(successMessage);
+      if (successMessage) toast.success(successMessage);
       if (inline) form.reset(values);
       onClose();
     } catch (e) {
@@ -161,9 +164,10 @@ export function ActionForm({ title, description, fields, validate, beforeSubmit,
         }
       }
       const uncertain = status === undefined || status >= 500;
-      const review = [403, 404, 409, 422].includes(status ?? 0) || uncertain;
-      if (review) {
-        setConflict(true);
+      const retry = canRetry?.(e) ?? false;
+      const review = !retry && ([403, 404, 409, 422].includes(status ?? 0) || uncertain);
+      if (review || retry) {
+        setConflict(review);
         await Promise.all(['staffing', 'workflow', 'document-form'].map(key => client.invalidateQueries({ queryKey: [key] })));
       }
       setError(describeError?.(e) ?? `${staffingError(e)}${review ? ' Đóng hộp thoại và kiểm tra dữ liệu mới nhất trước khi thao tác lại.' : ''}`);

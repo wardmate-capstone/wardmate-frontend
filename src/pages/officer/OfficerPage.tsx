@@ -43,7 +43,7 @@ import { getManagerOfficers, refreshAssignedCategories } from '@/lib/api';
 import { useQuery } from '@tanstack/react-query';
 import { useNotificationHub } from '@/hooks/useNotificationHub';
 import { classifyOfficerNotification } from '@/lib/officerNotifications';
-import { workflowError, workflowApi } from '@/lib/api/workflow';
+import { isNoActiveShift, workflowError, workflowApi } from '@/lib/api/workflow';
 import { useProcedureCategories } from '@/hooks/useProcedureCategories';
 import { Button, Modal, ErrorAlert } from '@/components/ui';
 import type { QueueTab } from './OfficerApplicationListView';
@@ -282,6 +282,8 @@ export const OfficerPage: React.FC = () => {
       const mappedApp = mapApplicationDtoToOfficerApplication(result.application, [], officerLookup);
       setReviewingApp(mappedApp);
     } catch (err) {
+      // Ngoài ca: hồ sơ vẫn chờ nhận, không cần tải lại. Lỗi khác (ví dụ người khác đã nhận) thì làm mới danh sách.
+      if (isNoActiveShift(err)) { toast.warning(workflowError(err)); return; }
       toast.error(workflowError(err));
       await refetchAll();
     } finally { assignLock.current = false; }

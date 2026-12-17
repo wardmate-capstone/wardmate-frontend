@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { validCalendarDate } from './calendarRules';
 
+/** WF-WS-14: BE từ chối giờ bắt đầu nghỉ ở quá khứ, cho sai số 1 phút. */
+export const LEAVE_START_IN_PAST = 'Giờ bắt đầu nghỉ không được ở quá khứ.';
+export const leaveStartsInPast = (startsAt: string, now = Date.now()) => Date.parse(startsAt) < now - 60000;
+
 type FormField = { name: string; type?: string; max?: number; options?: readonly { value: string; disabled?: boolean }[] };
 
 export function staffingFormSchema(fields: readonly FormField[]) {
@@ -37,5 +41,6 @@ export function validatePeriod(values: Record<string, string>, shift = false, no
   if (!Number.isFinite(start) || !Number.isFinite(end)) return 'Ngày giờ không hợp lệ. Vui lòng chọn lại theo giờ Việt Nam.';
   if (end <= start) return 'Thời gian kết thúc phải sau thời gian bắt đầu.';
   if (end - start > (shift ? 1 : 93) * 86400000) return shift ? 'Ca làm tối đa 24 giờ.' : 'Khoảng nghỉ tối đa 93 ngày.';
-  if (shift ? start < now : end <= now) return shift ? 'Ca làm phải bắt đầu trong tương lai.' : 'Khoảng nghỉ chưa được kết thúc.';
+  if (shift && start < now) return 'Ca làm phải bắt đầu trong tương lai.';
+  if (!shift && start < now - 60000) return LEAVE_START_IN_PAST;
 }

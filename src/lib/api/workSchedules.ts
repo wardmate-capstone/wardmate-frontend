@@ -59,7 +59,9 @@ type BulkScheduleAction = { saveDraft: false; signal?: AbortSignal } | { saveDra
 const monthlySchema = z.object({ month: date, slots: z.array(slotSchema), baseFingerprint: hash, draft: revisionSchema.nullable(),
   leaves: z.array(z.object({ id: guid, officerId: guid, startsAtUtc: time, endsAtUtc: time })),
   closures: z.array(z.object({ id: guid, closureDate: date, wardCode: z.string().nullable() })),
-  confirmations: z.array(z.object({ officerId: guid, confirmedAtUtc: time.nullable() })),
+  confirmations: z.array(z.object({ officerId: guid, confirmedAtUtc: time.nullable(), autoConfirmed: z.boolean().optional() })),
+  // WF-WS-17: false = lịch công bố có hiệu lực ngay, ẩn mọi nút/nhắc xác nhận.
+  confirmationRequired: z.boolean().optional(),
 });
 const weekEntrySchema = z.object({ day: z.number().int().min(0).max(6), start: z.string().regex(/^\d{2}:\d{2}:\d{2}(\.\d+)?$/), end: z.string().regex(/^\d{2}:\d{2}:\d{2}(\.\d+)?$/), officerId: guid });
 export type WeekEntry = z.infer<typeof weekEntrySchema>;

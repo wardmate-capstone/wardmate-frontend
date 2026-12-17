@@ -4,10 +4,11 @@ import { workScheduleApi, type ShiftChangeStatus } from './api/workSchedules';
 import { scheduleDay } from './scheduleCalendar';
 
 /**
- * Ước tính số ngày nghỉ tính vào hạn mức, theo đúng quy tắc BE (LeaveStatisticsCalculator.CalculateDayLeaveWeight, 11/12/2026):
+ * Ước tính số ngày nghỉ tính vào hạn mức, theo quy tắc BE (WF-WS-10, WF-WS-11 sửa 16/12/2026):
  * xét TỪNG ngày theo giờ Việt Nam và số ca thực tế cán bộ được phân công ngày đó —
  *  - ngày có ≥ 2 ca: nghỉ phủ một phần số ca → 0,5 ngày; phủ hết các ca → 1 ngày; không phủ ca nào → 0;
- *  - ngày có 0 hoặc 1 ca: có thời gian nghỉ trong ngày → 1 ngày.
+ *  - ngày có 1 ca: có thời gian nghỉ trong ngày → 1 ngày;
+ *  - ngày không có ca (lễ, cuối tuần nằm giữa khoảng nghỉ) → 0.
  * Không dùng hệ số cố định (số ca × 0,5). Chỉ để hiển thị "dự kiến"; BE là nơi quyết định cuối cùng.
  */
 export type ShiftInterval = { startsAt: string; endsAt: string };
@@ -16,8 +17,6 @@ export type LeaveDayEstimate = {
   /** Số ngày theo từng tháng (khóa yyyy-MM) để so với hạn mức tháng. */
   byMonth: Record<string, number>;
   days: { date: string; shifts: number; covered: number; weight: number }[];
-  /** Ngày có thời gian nghỉ nhưng chưa có ca làm (BE từ chối đơn nghỉ/nháp: no_scheduled_shift). */
-  unscheduled: string[];
 };
 
 const dayStart = (day: string) => Date.parse(`${day}T00:00:00+07:00`);
@@ -52,6 +51,10 @@ export async function loadLeaveQuotaSchedule(from: string, to: string, officerId
     const changes = await loadApprovedShiftChanges(signal);
     const approvedLeaveIds = new Set(leaves.filter(leave => leave.status === 'APPROVED' && leave.officerId.toLowerCase() === officerId.toLowerCase())
       .map(leave => leave.id.toLowerCase()));
+    // Duyệt đơn nghỉ tự hủy ca nằm trọn trong khoảng nghỉ; các ca đó vẫn tính vào ngày nghỉ (WF-WS-16).
+    for (const shift of cancelled) {
+      if (shift.cancelledByLeaveId && approvedLeaveIds.has(shift.cancelledByLeaveId.toLowerCase())) approvedShiftIds.add(shift.id.toLowerCase());
+    }
     for (const change of changes) {
       if (change.status === 'APPROVED' && change.leaveId && change.officerId.toLowerCase() === officerId.toLowerCase() && approvedLeaveIds.has(change.leaveId.toLowerCase())) {
         approvedShiftIds.add(change.shiftId.toLowerCase());
@@ -82,7 +85,7 @@ export function singleShiftAfterCancellation(estimate: LeaveDayEstimate | undefi
 
 export function estimateLeaveDays(startsAt: string, endsAt: string, shifts: readonly ShiftInterval[], existing: readonly ShiftInterval[] = []): LeaveDayEstimate {
   const start = Date.parse(startsAt), end = Date.parse(endsAt);
-  const result: LeaveDayEstimate = { total: 0, byMonth: {}, days: [], unscheduled: [] };
+  const result: LeaveDayEstimate = { total: 0, byMonth: {}, days: [] };
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return result;
   const intervals = shifts.map(s => ({ start: Date.parse(s.startsAt), end: Date.parse(s.endsAt) })).filter(s => Number.isFinite(s.start) && s.end > s.start);
   const reserved = existing.map(s => ({ start: Date.parse(s.startsAt), end: Date.parse(s.endsAt) }));
@@ -96,8 +99,7 @@ export function estimateLeaveDays(startsAt: string, endsAt: string, shifts: read
     const previousCount = dayShifts.filter(s => previous.some(p => p.start < s.end && p.end > s.start)).length;
     const combinedCount = dayShifts.filter(s => (s.start < to && s.end > from) || previous.some(p => p.start < s.end && p.end > s.start)).length;
     const weightFor = (count: number) => count === 0 ? 0 : count < dayShifts.length ? 0.5 : 1;
-    const weight = dayShifts.length >= 2 ? weightFor(combinedCount) - weightFor(previousCount) : previous.length ? 0 : 1;
-    if (!dayShifts.length) result.unscheduled.push(day);
+    const weight = dayShifts.length >= 2 ? weightFor(combinedCount) - weightFor(previousCount) : !dayShifts.length || previous.length ? 0 : 1;
     result.days.push({ date: day, shifts: dayShifts.length, covered, weight });
     result.total += weight;
     result.byMonth[day.slice(0, 7)] = (result.byMonth[day.slice(0, 7)] ?? 0) + weight;

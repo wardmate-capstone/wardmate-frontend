@@ -10,6 +10,7 @@ const fold = (value: string) => value.normalize('NFD').replace(/[̀-ͯ]/g, '').r
 test('Điều phối hồ sơ: mới nhất lên đầu, phân trang đúng và không lặp tiêu đề', async ({ page }) => {
   await mockWorkspaceAuth(page, ['MANAGER'], ['iam.profile.read', 'workflow.dispatch.read', 'workflow.dispatch.write']);
   await mockCatalog(page);
+  await page.route('**/api/v1/manager/applications/stranded', route => authReply(route, { json: [] }));
   await mockAnalytics(page);
   await page.route('**/api/v1/manager/officers?*', route => authReply(route, { json: { items: [], page: 1, pageSize: 100, total: 0 } }));
   const requests: URL[] = [];
@@ -66,6 +67,7 @@ test('Làm mới sau ô trạng thái, giữ bộ lọc và giữ bảng khi t�
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockWorkspaceAuth(page, ['MANAGER'], ['iam.profile.read', 'iam.accounts.read', 'workflow.dispatch.read', 'workflow.dispatch.write']);
   await mockCatalog(page);
+  await page.route('**/api/v1/manager/applications/stranded', route => authReply(route, { json: [] }));
   await mockAnalytics(page);
   const officerId = '00000000-0000-4000-8000-100000000001';
   let title = 'Thủ tục trước khi làm mới';

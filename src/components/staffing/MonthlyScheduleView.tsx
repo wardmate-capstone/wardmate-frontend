@@ -12,7 +12,7 @@ import { MAX_MONTHLY_SCHEDULE_SLOTS, workScheduleApi, type ScheduleRevision, typ
 import { isHoursOnlyConflict, scheduleConflictText } from '@/lib/api/staffingError';
 import { addCalendarDays } from '@/lib/calendarRules';
 import { calendarDate, calendarDays, replaceScheduleDays, sameSchedule, scheduleDay, scheduleTime } from '@/lib/scheduleCalendar';
-import { MAX_WEEKLY_MINUTES, MIN_DAILY_MINUTES, clockMinutes, coveredWeeks, formatMinutes, periodMinutes, weekMinutes, weekStartOf } from '@/lib/scheduleHours';
+import { MAX_DAILY_MINUTES, MAX_WEEKLY_MINUTES, clockMinutes, coveredWeeks, dayMinutes, formatMinutes, overHoursDay, weekMinutes, weekStartOf } from '@/lib/scheduleHours';
 import { validatePeriod, vietnamIso, vietnamLocal } from '@/lib/staffingValidation';
 import { OperationError, QueryState, StaffPeriod, fieldClass, useStaffAccess, useStaffDirectory, useStaffOperation, useStaffQuery } from './shared';
 import { ScheduleWeekPattern } from './ScheduleWeekPattern';
@@ -60,7 +60,7 @@ export function MonthlyScheduleView({ onRequestChange, initialDate }: { onReques
     </div>
     {manager && <QueryState query={directory} />}
     {bulkNotice && <p aria-live="polite" className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">{bulkNotice}</p>}
-    {!officerId ? <div className="staff-state"><p className="font-semibold">Chọn cán bộ để xếp lịch.</p><p>Tối thiểu 8 giờ/ngày có ca, tối đa 48 giờ/tuần.</p></div> : <CalendarLoader key={`${officerId}:${month}:${generation}`} officerId={officerId} confirmationTarget={confirmationTarget} month={month + '-01'} name={name} onDirty={setDirty} onBusy={setBusy} onRequestChange={onRequestChange} onPublished={() => { setDirty(false); setBusy(false); setGeneration(g => g + 1); }} move={move} />}
+    {!officerId ? <div className="staff-state"><p className="font-semibold">Chọn cán bộ để xếp lịch.</p><p>Tối đa 8 giờ/ngày, 48 giờ/tuần.</p></div> : <CalendarLoader key={`${officerId}:${month}:${generation}`} officerId={officerId} confirmationTarget={confirmationTarget} month={month + '-01'} name={name} onDirty={setDirty} onBusy={setBusy} onRequestChange={onRequestChange} onPublished={() => { setDirty(false); setBusy(false); setGeneration(g => g + 1); }} move={move} />}
     {bulk && <BulkScheduleDialog initialMonth={month} months={scheduleMonths()} officers={officers.map(o => ({ id: o.id, label: o.fullName || o.username }))} onClose={() => setBulk(false)}
       onReviewMonth={(targetMonth, targetOfficer) => {
         setBulk(false); setMonth(targetMonth.slice(0, 7));
@@ -138,7 +138,7 @@ function CalendarBoard({ initial, confirmationTarget, officerId, month, name, on
     try {
       revision = await workScheduleApi.saveMonth(month, { expectedVersion: draftRef.current?.version ?? 0, baseFingerprint: base.baseFingerprint, slots: nextSlots, reason });
     } catch (error) {
-      // A validation rejection (400, or 409 with only 8h/day–48h/week violations) did not save anything. Let the manager correct and submit again.
+      // A validation rejection (400, or 409 with only working-hours violations) did not save anything. Let the manager correct and submit again.
       if (axios.isAxiosError(error) && (error.response?.status === 400 || isHoursOnlyConflict(error))) attempted.current = false;
       throw error;
     }
@@ -200,7 +200,7 @@ function CalendarBoard({ initial, confirmationTarget, officerId, month, name, on
     <OperationError operation={operation} />
     {viewDay && <Modal open title={`Lịch ngày ${calendarDate(viewDay)}`} description={name(officerId)} onOpenChange={v => !v && setViewDay(undefined)}><div className="space-y-4">{locked(viewDay) && <p className="staff-note">Ngày đã qua hoặc có ca đã bắt đầu. Chỉ xem, không sửa hoặc xóa lịch sử.</p>}{dayLeave(viewDay) && <p>Có thời gian nghỉ phép đã được duyệt trong ngày.</p>}{base.closures.some(c => c.closureDate === viewDay) && <p>Ngày nghỉ / lễ chung của phường.</p>}{[...incoming(viewDay), ...daySlots(viewDay)].map(s => <div key={s.shiftId} className="space-y-2"><StaffPeriod start={s.startsAt} end={s.endsAt} />{officer && can('workflow.leave.request') && s.officerId.toLowerCase() === user?.id.toLowerCase() && Date.parse(s.startsAt) > Date.now() && <Button variant="outline" onClick={() => { setViewDay(undefined); onRequestChange(s); }}>Xin nghỉ theo ca</Button>}</div>)}{!incoming(viewDay).length && !daySlots(viewDay).length && <p>Không có ca làm trong ngày này.</p>}</div></Modal>}
     {manager && can('workflow.staffing.manage') && <section className="schedule-publish" aria-label="Công bố lịch"><div><h3>Hoàn tất lịch tháng</h3><p>{personal.length} ca · {new Set(personal.map(s => scheduleDay(s.startsAt))).size} ngày làm việc của {name(officerId)}.</p><p>{affected.length ? `${affected.length} cán bộ có lịch thay đổi. Chưa gửi lịch mới cho cán bộ.` : 'Lịch đang hiển thị giống lịch đã công bố.'}</p></div><Button variant="outline" disabled={!editable || !dirty} onClick={() => void operation.run(() => persistDraft(slots))}>Lưu bản nháp</Button><Button disabled={!editable || !affected.length} onClick={() => { setAck(false); setAllowClosure(false); setConfirm(true); }}>Xác nhận công bố lịch</Button>{operation.review && <p className="text-sm">Chưa xác nhận công bố thành công. Các giờ bạn chọn vẫn được giữ. {saved.current ? <Button variant="outline" disabled={operation.busy} onClick={() => void publish()}>Kiểm tra và thử công bố lại</Button> : 'Chọn Lấy lịch mới để kiểm tra bản đã lưu trên hệ thống trước khi tiếp tục.'}</p>}</section>}
-    {officer && can('workflow.leave.request') && !confirmed && confirmationTarget && createPortal(<Button disabled={operation.busy || operation.review || !personal.length} onClick={() => void operation.run(async () => {
+    {officer && can('workflow.leave.request') && base.confirmationRequired !== false && !confirmed && confirmationTarget && createPortal(<Button disabled={operation.busy || operation.review || !personal.length} onClick={() => void operation.run(async () => {
       const receipt = await workScheduleApi.confirm(month, base.baseFingerprint);
       if (receipt.officerId !== officerId || receipt.month !== month || receipt.fingerprint !== base.baseFingerprint) throw new Error('Kết quả xác nhận không khớp lịch đang xem. Hãy lấy lịch mới để kiểm tra.');
       return receipt;
@@ -259,7 +259,7 @@ function CalendarBoard({ initial, confirmationTarget, officerId, month, name, on
     </Modal>}
     {week && <ScheduleWeekPattern onClose={() => setWeek(false)} />}{history && <ScheduleHistory month={month} onClose={() => setHistory(false)} />}
     {resetDraft && <Modal open title="Lập lại lịch đang soạn?" description="Thao tác này bỏ toàn bộ thay đổi chưa công bố trong bản soạn cũ của phường, kể cả của cán bộ khác. Lịch chính thức được giữ nguyên." onOpenChange={v => !v && setResetDraft(false)} footer={<><Button variant="outline" onClick={() => setResetDraft(false)}>Quay lại</Button><Button onClick={() => { setUseOfficial(true); setResetDraft(false); }}>Dùng lịch chính thức</Button></>}><p>Kiểm tra lại lịch mới trước khi công bố. Bản trên hệ thống chỉ được thay thế khi bạn xác nhận công bố.</p></Modal>}
-    {manager && base.confirmations.length > 0 && <p className="text-sm text-slate-600">Đã xem lịch: {base.confirmations.filter(c => c.confirmedAtUtc).length}/{base.confirmations.length} cán bộ.</p>}
+    {manager && base.confirmationRequired !== false && base.confirmations.length > 0 && <p className="text-sm text-slate-600">Đã xem lịch: {base.confirmations.filter(c => c.confirmedAtUtc).length}/{base.confirmations.length} cán bộ.</p>}
   </div>;
 }
 
@@ -280,7 +280,7 @@ function suggestShift(rows: readonly { start: string; end: string; next: boolean
 const daySchema = z.object({ rows: z.array(z.object({ shiftId: z.string(), shiftVersion: z.number(), start: hourSchema, end: hourSchema, next: z.boolean() })).max(20, 'Tối đa 20 ca mỗi ngày.') });
 type DayRow = z.infer<typeof daySchema>['rows'][number];
 /**
- * `official`: ca của ngày này trong lịch chính thức. BE (WF-WS-03) chỉ kiểm tra lại >= 8 giờ khi ngày khác lịch chính thức;
+ * `official`: ca của ngày này trong lịch chính thức. BE (WF-WS-09) chỉ kiểm tra lại <= 8 giờ khi ngày khác lịch chính thức;
  * `all` gồm lịch đang soạn và ca ngoài tháng thuộc các tuần giao thoa, dùng để tính <= 48 giờ/tuần (WF-WS-04).
  */
 function DayEditor({ day, rows, official, all, data, officerId, name, onSave, onClose }: { day: string; rows: ScheduleSlot[]; official: ScheduleSlot[]; all: ScheduleSlot[]; data: MonthData; officerId: string; name: string; onSave: (s: ScheduleSlot[]) => void; onClose: () => void }) {
@@ -297,8 +297,8 @@ function DayEditor({ day, rows, official, all, data, officerId, name, onSave, on
     try { return { shiftId: r.shiftId, shiftVersion: r.shiftVersion, officerId, startsAt: vietnamIso(`${day}T${r.start}`), endsAt: vietnamIso(`${r.next ? nextDate(day) : day}T${r.end}`) }; } catch { return undefined; }
   };
   const hoursIssue = (result: ScheduleSlot[]) => {
-    const total = result.reduce((sum, s) => sum + periodMinutes(s), 0);
-    if (result.length && !sameSchedule(official, result) && total < MIN_DAILY_MINUTES) return `Tổng thời lượng các ca ngày ${calendarDate(day)} là ${formatMinutes(total)}, chưa đạt tối thiểu 8 giờ. Thêm ca hoặc bỏ hết ca nếu đây là ngày nghỉ.`;
+    const overDay = sameSchedule(official, result) ? undefined : overHoursDay(result);
+    if (overDay) return `Tổng giờ làm ngày ${calendarDate(overDay)} là ${formatMinutes(dayMinutes(result, overDay))}, vượt quá 8 giờ.`;
     const changed = result.filter(s => !official.some(o => sameSchedule([o], [s])));
     for (const week of [...new Set(changed.flatMap(coveredWeeks))].sort()) {
       const minutes = weekMinutes([...context, ...result], week);
@@ -307,12 +307,14 @@ function DayEditor({ day, rows, official, all, data, officerId, name, onSave, on
   };
   const previewSlots = watched.map(toSlot).filter((s): s is ScheduleSlot => Boolean(s));
   const complete = previewSlots.length === watched.length;
-  const dayTotal = watched.reduce((sum, r) => sum + clockMinutes(r.start, r.end, r.next), 0);
+  // Ca qua đêm chia theo từng ngày; hiện ngày bị vượt giờ nếu có.
+  const shownDay = overHoursDay(previewSlots) ?? day;
+  const dayTotal = dayMinutes(previewSlots, shownDay);
   const modified = !complete || !sameSchedule(official, previewSlots);
   const weeks = [...new Set([weekStartOf(day), ...previewSlots.flatMap(coveredWeeks)])].sort();
   const dayState = !watched.length ? { tone: 'text-slate-700', note: 'Không còn ca: ngày này được lưu như ngày nghỉ.' }
-    : dayTotal >= MIN_DAILY_MINUTES ? { tone: 'text-emerald-800', note: 'Đạt tối thiểu 8 giờ trong ngày.' }
-    : modified ? { tone: 'text-red-800', note: 'Chưa đủ 8 giờ. Thêm ca hoặc bỏ hết ca nếu đây là ngày nghỉ.' }
+    : dayTotal <= MAX_DAILY_MINUTES ? { tone: 'text-slate-900', note: '' }
+    : modified ? { tone: 'text-red-800', note: 'Vượt quá 8 giờ/ngày.' }
     : { tone: 'text-slate-700', note: 'Giữ nguyên lịch chính thức.' };
   const submit = form.handleSubmit(v => {
     const result: ScheduleSlot[] = [];
@@ -337,8 +339,8 @@ function DayEditor({ day, rows, official, all, data, officerId, name, onSave, on
   return <Modal open title={`Giờ làm ngày ${calendarDate(day)}`} description={`${name} `} onOpenChange={v => !v && guard.requestClose(onClose)}><form onSubmit={e => void submit(e)} className="space-y-4" noValidate>{array.fields.map((r, i) => <div key={r.id} className="schedule-time-row"><p className="col-span-2 flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold text-slate-800">Ca {i + 1}</span><span className="text-slate-600">Thời lượng: <strong className="tabular-nums text-slate-900">{watched[i] && clockMinutes(watched[i].start, watched[i].end, watched[i].next) ? formatMinutes(clockMinutes(watched[i].start, watched[i].end, watched[i].next)) : '—'}</strong></span></p><label className="staff-field">Từ giờ<input type="time" className={fieldClass} {...form.register(`rows.${i}.start`)} /></label><label className="staff-field">Đến giờ<input type="time" className={fieldClass} {...form.register(`rows.${i}.end`)} /></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" {...form.register(`rows.${i}.next`)} />Kết thúc ngày hôm sau</label><Button variant="outline" type="button" aria-label={`Bỏ ca ${i + 1}`} onClick={() => array.remove(i)}>Bỏ ca</Button></div>)}<Button type="button" variant="outline" disabled={array.fields.length >= MAX_DAILY_SHIFTS} aria-describedby="day-shift-limit" onClick={() => array.append({ shiftId: crypto.randomUUID(), shiftVersion: 0, ...suggestShift(watched), next: false })}><Plus size={16} weight="bold" aria-hidden="true" />Thêm ca trong ngày</Button>
     <p id="day-shift-limit" className={`text-sm ${array.fields.length > MAX_DAILY_SHIFTS ? 'font-medium text-red-800' : 'text-slate-600'}`}>{array.fields.length > MAX_DAILY_SHIFTS ? `Ngày này đang có ${array.fields.length} ca, vượt giới hạn ${MAX_DAILY_SHIFTS} ca/ngày. Bỏ bớt ca trước khi áp dụng thay đổi.` : array.fields.length >= MAX_DAILY_SHIFTS ? `Đã đủ ${MAX_DAILY_SHIFTS} ca – tối đa ${MAX_DAILY_SHIFTS} ca làm việc mỗi ngày.` : `Tối đa ${MAX_DAILY_SHIFTS} ca làm việc mỗi ngày.`}</p>
     <section aria-label="Tổng giờ làm" aria-live="polite" className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
-      <p className="flex flex-wrap justify-between gap-2"><span>Tổng giờ trong ngày</span><span><strong className={`tabular-nums ${dayState.tone}`}>{watched.length ? formatMinutes(dayTotal) : '0 giờ'}</strong><span className="text-slate-500"> / tối thiểu 8 giờ</span></span></p>
-      <p className={dayState.tone}>{dayState.note}</p>
+      <p className="flex flex-wrap justify-between gap-2"><span>{shownDay === day ? 'Tổng giờ trong ngày' : `Tổng giờ ngày ${calendarDate(shownDay)}`}</span><span><strong className={`tabular-nums ${dayState.tone}`}>{watched.length ? formatMinutes(dayTotal) : '0 giờ'}</strong><span className="text-slate-500"> / tối đa 8 giờ</span></span></p>
+      {dayState.note && <p className={dayState.tone}>{dayState.note}</p>}
       {weeks.map(week => { const minutes = weekMinutes([...context, ...previewSlots], week); return <p key={week} className="flex flex-wrap justify-between gap-2 border-t border-slate-200 pt-2"><span>Tuần {calendarDate(week)} – {calendarDate(addCalendarDays(week, 6))}</span><span><strong className={`tabular-nums ${minutes > MAX_WEEKLY_MINUTES ? 'text-red-800' : 'text-slate-900'}`}>{formatMinutes(minutes)}</strong><span className="text-slate-500"> / tối đa 48 giờ</span>{minutes > MAX_WEEKLY_MINUTES && <span className="block text-right text-red-800">Vượt quá 48 giờ/tuần</span>}</span></p>; })}
     </section>{(form.formState.errors.root || form.formState.errors.rows) && <p role="alert" className="text-sm text-red-800">{form.formState.errors.root?.message || form.formState.errors.rows?.message || 'Kiểm tra giờ của từng ca.'}</p>}<div className="flex flex-wrap gap-3"><Button type="button" variant="outline" onClick={() => guard.requestClose(onClose)}>Quay lại</Button><Button type="submit">Áp dụng vào lịch</Button></div></form>{guard.confirmation}</Modal>;
 }

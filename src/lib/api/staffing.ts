@@ -5,9 +5,12 @@ import { servicePath, serviceUrls } from './serviceUrls';
 const id = z.guid();
 const version = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 export const dispatchSchema = z.object({ id, applicationCode: z.string().nullish(), procedureId: id, procedureTitle: z.string(), status: z.string(), assignedOfficerId: id.nullish(), assignedOfficerName: z.string().nullish(), assignmentVersion: version, procedureCategoryId: z.number().int().nullish() });
+// ASSIGN-GAPS-1216: hồ sơ gắn cán bộ không còn xử lý được và kết quả gỡ từng hồ sơ
+const strandedSchema = z.object({ id, applicationCode: z.string().nullish(), procedureTitle: z.string(), status: z.string(), officerId: id, officerName: z.string().nullish(), assignmentVersion: version, dueAtUtc: z.string().nullish(), reasons: z.array(z.string()) });
+const strandedReleaseSchema = z.object({ released: z.number().int().nonnegative(), items: z.array(z.object({ applicationId: id, released: z.boolean(), skipped: z.string().nullish(), status: z.string().nullish(), assignmentVersion: version.nullish() })) });
 const candidateSchema = z.object({ officerId: id, fullName: z.string().nullish(), eligible: z.boolean(), activeApplicationCount: z.number().int(), blockingReasons: z.array(z.string()) });
 const assignmentSchema = z.object({ id, applicationId: id, fromOfficerId: id.nullish(), toOfficerId: id, actorId: id, version, reason: z.string().nullish(), createdAt: z.string(), action: z.string(), fromOfficerName: z.string().nullish(), toOfficerName: z.string().nullish(), actorName: z.string().nullish() });
-const shiftSchema = z.object({ id, officerId: id, wardCode: z.string(), startsAtUtc: z.string(), endsAtUtc: z.string(), version: version.optional(), cancelledAtUtc: z.string().nullish(), cancellationReason: z.string().nullish() });
+const shiftSchema = z.object({ id, officerId: id, wardCode: z.string(), startsAtUtc: z.string(), endsAtUtc: z.string(), version: version.optional(), cancelledAtUtc: z.string().nullish(), cancellationReason: z.string().nullish(), cancelledByLeaveId: id.nullish() });
 const wardShiftSchema = z.object({ officerId: id, shifts: z.array(shiftSchema) });
 export const leaveSchema = z.object({ id, officerId: id, wardCode: z.string(), startsAtUtc: z.string(), endsAtUtc: z.string(), reason: z.string(), status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']), version, createdAtUtc: z.string().nullish(), decisionReason: z.string().nullish() });
 const historySchema = z.object({ id, actorId: id, version, fromStatus: z.string(), toStatus: z.string(), reason: z.string(), createdAtUtc: z.string() });
@@ -49,6 +52,8 @@ async function post<T extends z.ZodType>(path: string, schema: T, input: unknown
   return schema.parse((await api.post(servicePath(serviceUrls.workflow, path), input)).data);
 }
 export type DispatchApplication = z.infer<typeof dispatchSchema>;
+export type StrandedApplication = z.infer<typeof strandedSchema>;
+export type StrandedReleaseResult = z.infer<typeof strandedReleaseSchema>;
 export type Consultation = z.infer<typeof consultationSchema>;
 export type SpecialistCandidate = z.infer<typeof specialistCandidateSchema>;
 export type ConsultationDecision = 'DECLINE_REQUEST' | 'KEEP_ASSIGNEE' | 'TRANSFER_TO_SPECIALIST';
@@ -69,12 +74,15 @@ export const staffingApi = {
     sort: query.sort ?? 'createdAt_desc',
     status: query.status || undefined,
   }, signal),
+  stranded: (signal?: AbortSignal) => get(`${manager}/stranded`, z.array(strandedSchema), undefined, signal),
+  releaseStranded: (applicationIds: string[], reason: string) => post(`${manager}/stranded/release`, strandedReleaseSchema, { applicationIds, reason }),
   candidates: (app: string, signal?: AbortSignal) => getCandidates(`${manager}/${app}/assignment-candidates`, candidateSchema, signal),
   assign: (app: string, input: AssignmentInput) => post(`${manager}/${app}/assignments`, assignmentSchema, input),
   assignments: (app: string, signal?: AbortSignal) => get(`${manager}/${app}/assignments`, z.array(assignmentSchema), undefined, signal),
   shifts: (from: string, to: string, signal?: AbortSignal) => get(`${root}/shifts`, z.array(shiftSchema), { from, to }, signal),
   wardShifts: (year: number, month: number, signal?: AbortSignal) => get(`${root}/ward-shifts`, z.array(wardShiftSchema), { year, month }, signal),
-  createShift: (input: { officerId: string; startsAt: string; endsAt: string }) => post(`${root}/shifts`, shiftSchema, input),
+  // Ca rơi vào ngày đóng cửa/lễ → 409 staffing.closure; hỏi Manager rồi gửi lại cùng body kèm allowClosure: true.
+  createShift: (input: { officerId: string; startsAt: string; endsAt: string; allowClosure?: boolean }) => post(`${root}/shifts`, shiftSchema, input),
   cancelShift: (shift: string, reason: string) => post(`${root}/shifts/${shift}/cancel`, shiftSchema, { reason }),
   leaves: (from: string, to: string, signal?: AbortSignal) => get(`${root}/leaves`, z.array(leaveSchema), { from, to }, signal),
   // Cả năm: không gửi month; tất cả cán bộ: không gửi officerId (không dùng 0/null/all).

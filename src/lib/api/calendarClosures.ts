@@ -13,7 +13,9 @@ export const closureSchema = z.object({
   // Họ tên và tên phường lưu lúc khai báo/hủy (BE-E); dữ liệu cũ trả null
   wardName: z.string().nullish(), createdByName: z.string().nullish(), cancelledByName: z.string().nullish(),
 });
-const changeSchema = z.object({ closure: closureSchema, rescheduledApplications: z.number().int().nonnegative() });
+// SCHEDULE-GAPS-1216: khai báo ngày nghỉ tự hủy ca chưa bắt đầu; hủy ngày nghỉ khôi phục các ca đó.
+const shiftCount = z.number().int().nonnegative().default(0);
+const changeSchema = z.object({ closure: closureSchema, rescheduledApplications: z.number().int().nonnegative(), cancelledShifts: shiftCount, restoredShifts: shiftCount });
 export const closureReasonSchema = z.string().trim().min(1, 'Vui lòng nhập lý do.').max(500, 'Lý do tối đa 500 ký tự.');
 export const closureInputSchema = z.object({
   date: date.refine(value => validClosureDate(value), 'Chọn ngày từ hôm nay đến 366 ngày tiếp theo (giờ Việt Nam).'),
@@ -33,7 +35,7 @@ export const nationalYearPreviewSchema = z.object({
 });
 export const nationalYearSyncResultSchema = z.object({
   year: z.number().int(), addedCount: z.number().int().nonnegative(), skippedExistingCount: z.number().int().nonnegative(),
-  skippedPastCount: z.number().int().nonnegative(), rescheduledApplications: z.number().int().nonnegative(), addedClosures: z.array(closureSchema),
+  skippedPastCount: z.number().int().nonnegative(), rescheduledApplications: z.number().int().nonnegative(), cancelledShifts: shiftCount, addedClosures: z.array(closureSchema),
 });
 // GET /closures/yearly (CALENDAR-YEARLY-01, `YearlyClosureView`): IT Admin nhận ngày toàn quốc; Manager/cán bộ nhận
 // toàn quốc + phường mình. includeCancelled=true trả cả ngày đã hủy (totalActive/nationalCount/wardCount chỉ đếm ngày hiệu lực).

@@ -21,7 +21,7 @@ function ScheduleWorkspace({ initialTab, initialDate }: { initialTab: 'ward' | '
     ? ([['ward', 'Lịch toàn phường', CalendarBlank], ['month', 'Sắp xếp lịch tháng', CalendarDots], ['list', 'Danh sách ca', ListBullets]] as const)
     : ([['month', 'Lịch tháng', CalendarDots], ['list', 'Danh sách ca', ListBullets]] as const);
   return <section className="staff-workspace manager-schedule-workspace">
-    <p className="manager-schedule-intro">{manager ? 'Theo dõi ca trực toàn phường và sắp xếp lịch làm việc.' : 'Bấm ngày để xem giờ làm, xác nhận đã xem lịch hoặc xin nghỉ theo ca.'}</p>
+    <p className="manager-schedule-intro">{manager ? 'Theo dõi ca trực toàn phường và sắp xếp lịch làm việc.' : 'Bấm ngày để xem giờ làm hoặc xin nghỉ theo ca.'}</p>
     {<div className="manager-schedule-navigation"><div className="staff-tabs" role="group" aria-label="Chế độ lịch làm việc">{tabs.map(([value, label, Icon]) => <Button key={value} variant={tab === value ? 'primary' : 'outline'} aria-pressed={tab === value} onClick={() => setTab(value)}><Icon size={18} aria-hidden="true" />{label}</Button>)}</div><span className="manager-schedule-timezone" /></div>}
     {manager && tab === 'ward' && <WardScheduleView />}
     {tab === 'list' && <ScheduleListView />}

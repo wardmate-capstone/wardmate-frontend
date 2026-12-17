@@ -81,7 +81,7 @@ function useOfficerSource(enabled: boolean): Source {
   return {
     ready: (!queue || settled(pending, resubmitted)) && (!readSchedule || settled(schedule)) && (recipientId === user.id || hubOffline),
     items: [
-      { id: 'schedule', urgent: true, label: `ca làm tháng ${Number(month.slice(5, 7))} chưa xác nhận đã xem`, to: '/officer?section=shifts&view=month', count: !confirmed ? mySlots : 0 },
+      { id: 'schedule', urgent: true, label: `ca làm tháng ${Number(month.slice(5, 7))} chưa xác nhận đã xem`, to: '/officer?section=shifts&view=month', count: schedule.data?.confirmationRequired !== false && !confirmed ? mySlots : 0 },
       { id: 'schedule-changed', urgent: true, label: 'thông báo lịch trực thay đổi', to: '/officer?section=shifts&view=month', count: scheduleChanged.length, notificationIds: ids(scheduleChanged) },
       { id: 'assigned', urgent: true, label: 'hồ sơ mới được giao cho bạn', to: '/officer?section=apps-reviewing', count: assigned.length, notificationIds: ids(assigned) },
       { id: 'resubmitted', urgent: true, label: 'hồ sơ công dân đã sửa, gửi lại', to: '/officer?section=apps-resubmitted', count: resubmitted.data?.total ?? 0 },

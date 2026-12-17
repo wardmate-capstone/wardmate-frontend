@@ -2,12 +2,12 @@ import { addCalendarDays } from './calendarRules';
 import { scheduleDay } from './scheduleCalendar';
 
 /**
- * WF-WS-03/04 (BE STAFFING-LEAVE-AND-SHIFT-RULES-1207): theo giờ Việt Nam, tuần Thứ Hai–Chủ nhật.
- * - Ngày được thêm/sửa ca và còn ít nhất 1 ca: tổng thời lượng các ca bắt đầu trong ngày >= 8 giờ.
+ * WF-WS-09 (BE WORK-HOURS-CLAIM-1216): theo giờ Việt Nam, tuần Thứ Hai–Chủ nhật.
+ * - Ngày được thêm/sửa ca: tổng giờ làm mỗi ngày lịch <= 8 giờ; ca qua đêm được chia theo từng ngày.
  * - Tổng thời lượng ca hoạt động giao với mỗi tuần <= 48 giờ (tính cả ca thuộc tháng bên cạnh).
  * Tính bằng phút nguyên để tránh lỗi làm tròn. BE vẫn là nơi kiểm tra cuối cùng.
  */
-export const MIN_DAILY_MINUTES = 8 * 60;
+export const MAX_DAILY_MINUTES = 8 * 60;
 export const MAX_WEEKLY_MINUTES = 48 * 60;
 
 type Period = { startsAt: string; endsAt: string };
@@ -41,13 +41,22 @@ export function coveredWeeks(period: Period): string[] {
   return weeks;
 }
 
-/** Tổng phút của các ca giao với tuần bắt đầu từ weekStart (chỉ phần giao nhau, giống BE). */
-export function weekMinutes(periods: Period[], weekStart: string): number {
-  const from = dayStartMs(weekStart), to = dayStartMs(addCalendarDays(weekStart, 7));
+/** Tổng phút của các ca trong `days` ngày kể từ `first` (chỉ phần giao nhau, giống BE). */
+function minutesWithin(periods: Period[], first: string, days: number): number {
+  const from = dayStartMs(first), to = dayStartMs(addCalendarDays(first, days));
   return periods.reduce((sum, p) => {
     const start = Math.max(Date.parse(p.startsAt), from), end = Math.min(Date.parse(p.endsAt), to);
     return end > start ? sum + Math.round((end - start) / 60000) : sum;
   }, 0);
+}
+
+export const weekMinutes = (periods: Period[], weekStart: string) => minutesWithin(periods, weekStart, 7);
+export const dayMinutes = (periods: Period[], day: string) => minutesWithin(periods, day, 1);
+
+/** Ngày đầu tiên mà các ca (cùng ngày bắt đầu) làm tổng giờ vượt 8 giờ. */
+export function overHoursDay(periods: Period[]): string | undefined {
+  const days = periods.flatMap(p => [scheduleDay(p.startsAt), scheduleDay(new Date(Date.parse(p.endsAt) - 1).toISOString())]);
+  return [...new Set(days)].sort().find(day => dayMinutes(periods, day) > MAX_DAILY_MINUTES);
 }
 
 export function formatMinutes(total: number): string {
