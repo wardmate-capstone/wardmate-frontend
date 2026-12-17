@@ -44,6 +44,38 @@ function formatCCCD(val?: string | null): string {
   return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6, 9)} ${digits.slice(9)}`;
 }
 
+const VISIBLE_CATEGORIES = 2;
+
+/** Chỉ hiện vài lĩnh vực đầu cho gọn bảng; bấm "+N lĩnh vực" để xem đủ. Lĩnh vực đang lọc luôn đứng đầu. */
+function AssignedCategories({ ids, categories, first }: { ids: number[]; categories: Category[]; first?: number }) {
+  const [expanded, setExpanded] = useState(false);
+  if (!ids.length) return <span className="mt-1 block text-xs text-slate-500">Chưa phân công lĩnh vực</span>;
+  const sorted = first !== undefined && ids.includes(first) ? [first, ...ids.filter((id) => id !== first)] : ids;
+  const hidden = ids.length - VISIBLE_CATEGORIES;
+  return (
+    <div className="mt-1 flex max-w-sm flex-wrap items-center gap-1">
+      {(expanded ? sorted : sorted.slice(0, VISIBLE_CATEGORIES)).map((id) => {
+        const name = categories.find((category) => category.id === id)?.categoryName || `#${id}`;
+        return (
+          <span key={id} title={name} className={`rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-600 ${expanded ? '' : 'max-w-[10rem] truncate'}`}>
+            {name}
+          </span>
+        );
+      })}
+      {hidden > 0 && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+          className="rounded-md px-1.5 py-0.5 text-xs font-semibold text-red-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800"
+        >
+          {expanded ? 'Thu gọn' : `+${hidden} lĩnh vực`}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export const ManagerProfilesView: React.FC<ManagerProfilesViewProps> = ({
   profiles,
   total,
@@ -254,11 +286,7 @@ export const ManagerProfilesView: React.FC<ManagerProfilesViewProps> = ({
                 </td>
                 <td data-label="Đơn vị & lĩnh vực">
                   <strong className="block text-[13px] font-medium text-slate-800">{!item.wardCode ? 'Chưa gán phường' : wards.data?.find(ward => ward.code.toLowerCase() === item.wardCode?.toLowerCase())?.name || (wards.isPending ? 'Đang tải tên phường…' : 'Chưa lấy được tên phường')}</strong>
-                  <span className="mt-1 block text-xs text-slate-500">
-                    {item.assignedCategories?.length
-                      ? item.assignedCategories.map((id) => categories.find((category) => category.id === id)?.categoryName || `#${id}`).join(', ')
-                      : 'Chưa phân công lĩnh vực'}
-                  </span>
+                  <AssignedCategories ids={item.assignedCategories ?? []} categories={categories} first={assignedCategory} />
                 </td>
                 <td data-label="Trạng thái">
                   <span
