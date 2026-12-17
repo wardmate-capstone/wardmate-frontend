@@ -9,7 +9,7 @@ import { CalendarBlank, Clock, ArrowsClockwise } from '@phosphor-icons/react';
 import './staffing.css';
 import { useAuthStore } from '@/stores/authStore';
 import { isHoursOnlyConflict, staffingError, type OfficerNameLookup } from '@/lib/api/staffingError';
-import { getManagerOfficers } from '@/lib/api';
+import { getAllManagerOfficers } from '@/lib/api';
 import { staffingFormSchema } from '@/lib/staffingValidation';
 export { validatePeriod, vietnamIso } from '@/lib/staffingValidation';
 
@@ -84,16 +84,7 @@ export function OperationError({ operation, compact = false }: { operation: { er
   return operation.error ? <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"><p className="whitespace-pre-line">{operation.error}</p>{!compact && operation.review && <p className="mt-2">Đọc lại dữ liệu trước khi thao tác tiếp. Nội dung đang soạn được giữ lại.</p>}</div> : null;
 }
 export function useStaffDirectory(enabled: boolean) {
-  return useStaffQuery(['directory'], async () => {
-    const first = await getManagerOfficers({ page: 1, pageSize: 100 });
-    const items = [...first.items];
-    for (let p = 2; items.length < first.total; p++) {
-      const next = await getManagerOfficers({ page: p, pageSize: 100 });
-      if (!next.items.length) throw new Error('Danh sách cán bộ chưa đầy đủ. Vui lòng tải lại.');
-      items.push(...next.items);
-    }
-    return items;
-  }, enabled);
+  return useStaffQuery(['directory'], () => getAllManagerOfficers(), enabled);
 }
 export const searchStaffName = (value: string) => value.toLocaleLowerCase('vi-VN').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').trim();
 

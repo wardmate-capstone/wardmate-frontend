@@ -1,11 +1,12 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import { pickOfficer } from './fixtures/officerSelect';
 import { mockWorkSchedules, scheduleIds as ids } from './fixtures/workSchedules';
 import { authReply } from './fixtures/auth';
 
 test.setTimeout(60000);
 async function openCalendar(page: Page) {
   await page.goto('/manager?section=shifts&view=month');
-  await page.getByRole('combobox', { name: '1. Chọn cán bộ', exact: true }).selectOption(ids.officer);
+  await pickOfficer(page.getByRole('combobox', { name: '1. Chọn cán bộ', exact: true }), 'Cán bộ kiểm thử');
   await expect(page.getByRole('button', { name: /^Ngày 07\/11\/2026/ })).toBeVisible({ timeout: 15000 });
 }
 /** Ngày trống mở sẵn hai ca mặc định (sáng/chiều); bỏ ca 2 khi bài kiểm tra chỉ cần một ca. */
@@ -153,7 +154,7 @@ test('Xếp lịch hàng loạt: cấu hình trong modal, preview theo API và l
   expect(calls.at(-1)).toMatchObject({ applyToAllOfficers: false, officerIds: [ids.officer2], expectedVersion: 0, daysOfWeek: [6, 0] });
   expect(state.requests.some(request => request.method === 'PUT' || request.path.endsWith('/publish'))).toBe(false);
   await expect(page.getByText('Đã lưu nháp 32 ca cho 1 cán bộ, tháng 11/2026.', { exact: false })).toBeVisible();
-  await expect(page.getByRole('combobox', { name: '1. Chọn cán bộ', exact: true })).toHaveValue(ids.officer2);
+  await expect(page.getByRole('combobox', { name: '1. Chọn cán bộ', exact: true })).toHaveAttribute('data-value', ids.officer2);
   await expect(page.getByRole('button', { name: 'Ngày 09/11/2026, 2 ca', exact: true })).toBeVisible({ timeout: 15000 });
 });
 
@@ -237,7 +238,7 @@ test('Chọn cán bộ trước tháng; sửa giờ và công bố giữ đủ l
   await page.goto('/manager?section=shifts&view=month');
   await expect(page.getByRole('combobox', { name: 'Tháng làm việc', exact: true })).toBeDisabled();
   await expect(page.getByText('Chọn cán bộ để xếp lịch.', { exact: true })).toBeVisible();
-  await page.getByRole('combobox', { name: '1. Chọn cán bộ', exact: true }).selectOption(ids.officer);
+  await pickOfficer(page.getByRole('combobox', { name: '1. Chọn cán bộ', exact: true }), 'Cán bộ kiểm thử');
   await expect(page.getByRole('button', { name: /^Ngày \d/ })).toHaveCount(30);
   await setHours(page, '07/11/2026', '09:00', '17:00');
   await expect(await publishCalendar(page)).not.toBeVisible();
@@ -263,10 +264,10 @@ test('Giờ sai, ca chồng nhau bị chặn; đổi cán bộ cảnh báo bỏ 
   await expect(dialog.getByRole('alert')).toContainText('trùng giờ');
   await dialog.getByRole('button', { name: 'Bỏ ca 2', exact: true }).click();
   await dialog.getByRole('button', { name: 'Áp dụng vào lịch', exact: true }).click();
-  await page.getByRole('combobox', { name: '1. Chọn cán bộ', exact: true }).selectOption(ids.officer2);
+  await pickOfficer(page.getByRole('combobox', { name: '1. Chọn cán bộ', exact: true }), 'Cán bộ thứ hai');
   await expect(page.getByRole('dialog', { name: 'Bỏ thay đổi chưa lưu?', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Tiếp tục chỉnh sửa', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: '1. Chọn cán bộ', exact: true })).toHaveValue(ids.officer);
+  await expect(page.getByRole('combobox', { name: '1. Chọn cán bộ', exact: true })).toHaveAttribute('data-value', ids.officer);
   expect(state.requests.some(r => r.method !== 'GET')).toBe(false);
 });
 
@@ -322,7 +323,7 @@ test('Tiện ích giờ tuần, sao chép và lịch sử vẫn dùng API, chưa
   await page.getByRole('button', { name: 'Thiết lập giờ tuần', exact: true }).click();
   const week = page.getByRole('dialog', { name: 'Giờ làm lặp lại hằng tuần', exact: true });
   await week.getByRole('button', { name: 'Thêm giờ làm', exact: true }).click();
-  await week.getByRole('combobox', { name: 'Cán bộ', exact: true }).selectOption(ids.officer);
+  await pickOfficer(week.getByRole('combobox', { name: 'Cán bộ', exact: true }), 'Cán bộ kiểm thử');
   await week.getByRole('button', { name: 'Lưu thiết lập', exact: true }).click();
   await expect(week).not.toBeVisible();
   await page.getByRole('combobox', { name: 'Tháng nguồn', exact: true }).selectOption('10');
@@ -522,10 +523,10 @@ test('Danh sách ca chọn cán bộ và tháng, không có lối tắt sửa/h�
   state.slots.push({ ...state.slots[0], officerId: ids.officer2, shiftId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', startsAt: '2026-11-07T06:00:00Z', endsAt: '2026-11-07T09:00:00Z' });
   await page.goto('/manager?section=shifts&view=list');
   await expect(page.getByRole('combobox', { name: 'Tháng xem lịch', exact: true })).toBeDisabled();
-  await page.getByRole('combobox', { name: 'Cán bộ xem lịch', exact: true }).selectOption(ids.officer);
+  await pickOfficer(page.getByRole('combobox', { name: 'Cán bộ xem lịch', exact: true }), 'Cán bộ kiểm thử');
   await expect(page.getByRole('table')).toContainText('08:00–12:00');
   await expect(page.getByRole('table')).not.toContainText('13:00–16:00');
-  await page.getByRole('combobox', { name: 'Cán bộ xem lịch', exact: true }).selectOption(ids.officer2);
+  await pickOfficer(page.getByRole('combobox', { name: 'Cán bộ xem lịch', exact: true }), 'Cán bộ thứ hai');
   await expect(page.getByRole('table')).toContainText('13:00–16:00');
   await expect(page.getByRole('table')).not.toContainText('08:00–12:00');
   await page.getByRole('combobox', { name: 'Tháng xem lịch', exact: true }).selectOption('12');
@@ -575,7 +576,7 @@ test('Danh sách hiển thị ca qua đêm vào ngày hôm sau và ca từ thán
   state.slots[0].endsAt = '2026-11-08T02:00:00Z';
   await page.route('**/api/v1/staffing/shifts?*', route => authReply(route, { json: [{ id: ids.monthly, officerId: ids.officer, wardCode: 'P01', startsAtUtc: '2026-10-31T15:00:00Z', endsAtUtc: '2026-11-01T02:00:00Z', version: 1 }] }));
   await page.goto('/manager?section=shifts&view=list');
-  await page.getByRole('combobox', { name: 'Cán bộ xem lịch', exact: true }).selectOption(ids.officer);
+  await pickOfficer(page.getByRole('combobox', { name: 'Cán bộ xem lịch', exact: true }), 'Cán bộ kiểm thử');
   await expect(page.getByRole('row').filter({ has: page.getByRole('cell', { name: '01/11/2026', exact: true }) })).toContainText('22:00–09:00 (từ 31/10/2026)');
   await expect(page.getByRole('row').filter({ has: page.getByRole('cell', { name: '08/11/2026', exact: true }) })).toContainText('22:00–09:00 (từ 07/11/2026)');
 });

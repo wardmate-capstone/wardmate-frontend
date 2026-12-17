@@ -61,6 +61,7 @@ export function ListSelect({ id, value, onChange, onBlur, options, placeholder, 
   const trigger = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const listId = `${id}-listbox`;
   const selected = options.find((o) => o.value === value);
   const shownLabel = selected?.label ?? (value ? selectedLabel : undefined);
@@ -109,6 +110,11 @@ export function ListSelect({ id, value, onChange, onBlur, options, placeholder, 
   useEffect(() => {
     if (open && searchable) search.current?.focus();
   }, [open, searchable]);
+
+  // Danh sách nổi gần cuối trang/hộp thoại: cuộn vừa đủ để thấy hết khung
+  useEffect(() => {
+    if (open && floating) panel.current?.scrollIntoView({ block: 'nearest' });
+  }, [open, floating]);
 
   // Đóng danh sách khi bấm ra ngoài; Esc chỉ đóng danh sách, không đóng hộp thoại
   // (Radix nghe Esc ở document nên phải chặn từ window)
@@ -212,7 +218,7 @@ export function ListSelect({ id, value, onChange, onBlur, options, placeholder, 
         <CaretDown size={16} aria-hidden="true" className={cn('shrink-0 text-slate-500 transition-transform', open && 'rotate-180')} />
       </button>
       {open && (
-        <div className={cn('mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white', floating ? 'absolute left-0 top-full z-30 w-full min-w-64 shadow-lg' : 'shadow-sm')}>
+        <div ref={panel} className={cn('mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white', floating ? 'absolute left-0 top-full z-30 w-full min-w-64 shadow-lg' : 'shadow-sm')}>
           {searchable && (
             <div className="border-b border-slate-200 p-2">
               <div className="relative">

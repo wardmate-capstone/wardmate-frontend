@@ -1,5 +1,19 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-MANY-OFFICERS-1217 — Chọn và xem cán bộ khi phường đông người | 2026-12-17 (Asia/Saigon)
+
+- Mọi ô chọn cán bộ ở Lịch ca làm, Duyệt nghỉ phép, giờ làm hằng tuần và danh sách hồ sơ của cán bộ dùng danh sách cuộn trong khung cố định; quá 7 người có ô tìm (gõ không dấu được). Dùng chung `src/components/staffing/OfficerSelect.tsx`; người trùng tên hiện kèm tên đăng nhập.
+- Xếp lịch hàng loạt: có ô tìm; khi đang tìm, "Chọn tất cả kết quả tìm" chỉ tác động người tìm thấy. Lịch toàn phường: 10 cán bộ mỗi trang, tìm không dấu. Hộp công bố lịch: danh sách cuộn trong khung.
+- Danh bạ trước đây ở Điều phối, Giám sát hồ sơ và trang cán bộ chỉ lấy 100 người đầu; nay tải đủ qua `getAllManagerOfficers`.
+- Kiểm tra: typecheck, ESLint đạt; Playwright (mock) `many-officers` (120 cán bộ, mới), `holiday-quota`, `schedule-calendar`, `staffing-ui` đạt; `ward-schedule` còn 1 ca và `work-schedules` còn 5 ca lỗi cũ, không do thay đổi này. Chưa thử với BE thật.
+
+## FE-DISPATCH-TABS-1217 — Điều phối hồ sơ chia theo việc cần làm | 2026-12-17 (Asia/Saigon)
+
+- Theo người dùng: màn cũ khó dùng (trộn mọi hồ sơ, hai bảng chồng nhau, mỗi dòng nhiều nút). Nay 3 tab: **Cần phân công** (mặc định), **Bị kẹt** (bảng hồ sơ kẹt, thay khung cảnh báo của FE-ASSIGN-GAPS-1216), **Tất cả hồ sơ** (danh sách cũ, có lọc trạng thái).
+- Mỗi dòng một nút chính; Gỡ cán bộ, Lịch sử phân công, Tham vấn nằm trong menu ⋯ (`src/components/ui/ActionMenu.tsx`, dùng lại được).
+- Không đổi BE. Tab "Cần phân công" đọc `GET /api/v1/officer/applications?Status=SUBMITTED&Assignee=unassigned`, cần quyền `workflow.queue.read`; thiếu quyền thì ẩn tab và mở "Tất cả hồ sơ". Hai tab đầu tìm kiếm ngay trên trình duyệt.
+- Kiểm tra: typecheck, ESLint, build đạt; Playwright (mock) `dispatch-stranded`, `dispatch-order` và các ca điều phối trong `assignment` đạt; 2 ca lỗi cũ của màn cán bộ trong `assignment` vẫn còn. Chưa thử với BE thật.
+
 ## FE-ASSIGN-GAPS-1216 — Hồ sơ kẹt ở cán bộ không còn xử lý được | 2026-12-17 (Asia/Saigon)
 
 - Theo handoff BE `fe-handoff-2026-12-16-stranded-assignments.md` (ASSIGN-GAPS-1216). Chỉ web, màn Điều phối của Quản lý; không sửa BE.

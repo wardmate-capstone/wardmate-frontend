@@ -11,6 +11,7 @@ import { leaveActionError, leaveQuotaWarning } from '@/lib/api/staffingError';
 import { InlineAlert, LeaveFacts, LeaveQuotaPreview, quotaDaysText, useLeaveQuotaAssessment } from './LeaveQuotaPanels';
 import { calendarDate, scheduleDay, scheduleTime } from '@/lib/scheduleCalendar';
 import { ActionForm, dateText, fieldClass, Pager, QueryState, searchStaffName, StaffStatus, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
+import { OfficerSelect } from './OfficerSelect';
 import { lastShiftDay, LeaveCalendarNotice, leaveClosureMessage, useLeaveCalendar } from './LeaveCalendarCheck';
 import { loadShiftChanges } from '@/lib/leaveDayEstimate';
 import { useClientPagination } from '@/hooks/useClientPagination';
@@ -257,10 +258,8 @@ export function ShiftChangesView({ onOpenLeave }: { onOpenLeave?: (id: string) =
     <div className="staff-filter"><div className="staff-filter-fields">
       {manager && <>
         <label>Tìm theo tên cán bộ<Input type="search" value={search} onChange={e => setSearch(e.target.value)} /></label>
-        <label>Cán bộ<select className={fieldClass} value={officerId} onChange={e => setOfficerId(e.target.value)}>
-          <option value="">Tất cả cán bộ</option>
-          {[...officerOptions].sort((a, b) => name(a).localeCompare(name(b), 'vi')).map(id => <option key={id} value={id}>{name(id)}</option>)}
-        </select></label>
+        <OfficerSelect label="Cán bộ" allLabel="Tất cả cán bộ" value={officerId} onChange={setOfficerId}
+          officers={[...officerOptions].map(id => ({ id, label: name(id), username: directory.data?.find(person => person.id.toLowerCase() === id)?.username }))} />
       </>}
       <label>Trạng thái yêu cầu<select className={fieldClass} value={status} onChange={e => { setStatus(e.target.value as ShiftChangeStatus | ''); setPage(1); }}>
         <option value="">Tất cả trạng thái</option>{shiftChangeStatuses.map(value => <option key={value} value={value}>{statusLabels[value]}</option>)}

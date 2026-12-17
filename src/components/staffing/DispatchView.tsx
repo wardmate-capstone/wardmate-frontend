@@ -1,16 +1,17 @@
 import { useState, useMemo, useEffect } from "react";
 import axios from "axios";
 import { personName } from "@/lib/personName";
-import { ProcedureName, Button, ErrorAlert, Modal, RefreshButton, SearchInput, Select } from "@/components/ui";
+import { ActionMenu, EmptyState, ProcedureName, Button, ErrorAlert, Modal, RefreshButton, SearchInput, Select } from "@/components/ui";
 import { ApplicationStatusBadge } from "@/components/workflow/ApplicationStatusBadge";
 import { staffingApi, type DispatchApplication, type StrandedApplication } from "@/lib/api/staffing";
-import { getManagerOfficers } from "@/lib/api";
+import { getAllManagerOfficers } from "@/lib/api";
 import { officerBlockers, staffingError, staffingErrorCode } from "@/lib/api/staffingError";
 import {
   ActionForm,
   dateText,
   Pager,
   QueryState,
+  searchStaffName,
   ShiftCheckTestNotice,
   useStaffAccess,
   useStaffQuery,
@@ -19,7 +20,9 @@ import { StrandedApplications } from "./StrandedApplications";
 import { ConsultationPanel } from "./ConsultationsView";
 import { ReleaseApplicationModal } from "@/components/workflow/AssignmentModals";
 import { useManagerReleaseMutation } from "@/hooks/useWorkflow";
-import { workflowApi } from "@/lib/api/workflow";
+import { workflowApi, type ApplicationSummaryDto } from "@/lib/api/workflow";
+import { formatDateTime } from "@/lib/dateFormat";
+import { useClientPagination } from "@/hooks/useClientPagination";
 import { toast } from "@/components/ui/Toast";
 import { PROCEDURE_NAME_MAX } from '@/lib/procedureName';
 import {
@@ -267,6 +270,76 @@ const DISPATCH_STATUS_OPTIONS = [
 // Mỗi trang điều phối hiển thị 10 hồ sơ
 const DISPATCH_PAGE_SIZE = 10;
 
+const ASSIGNABLE = ["SUBMITTED", "UNDER_REVIEW", "NEED_REVISION", "DOCUMENTS_READY"];
+const codeText = (app: { id: string; applicationCode?: string | null }) =>
+  app.applicationCode || `HS-${app.id.slice(0, 8).toUpperCase()}`;
+
+type DispatchTab = "unassigned" | "stranded" | "all";
+type SelectionMode = "assign" | "history" | "consult" | "release";
+
+/** Mọi hồ sơ chờ tiền kiểm chưa có cán bộ, hạn gần nhất lên đầu. */
+async function loadUnassigned(signal: AbortSignal): Promise<ApplicationSummaryDto[]> {
+  const load = (page: number) =>
+    workflowApi.listOfficerApplications({ status: "SUBMITTED", assignee: "unassigned", page, pageSize: 100 }, signal);
+  const first = await load(1);
+  const items = [...(first.items ?? [])];
+  for (let page = 2; page <= Math.ceil(first.total / 100); page++) items.push(...((await load(page)).items ?? []));
+  const due = (app: ApplicationSummaryDto) => (app.dueAtUtc ? Date.parse(app.dueAtUtc) : Infinity);
+  return [...new Map(items.map((app) => [app.id, app])).values()].sort((a, b) => due(a) - due(b) || 0);
+}
+
+const toDispatch = (app: ApplicationSummaryDto): DispatchApplication => ({
+  id: app.id,
+  applicationCode: app.applicationCode,
+  procedureId: app.procedureId,
+  procedureTitle: app.procedureTitle ?? "",
+  status: app.status ?? "SUBMITTED",
+  assignedOfficerId: app.assignedOfficerId,
+  assignedOfficerName: app.assignedOfficerName,
+  // Thiếu phiên bản thì gửi 0: BE trả 409 và Manager tải lại, không ghi đè phân công mới hơn
+  assignmentVersion: app.assignmentVersion ?? 0,
+  procedureCategoryId: app.categoryId,
+});
+
+/** Một nút chính (Phân công / Chuyển cán bộ), các thao tác phụ gom vào menu ⋯. */
+function RowActions({ app, disabled = false, onSelect }: {
+  app: DispatchApplication;
+  disabled?: boolean;
+  onSelect: (mode: SelectionMode) => void;
+}) {
+  const { can } = useStaffAccess();
+  const assigned = Boolean(app.assignedOfficerId);
+  // WF-ASSIGN-REL-01: gỡ cán bộ vắng khỏi hồ sơ đang chờ người dân bổ sung để hồ sơ không bị kẹt khi nộp lại
+  const canRelease = can("workflow.assign.manage") && app.status === "NEED_REVISION" && assigned;
+  const PrimaryIcon = assigned ? UserSwitch : UserPlus;
+  return (
+    <div className="flex items-center justify-end gap-1">
+      {can("workflow.dispatch.write") && ASSIGNABLE.includes(app.status) && (
+        <Button
+          size="small"
+          variant={assigned ? "outline" : "primary"}
+          disabled={disabled}
+          onClick={() => onSelect("assign")}
+          className="gap-1.5 whitespace-nowrap font-semibold"
+        >
+          <PrimaryIcon size={15} weight="bold" aria-hidden />
+          {assigned ? "Chuyển cán bộ" : "Phân công"}
+        </Button>
+      )}
+      <ActionMenu
+        label={`Thao tác khác với hồ sơ ${codeText(app)}`}
+        items={[
+          ...(canRelease ? [{ label: "Gỡ cán bộ", icon: UserMinus, disabled, onSelect: () => onSelect("release") }] : []),
+          { label: "Lịch sử phân công", icon: ClockCounterClockwise, onSelect: () => onSelect("history") },
+          ...(can("workflow.consultation.read")
+            ? [{ label: "Tham vấn", icon: ChatCircleText, onSelect: () => onSelect("consult") }]
+            : []),
+        ]}
+      />
+    </div>
+  );
+}
+
 export function DispatchView({
   focusApplicationId,
 }: { focusApplicationId?: string | null } = {}) {
@@ -299,7 +372,7 @@ export function DispatchView({
   const [page, setPage] = useState(1);
   const [selection, setSelection] = useState<{
     app: DispatchApplication;
-    mode: "assign" | "history" | "consult" | "release";
+    mode: SelectionMode;
   }>();
   const releaseMutation = useManagerReleaseMutation();
   const strandedQuery = useStaffQuery(
@@ -307,6 +380,10 @@ export function DispatchView({
     (signal) => staffingApi.stranded(signal),
     manager && can("workflow.dispatch.read"),
   );
+  // Danh sách chưa phân công dùng API hàng đợi cán bộ nên cần thêm quyền workflow.queue.read
+  const canQueue = manager && can("workflow.dispatch.read") && can("workflow.queue.read");
+  const unassignedQuery = useStaffQuery(["dispatch-unassigned"], loadUnassigned, canQueue);
+  const [tab, setTab] = useState<DispatchTab>(canQueue ? "unassigned" : "all");
   const [transfer, setTransfer] = useState<StrandedApplication>();
   // Ô tìm kiếm: chờ người dùng ngừng gõ 300ms mới tìm, đổi từ khóa thì quay về trang 1
   const [searchInput, setSearchInput] = useState("");
@@ -331,19 +408,28 @@ export function DispatchView({
         { page, pageSize: DISPATCH_PAGE_SIZE, search: term, sort: "createdAt_desc", status: statusFilter },
         signal,
       ),
-    manager && can("workflow.dispatch.read"),
+    manager && can("workflow.dispatch.read") && tab === "all",
   );
+  // Hai tab việc cần làm đã tải đủ danh sách nên tìm ngay trên trình duyệt: không dấu, mọi từ phải khớp
+  const words = searchStaffName(term).split(/\s+/).filter(Boolean);
+  const matchesTerm = (...values: (string | null | undefined)[]) => {
+    const text = searchStaffName(values.filter(Boolean).join(" "));
+    return words.every((word) => text.includes(word));
+  };
+  const unassigned = unassignedQuery.isError ? [] : (unassignedQuery.data ?? []);
+  const unassignedRows = unassigned.filter((app) => matchesTerm(app.applicationCode, app.procedureTitle, app.categoryName));
+  const unassignedPager = useClientPagination(unassignedRows, DISPATCH_PAGE_SIZE, term);
 
   // Nạp danh bạ cán bộ để ánh xạ GUID sang Tên đầy đủ
   const canReadDirectory = manager && can("workflow.dispatch.read") && can("iam.accounts.read");
   const officersQuery = useStaffQuery(
     ["managerOfficersDirectory"],
-    () => getManagerOfficers({ pageSize: 100 }),
+    () => getAllManagerOfficers(),
     canReadDirectory,
   );
   const officerDir = useMemo(() => {
     const map = new Map<string, string>();
-    officersQuery.data?.items?.forEach((o) => {
+    officersQuery.data?.forEach((o) => {
       if (o.id) map.set(o.id.toLowerCase(), o.fullName?.trim() || o.username);
     });
     return map;
@@ -353,15 +439,16 @@ export function DispatchView({
     return officerDir.get(id.toLowerCase()) || savedName?.trim() || `Cán bộ (${id.slice(0, 8)})`;
   };
 
-  const refreshing = query.isFetching || focusQuery.isFetching || officersQuery.isFetching || strandedQuery.isFetching;
+  const refreshing = query.isFetching || focusQuery.isFetching || officersQuery.isFetching || strandedQuery.isFetching || unassignedQuery.isFetching;
   const refresh = async () => {
     const [result] = await Promise.all([
-      query.refetch({ cancelRefetch: false }),
+      tab === "all" ? query.refetch({ cancelRefetch: false }) : undefined,
       canReadDirectory ? officersQuery.refetch({ cancelRefetch: false }) : undefined,
       focusId ? focusQuery.refetch({ cancelRefetch: false }) : undefined,
       strandedQuery.refetch({ cancelRefetch: false }),
+      canQueue ? unassignedQuery.refetch({ cancelRefetch: false }) : undefined,
     ]);
-    if (result.isSuccess) {
+    if (result?.isSuccess) {
       const lastPage = Math.max(1, Math.ceil(result.data.total / DISPATCH_PAGE_SIZE));
       setPage(current => current === page ? Math.min(current, lastPage) : current);
     }
@@ -378,13 +465,37 @@ export function DispatchView({
   if (!manager || !can("workflow.dispatch.read"))
     return <p role="alert">Bạn không có quyền xem điều phối hồ sơ.</p>;
 
+  const tabs: { id: DispatchTab; label: string; query?: { isError: boolean }; count?: number; alert?: boolean }[] = [
+    ...(canQueue ? [{ id: "unassigned" as const, label: "Cần phân công", query: unassignedQuery, count: unassignedQuery.data?.length }] : []),
+    { id: "stranded", label: "Bị kẹt", query: strandedQuery, count: strandedQuery.data?.length, alert: true },
+    { id: "all", label: "Tất cả hồ sơ" },
+  ];
+
   return (
     <section className="staff-workspace">
-      <StrandedApplications
-        query={strandedQuery}
-        canWrite={can("workflow.dispatch.write")}
-        onTransfer={setTransfer}
-      />
+      <div role="tablist" aria-label="Nhóm hồ sơ điều phối" className="workspace-tabs">
+        {tabs.map(({ id, label, query: source, count, alert }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`dispatch-tab-${id}`}
+            aria-selected={tab === id}
+            aria-controls="dispatch-panel"
+            onClick={() => { setTab(id); setPage(1); }}
+            className="workspace-tab inline-flex items-center gap-2"
+          >
+            {label}
+            {source?.isError ? (
+              <WarningCircle size={17} weight="fill" className="text-red-600" aria-label="Chưa tải được" />
+            ) : count !== undefined && (
+              <span className={`min-w-6 rounded-full px-2 py-0.5 text-center text-xs tabular-nums ${alert && count > 0 ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-700"}`}>
+                {count}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
       <div role="search" className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex sm:flex-wrap">
         <label htmlFor="dispatch-search" className="sr-only">
           Tìm hồ sơ điều phối
@@ -396,9 +507,9 @@ export function DispatchView({
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
           onClear={() => setSearchInput("")}
-          placeholder="Tìm theo mã hồ sơ, tên thủ tục hoặc cán bộ…"
+          placeholder={tab === "unassigned" ? "Tìm theo mã hồ sơ, tên thủ tục hoặc lĩnh vực…" : "Tìm theo mã hồ sơ, tên thủ tục hoặc cán bộ…"}
         />
-        <Select
+        {tab === "all" && <Select
           aria-label="Lọc theo trạng thái hồ sơ"
           containerClassName="w-full sm:w-52"
           value={statusFilter}
@@ -407,14 +518,14 @@ export function DispatchView({
           {DISPATCH_STATUS_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>{o.label}</option>
           ))}
-        </Select>
+        </Select>}
         <RefreshButton
           loading={refreshing}
           disabled={searchInput.trim() !== term}
           onClick={() => void refresh()}
         />
       </div>
-      {term && query.isSuccess && (
+      {tab === "all" && term && query.isSuccess && (
         <p role="status" className="text-sm text-slate-600">
           {query.data.total
             ? `Tìm thấy ${query.data.total} hồ sơ khớp “${term}”.`
@@ -467,66 +578,75 @@ export function DispatchView({
                   </span>
                 </p>
               </div>
-              <div className="flex flex-wrap gap-2">
-                {can("workflow.dispatch.write") &&
-                  [
-                    "SUBMITTED",
-                    "UNDER_REVIEW",
-                    "NEED_REVISION",
-                    "DOCUMENTS_READY",
-                  ].includes(focusApp.status) && (
-                    <Button
-                      size="small"
-                      variant={
-                        focusApp.assignedOfficerId ? "outline" : "primary"
-                      }
-                      className="gap-1.5 font-semibold"
-                      onClick={() =>
-                        setSelection({ app: focusApp, mode: "assign" })
-                      }
-                    >
-                      {focusApp.assignedOfficerId ? (
-                        <UserSwitch size={15} weight="bold" aria-hidden />
-                      ) : (
-                        <UserPlus size={15} weight="bold" aria-hidden />
-                      )}
-                      {focusApp.assignedOfficerId
-                        ? "Chuyển cán bộ"
-                        : "Phân công"}
-                    </Button>
-                  )}
-                {can("workflow.assign.manage") &&
-                  focusApp.status === "NEED_REVISION" &&
-                  focusApp.assignedOfficerId && (
-                    <Button
-                      size="small"
-                      variant="outline"
-                      className="gap-1.5 font-semibold"
-                      onClick={() =>
-                        setSelection({ app: focusApp, mode: "release" })
-                      }
-                    >
-                      <UserMinus size={15} weight="bold" aria-hidden />
-                      Gỡ cán bộ
-                    </Button>
-                  )}
-                <Button
-                  size="small"
-                  variant="ghost"
-                  className="gap-1.5"
-                  onClick={() =>
-                    setSelection({ app: focusApp, mode: "history" })
-                  }
-                >
-                  <ClockCounterClockwise size={15} aria-hidden />
-                  Lịch sử
-                </Button>
-              </div>
+              <RowActions app={focusApp} onSelect={(mode) => setSelection({ app: focusApp, mode })} />
             </div>
           )}
         </div>
       )}
 
+      <div role="tabpanel" id="dispatch-panel" aria-labelledby={`dispatch-tab-${tab}`} className="space-y-4">
+      {tab === "unassigned" && (
+        unassignedQuery.isPending || unassignedQuery.isError ? (
+          <QueryState query={unassignedQuery} />
+        ) : !unassignedRows.length ? (
+          <EmptyState
+            title={unassigned.length ? "Không có hồ sơ cần phân công khớp từ khóa." : "Không còn hồ sơ chờ phân công"}
+            description={unassigned.length ? undefined : "Hồ sơ mới chưa có cán bộ sẽ hiện ở đây."}
+          />
+        ) : (
+          <>
+            <div className="admin-card overflow-hidden">
+              <div className="admin-table-wrap">
+                <table className="mgr-stack min-w-[720px]">
+                  <caption className="sr-only">Hồ sơ cần phân công</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Hồ sơ</th>
+                      <th scope="col">Lĩnh vực</th>
+                      <th scope="col">Hạn tiền kiểm</th>
+                      <th scope="col"><span className="sr-only">Thao tác</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {unassignedPager.pageItems.map((app) => {
+                      const overdue = Boolean(app.dueAtUtc && !app.deadlinePausedAtUtc && Date.parse(app.dueAtUtc) < Date.now());
+                      return (
+                        <tr key={app.id} className="border-b border-slate-100 align-middle transition-colors last:border-0 hover:bg-slate-50/70">
+                          <td className="max-w-md" data-label="">
+                            <ProcedureName as="p" name={app.procedureTitle ?? ""} max={PROCEDURE_NAME_MAX.compact} className="font-semibold text-slate-900" />
+                            <p className="mt-0.5 font-mono text-xs text-slate-500">{codeText(app)}</p>
+                          </td>
+                          <td data-label="Lĩnh vực">{app.categoryName || "—"}</td>
+                          <td className="whitespace-nowrap" data-label="Hạn tiền kiểm">
+                            <span className={overdue ? "font-semibold text-red-700" : undefined}>{formatDateTime(app.dueAtUtc)}</span>
+                            {overdue && <span className="block text-xs text-red-700">Quá hạn</span>}
+                          </td>
+                          <td className="mgr-stack-actions" data-label="">
+                            <RowActions app={toDispatch(app)} onSelect={(mode) => setSelection({ app: toDispatch(app), mode })} />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            {unassignedPager.paged && (
+              <Pager page={unassignedPager.page} total={unassignedPager.total} setPage={unassignedPager.setPage} pageSize={DISPATCH_PAGE_SIZE} />
+            )}
+          </>
+        )
+      )}
+      {tab === "stranded" && (
+        <StrandedApplications
+          query={strandedQuery}
+          matches={(app) => matchesTerm(app.applicationCode, app.procedureTitle, app.officerName)}
+          canWrite={can("workflow.dispatch.write")}
+          onTransfer={setTransfer}
+        />
+      )}
+      {tab === "all" && (
+        <>
       {/* Khi đang tìm, câu "không có hồ sơ khớp" phía trên đã thay cho trạng thái trống chung */}
       {showStaleList ? (
         <ErrorAlert onRetry={() => void refresh()} retrying={refreshing}>
@@ -558,21 +678,7 @@ export function DispatchView({
                 </tr>
               </thead>
               <tbody>
-                {list.items.map((app) => {
-                  const canAssign =
-                    can("workflow.dispatch.write") &&
-                    [
-                      "SUBMITTED",
-                      "UNDER_REVIEW",
-                      "NEED_REVISION",
-                      "DOCUMENTS_READY",
-                    ].includes(app.status);
-                  // WF-ASSIGN-REL-01: gỡ cán bộ vắng khỏi hồ sơ đang chờ người dân bổ sung để hồ sơ không bị kẹt khi nộp lại
-                  const canRelease =
-                    can("workflow.assign.manage") &&
-                    app.status === "NEED_REVISION" &&
-                    Boolean(app.assignedOfficerId);
-                  return (
+                {list.items.map((app) => (
                     <tr
                       key={app.id}
                       className="border-b border-slate-100 align-middle transition-colors last:border-0 hover:bg-slate-50/70"
@@ -604,79 +710,10 @@ export function DispatchView({
                         )}
                       </td>
                       <td className="mgr-stack-actions" data-label="">
-                        <div className="flex items-center justify-end gap-1">
-                          {canAssign && (
-                            <Button
-                              size="small"
-                              variant={
-                                app.assignedOfficerId ? "outline" : "primary"
-                              }
-                              disabled={showStaleList}
-                              onClick={() =>
-                                setSelection({ app, mode: "assign" })
-                              }
-                              className="mr-1 gap-1.5 whitespace-nowrap font-semibold"
-                            >
-                              {app.assignedOfficerId ? (
-                                <UserSwitch
-                                  size={15}
-                                  weight="bold"
-                                  aria-hidden
-                                />
-                              ) : (
-                                <UserPlus size={15} weight="bold" aria-hidden />
-                              )}
-                              <span>
-                                {app.assignedOfficerId
-                                  ? "Chuyển cán bộ"
-                                  : "Phân công"}
-                              </span>
-                            </Button>
-                          )}
-                          {canRelease && (
-                            <Button
-                              size="small"
-                              variant="outline"
-                              disabled={showStaleList}
-                              onClick={() =>
-                                setSelection({ app, mode: "release" })
-                              }
-                              className="mr-1 gap-1.5 whitespace-nowrap font-semibold"
-                              title="Gỡ cán bộ khỏi hồ sơ đang chờ bổ sung"
-                            >
-                              <UserMinus size={15} weight="bold" aria-hidden />
-                              <span>Gỡ cán bộ</span>
-                            </Button>
-                          )}
-                          <button
-                            type="button"
-                            aria-label="Lịch sử"
-                            title="Lịch sử phân công"
-                            onClick={() =>
-                              setSelection({ app, mode: "history" })
-                            }
-                            className="grid size-9 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800 focus-visible:ring-offset-2"
-                          >
-                            <ClockCounterClockwise size={18} aria-hidden />
-                          </button>
-                          {can("workflow.consultation.read") && (
-                            <button
-                              type="button"
-                              aria-label="Tham vấn"
-                              title="Tham vấn theo hồ sơ"
-                              onClick={() =>
-                                setSelection({ app, mode: "consult" })
-                              }
-                              className="grid size-9 place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800 focus-visible:ring-offset-2"
-                            >
-                              <ChatCircleText size={18} aria-hidden />
-                            </button>
-                          )}
-                        </div>
+                        <RowActions app={app} disabled={showStaleList} onSelect={(mode) => setSelection({ app, mode })} />
                       </td>
                     </tr>
-                  );
-                })}
+                ))}
               </tbody>
             </table>
           </div>
@@ -689,6 +726,9 @@ export function DispatchView({
         setPage={setPage}
         pageSize={DISPATCH_PAGE_SIZE}
       />
+        </>
+      )}
+      </div>
       {transfer && (
         <AssignDialog
           application={{ ...transfer, assignedOfficerId: transfer.officerId }}

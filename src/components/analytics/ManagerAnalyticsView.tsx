@@ -12,7 +12,7 @@ import { workflowApi } from '@/lib/api/workflow';
 import type { z } from 'zod';
 import { AnalyticsFilters, AnalyticsPagination, AnalyticsStatus, CoverageNotice } from './AnalyticsFilters';
 import { procedureApi } from '@/lib/api/procedures';
-import { getManagerOfficers } from '@/lib/api';
+import { getAllManagerOfficers } from '@/lib/api';
 import { useAuthStore } from '@/stores/authStore';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -81,16 +81,7 @@ function ProcedureName({ id }: { id: string }) {
 }
 function OfficerName({ id }: { id: string }) {
   const user = useAuthStore(state => state.user);
-  const query = useQuery({ queryKey: ['analytics', user?.id, 'officer-directory'], enabled: !!user?.roles.includes('MANAGER') && user.permissions.includes('iam.accounts.read'), queryFn: async () => {
-    const first = await getManagerOfficers({ page: 1, pageSize: 100 });
-    const items = [...first.items];
-    for (let page = 2; items.length < first.total; page++) {
-      const next = await getManagerOfficers({ page, pageSize: 100 });
-      if (!next.items.length) throw new Error('Danh sách cán bộ chưa đầy đủ. Vui lòng tải lại.');
-      items.push(...next.items);
-    }
-    return items;
-  }, retry: false });
+  const query = useQuery({ queryKey: ['analytics', user?.id, 'officer-directory'], enabled: !!user?.roles.includes('MANAGER') && user.permissions.includes('iam.accounts.read'), queryFn: () => getAllManagerOfficers(), retry: false });
   const officer = query.data?.find(item => item.id.toLowerCase() === id.toLowerCase());
   return <span className="font-medium text-slate-900">{officer?.fullName?.trim() || officer?.username || 'Chưa có tên cán bộ'}</span>;
 }

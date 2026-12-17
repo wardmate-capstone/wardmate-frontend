@@ -5,6 +5,7 @@ import { staffingApi } from '@/lib/api/staffing';
 import { calendarDate, calendarDays, scheduleDay, scheduleTime } from '@/lib/scheduleCalendar';
 import { vietnamIso, vietnamLocal } from '@/lib/staffingValidation';
 import { QueryState, fieldClass, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
+import { OfficerSelect, officerOption } from './OfficerSelect';
 
 const dayStart = (day: string) => Date.parse(day + 'T00:00:00+07:00');
 const weekday = new Intl.DateTimeFormat('vi-VN', { weekday: 'long', timeZone: 'Asia/Ho_Chi_Minh' });
@@ -50,7 +51,7 @@ export function ScheduleListView() {
   ];
 
   return <div className="schedule-list space-y-4"><div className="staff-filter"><div className="schedule-controls">
-    {manager && <label className="staff-field">Cán bộ xem lịch<select className={fieldClass} value={officerId} disabled={directory.isPending || directory.isError} onChange={e => setOfficer(e.target.value)}><option value="">Chọn cán bộ</option>{officers.map(o => <option key={o.id} value={o.id}>{o.fullName || o.username}{o.fullName ? ` · ${o.username}` : ''}</option>)}</select></label>}
+    {manager && <OfficerSelect label="Cán bộ xem lịch" officers={officers.map(officerOption)} value={officerId} disabled={directory.isPending || directory.isError} onChange={setOfficer} />}
     <label className="staff-field">Tháng xem lịch<select className={fieldClass} disabled={!officerId} value={month.slice(5, 7)} onChange={e => setMonth(month.slice(0, 5) + e.target.value)}>{Array.from({ length: 12 }, (_, i) => <option key={i} value={String(i + 1).padStart(2, '0')}>Tháng {i + 1}</option>)}</select></label>
     <label className="staff-field">Năm xem lịch<select className={fieldClass} disabled={!officerId} value={month.slice(0, 4)} onChange={e => setMonth(e.target.value + month.slice(4))}>{scheduleYears(month).map(y => <option key={y} value={y}>{y}</option>)}</select></label>
     <RefreshButton label="Làm mới danh sách" loading={query.isFetching} disabled={!officerId} onClick={() => void query.refetch()} />

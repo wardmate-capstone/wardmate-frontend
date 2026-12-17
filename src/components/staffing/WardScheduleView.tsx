@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { getInitials } from '@/hooks/useUserProfile';
-import { Button, RefreshButton } from '@/components/ui';
+import { Button, Pagination, RefreshButton } from '@/components/ui';
 import { CaretLeft, CaretRight, CalendarBlank, MagnifyingGlass } from '@phosphor-icons/react';
 import { staffingApi, type Shift } from '@/lib/api/staffing';
 import { calendarDate, calendarDays, scheduleDay, scheduleTime } from '@/lib/scheduleCalendar';
 import { vietnamLocal } from '@/lib/staffingValidation';
 import { addCalendarDays } from '@/lib/calendarRules';
-import { fieldClass, QueryState, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
+import { fieldClass, QueryState, searchStaffName, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
 
+const PAGE_SIZE = 10;
 const dayStart = (day: string) => Date.parse(day + 'T00:00:00+07:00');
 const weekday = new Intl.DateTimeFormat('vi-VN', { weekday: 'short', timeZone: 'Asia/Ho_Chi_Minh' });
 
@@ -61,6 +62,7 @@ export function WardScheduleView() {
     const end = dayStart(days.at(-1)!) + 86400000;
     return [...unique.values()].filter(s => Date.parse(s.startsAtUtc) < end && Date.parse(s.endsAtUtc) > dayStart(days[0])).sort((a, b) => Date.parse(a.startsAtUtc) - Date.parse(b.startsAtUtc));
   }, allowed);
+  const [page, setPage] = useState(1);
   if (!allowed) return <p role="alert">Bạn cần quyền quản lý lịch để xem lịch toàn phường.</p>;
 
   const shifts = (query.data ?? []).filter(s => showCancelled || !s.cancelledAtUtc);
@@ -69,7 +71,10 @@ export function WardScheduleView() {
   // Shifts left behind by accounts that were deleted, locked, re-roled or moved ward are hidden.
   // Only when the directory failed to load do we fall back to rows keyed by officer id.
   if (!directory.isSuccess) for (const s of shifts) if (!officers.has(s.officerId)) officers.set(s.officerId, { id: s.officerId, name: `Cán bộ ${s.officerId}`, active: true });
-  const rows = [...officers.values()].filter(o => `${o.name} ${o.id}`.toLocaleLowerCase('vi').includes(search.trim().toLocaleLowerCase('vi'))).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  const rows = [...officers.values()].filter(o => searchStaffName(`${o.name} ${o.id}`).includes(searchStaffName(search))).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  // Mỗi trang 10 cán bộ để bảng tuần không quá dài; đổi tuần vẫn giữ trang đang xem.
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / PAGE_SIZE)));
+  const pageRows = rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const changeMonth = (value: string) => { setMonth(value); setWeek(0); };
   const ready = query.isSuccess;
 
@@ -77,7 +82,7 @@ export function WardScheduleView() {
     <div className="staff-filter ward-schedule-filter"><div className="schedule-controls">
       <label className="staff-field">Tháng lịch toàn phường<select className={fieldClass} value={month.slice(5, 7)} onChange={e => changeMonth(month.slice(0, 5) + e.target.value)}>{Array.from({ length: 12 }, (_, i) => <option key={i} value={String(i + 1).padStart(2, '0')}>Tháng {i + 1}</option>)}</select></label>
       <label className="staff-field">Năm lịch toàn phường<select className={fieldClass} value={month.slice(0, 4)} onChange={e => changeMonth(e.target.value + month.slice(4))}>{scheduleYears(month).map(y => <option key={y} value={y}>{y}</option>)}</select></label>
-      <label className="staff-field ward-schedule-search">Tìm cán bộ<span><MagnifyingGlass size={17} aria-hidden="true" /><input type="search" className={fieldClass} value={search} onChange={e => setSearch(e.target.value)} placeholder="Tên hoặc mã cán bộ" /></span></label>
+      <label className="staff-field ward-schedule-search">Tìm cán bộ<span><MagnifyingGlass size={17} aria-hidden="true" /><input type="search" className={fieldClass} value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} placeholder="Tên hoặc mã cán bộ" /></span></label>
       <RefreshButton label="Làm mới lịch toàn phường" loading={query.isFetching || directory.isFetching} onClick={() => { void query.refetch(); void directory.refetch(); }} />
     </div><div className="ward-schedule-filter-note"><p>Lịch chính thức · Xếp hoặc sửa ca tại <strong>Sắp xếp lịch tháng</strong>.</p><label className="inline-flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={showCancelled} onChange={e => setShowCancelled(e.target.checked)} />Hiện ca đã hủy</label></div>
     </div>
@@ -92,7 +97,7 @@ export function WardScheduleView() {
       <div className="ward-roster-scroll" role="region" aria-label="Bảng lịch cán bộ, cuộn ngang để xem các ngày" tabIndex={0}><table className="ward-roster-table">
         <caption className="sr-only">Ca làm chính thức của cán bộ từ {calendarDate(visibleDays[0])} đến {calendarDate(visibleDays.at(-1)!)}, giờ Việt Nam</caption>
         <thead><tr><th scope="col">Cán bộ Một cửa</th>{visibleDays.map(day => <th scope="col" key={day} className={day === scheduleDay(new Date().toISOString()) ? 'ward-roster-today-heading' : !inMonth(day) ? 'ward-roster-outside' : undefined}><span>{weekday.format(new Date(dayStart(day)))}</span><strong>{day.slice(8)}/{day.slice(5, 7)}</strong>{day === scheduleDay(new Date().toISOString()) && <small>Hôm nay</small>}</th>)}</tr></thead>
-        <tbody>{rows.map(o => {
+        <tbody>{pageRows.map(o => {
           const visible = shifts.filter(s => s.officerId === o.id && Date.parse(s.startsAtUtc) < dayStart(visibleDays.at(-1)!) + 86400000 && Date.parse(s.endsAtUtc) > dayStart(visibleDays[0]));
           return <tr key={o.id}><th scope="row"><div className="ward-roster-person"><span className="ward-roster-avatar" aria-hidden="true">{getInitials(o.name)}</span><div><strong>{o.name}</strong><span>{visible.filter(s => !s.cancelledAtUtc).length} ca trong tuần{o.active ? '' : ' · Ngừng hoạt động'}</span></div></div></th>{visibleDays.map(day => !inMonth(day) ? <td key={day} className="ward-roster-outside"><span className="ward-roster-empty"><span aria-hidden="true">·</span><span className="sr-only">Ngoài tháng đang xem</span></span></td> : <td key={day} className={day === scheduleDay(new Date().toISOString()) ? 'ward-roster-today' : undefined}>{visible.filter(s => Date.parse(s.startsAtUtc) < dayStart(day) + 86400000 && Date.parse(s.endsAtUtc) > dayStart(day)).map(s => <div key={s.id} className={s.cancelledAtUtc ? 'ward-shift ward-shift-cancelled' : 'ward-shift'}>
             <strong>{scheduleTime(s.startsAtUtc)}–{scheduleTime(s.endsAtUtc)}</strong>
@@ -104,6 +109,7 @@ export function WardScheduleView() {
         })}</tbody>
       </table></div>
       {!rows.length && <p className="staff-state">{search ? 'Không tìm thấy cán bộ phù hợp.' : 'Chưa có cán bộ hoặc ca làm trong tháng này.'}</p>}
+      {rows.length > PAGE_SIZE && <Pagination className="pt-4" page={currentPage} total={rows.length} pageSize={PAGE_SIZE} onPageChange={setPage} unit="cán bộ" label="Phân trang cán bộ" />}
       <div className="ward-roster-legend"><span><i className="bg-slate-400" />Ca đã hủy</span><span>— Chưa có ca</span></div>
     </section>}
   </div>;

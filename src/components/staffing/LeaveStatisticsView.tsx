@@ -8,6 +8,7 @@ import { staffingApi } from '@/lib/api/staffing';
 import { leaveQuotasApi, type OfficerQuotaBalance } from '@/lib/api/leaveQuotas';
 import { vietnamLocal } from '@/lib/staffingValidation';
 import { fieldClass, StaffHeading, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
+import { OfficerSelect, officerOption } from './OfficerSelect';
 import { LeaveDaysTable, loadLeaveDays } from './LeaveDaysTable';
 import { useClientPagination } from '@/hooks/useClientPagination';
 
@@ -69,6 +70,8 @@ export function LeaveStatisticsView() {
   }) : data?.byOfficer.map(row => ({ id: row.officerId, name: name(row.officerId, row.fullName), limit: null, approved: row.approvedDays, pending: null, remaining: null }));
   const officerRows = manager && !target ? [...(quotaRows ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'vi')) : [];
   const officerPager = useClientPagination(officerRows, 10, scope.join('/'));
+  const officerChoices = officers.map(o => { const option = officerOption(o); return o.isActive ? option : { ...option, label: `${option.label} (ngừng hoạt động)` }; });
+  if (officerId && !officers.some(o => o.id === officerId)) officerChoices.push({ id: officerId, label: name(officerId, data?.byOfficer.find(row => row.officerId.toLowerCase() === officerId.toLowerCase())?.fullName), username: undefined });
   const selectOfficer = (id: string) => setOfficerId(officers.find(o => o.id.toLowerCase() === id.toLowerCase())?.id ?? id);
 
   if (!canRead) return <p role="alert">Bạn không có quyền xem thống kê nghỉ phép.</p>;
@@ -79,7 +82,7 @@ export function LeaveStatisticsView() {
     <div className="staff-filter"><div className={officer ? 'staff-filter-fields gap-3' : 'staff-filter-fields'}>
       <label>Năm<select className={fieldClass} value={year} onChange={e => setYear(Number(e.target.value))}>{years.map(y => <option key={y} value={y}>{y}</option>)}</select></label>
       <label>Kỳ thống kê<select className={fieldClass} value={month ?? ''} onChange={e => setMonth(e.target.value ? Number(e.target.value) : undefined)}><option value="">Cả năm</option>{Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>Tháng {i + 1}</option>)}</select></label>
-      {manager && <label>Cán bộ<select className={fieldClass} value={officerId} disabled={directory.isPending && !directory.isError} onChange={e => setOfficerId(e.target.value)}><option value="">Tất cả cán bộ</option>{officerId && !officers.some(o => o.id === officerId) && <option value={officerId}>{name(officerId, data?.byOfficer.find(row => row.officerId.toLowerCase() === officerId.toLowerCase())?.fullName)}</option>}{officers.map(o => <option key={o.id} value={o.id}>{o.fullName || o.username}{o.isActive ? '' : ' (ngừng hoạt động)'}</option>)}</select></label>}
+      {manager && <OfficerSelect label="Cán bộ" allLabel="Tất cả cán bộ" officers={officerChoices} value={officerId} disabled={directory.isPending && !directory.isError} onChange={setOfficerId} />}
       <RefreshButton label="Làm mới thống kê" loading={query.isFetching || daysQuery.isFetching || wardQuota.isFetching || myQuota.isFetching} onClick={refresh} />
     </div>{manager && directory.isError && <p className="staff-hint">Chưa tải được danh bạ cán bộ; vẫn xem được thống kê tất cả cán bộ.</p>}</div>
 

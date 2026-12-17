@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { pickOfficer } from './fixtures/officerSelect';
 import JSZip from 'jszip';
 import { addScheduledTestShift, mockWorkSchedules, scheduleIds as ids } from './fixtures/workSchedules';
 import { authReply } from './fixtures/auth';
@@ -776,7 +777,7 @@ test('Thống kê nghỉ phép Manager: cả năm có biểu đồ 12 tháng, th
   const monthly = page.getByRole('table', { name: 'Thống kê nghỉ phép theo tháng năm 2026' });
   await expect(monthly.getByRole('row')).toHaveCount(13);
   await expect(monthly.getByRole('row').nth(1)).toContainText('Tháng 1');
-  await page.getByRole('combobox', { name: 'Cán bộ', exact: true }).selectOption(ids.officer2);
+  await pickOfficer(page.getByRole('combobox', { name: 'Cán bộ', exact: true }), 'Cán bộ thứ hai');
   await expect.poll(stats).toContain(`?year=2026&officerId=${ids.officer2}`);
   await expect(page.getByRole('table', { name: /theo cán bộ/ })).toHaveCount(0);
   expect(stats().some(q => /month=(0|null|all)|officerId=&|month=&/.test(q))).toBe(false);
@@ -940,7 +941,7 @@ test('Danh sách ngày nghỉ tách ngày qua ranh giới quý, gộp ca, phân 
   await expect(rows).toHaveCount(3);
   await expect(rows.last()).toContainText('30/09/2026');
   await expect(section.getByText('13 ngày nghỉ', { exact: true })).toBeVisible();
-  await page.getByRole('combobox', { name: 'Cán bộ' }).selectOption(ids.officer2);
+  await pickOfficer(page.getByRole('combobox', { name: 'Cán bộ' }), 'Cán bộ thứ hai');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('10/11/2026');
   await expect(section.getByText('1 ngày nghỉ', { exact: true })).toBeVisible();

@@ -3,7 +3,7 @@ import {
   Funnel,
   Eye,
 } from '@phosphor-icons/react';
-import { Button, RefreshButton, TableSkeletonRows, SearchInput, Select, Pagination, EmptyState, ErrorAlert, DateField } from '@/components/ui';
+import { Button, RefreshButton, TableSkeletonRows, SearchInput, Select, ListSelect, LIST_SEARCH_THRESHOLD, Pagination, EmptyState, ErrorAlert, DateField } from '@/components/ui';
 import { ApplicationStatusBadge } from '@/components/workflow/ApplicationStatusBadge';
 import { DEADLINE_FILTER_OPTIONS, DeadlineOutcomeBadge } from '@/components/workflow/DeadlineOutcomeBadge';
 import type { OfficerApplication, ApplicationStatus, OfficerSection } from '@/types/officer';
@@ -129,7 +129,7 @@ export const OfficerApplicationListView: React.FC<OfficerApplicationListViewProp
   const procedureOptions = useMemo(() => {
     const set = new Set<string>();
     applications.forEach((a) => set.add(a.procedureName));
-    return Array.from(set);
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'vi'));
   }, [applications]);
 
   // Unique assigned officers list
@@ -337,19 +337,20 @@ export const OfficerApplicationListView: React.FC<OfficerApplicationListViewProp
 
           <div className="f-officer min-w-0">
             <label htmlFor="filter-officer-select" className="f-label">Cán bộ phụ trách</label>
-            <Select
+            <ListSelect
               id="filter-officer-select"
+              floating
               value={selectedOfficer}
-              onChange={(e) => setSelectedOfficer(e.target.value)}
-            >
-              <option value="ALL">Mọi cán bộ</option>
-              {officerOptions.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-              <option value="Chưa phân công">Chưa phân công</option>
-            </Select>
+              onChange={setSelectedOfficer}
+              placeholder="Mọi cán bộ"
+              searchable={officerOptions.length > LIST_SEARCH_THRESHOLD}
+              searchPlaceholder="Tìm theo tên cán bộ…"
+              options={[
+                { value: 'ALL', label: 'Mọi cán bộ' },
+                { value: 'Chưa phân công', label: 'Chưa phân công' },
+                ...officerOptions.map((name) => ({ value: name, label: name })),
+              ]}
+            />
           </div>
         </div>
 

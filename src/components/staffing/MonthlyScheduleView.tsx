@@ -15,6 +15,7 @@ import { calendarDate, calendarDays, replaceScheduleDays, sameSchedule, schedule
 import { MAX_DAILY_MINUTES, MAX_WEEKLY_MINUTES, clockMinutes, coveredWeeks, dayMinutes, formatMinutes, overHoursDay, weekMinutes, weekStartOf } from '@/lib/scheduleHours';
 import { validatePeriod, vietnamIso, vietnamLocal } from '@/lib/staffingValidation';
 import { OperationError, QueryState, StaffPeriod, fieldClass, useStaffAccess, useStaffDirectory, useStaffOperation, useStaffQuery } from './shared';
+import { OfficerSelect, officerOption } from './OfficerSelect';
 import { ScheduleWeekPattern } from './ScheduleWeekPattern';
 import { DEFAULT_SHIFTS } from '@/lib/defaultStaffSchedule';
 
@@ -52,7 +53,7 @@ export function MonthlyScheduleView({ onRequestChange, initialDate }: { onReques
   };
   return <div className={manager ? 'space-y-5' : 'space-y-3'}>
     <div className="schedule-controls">
-      {manager && <label className="staff-field">1. Chọn cán bộ<select className={fieldClass} value={officerId} disabled={busy || directory.isPending || directory.isError} onChange={e => change(() => setOfficer(e.target.value))}><option value="">Chọn cán bộ cần xếp lịch</option>{officers.map(o => <option key={o.id} value={o.id}>{o.fullName || o.username}</option>)}</select></label>}
+      {manager && <OfficerSelect label="1. Chọn cán bộ" officers={officers.map(officerOption)} value={officerId} placeholder="Chọn cán bộ cần xếp lịch" disabled={busy || directory.isPending || directory.isError} onChange={id => { if (id !== officerId) change(() => setOfficer(id)); }} />}
       <div className="staff-field"><span>{manager ? '2. Chọn tháng' : 'Tháng làm việc'}</span><div className="flex gap-2"><select aria-label="Tháng làm việc" className={fieldClass} value={month.slice(5, 7)} disabled={busy || !officerId} onChange={e => { const value = e.target.value; change(() => setMonth(month.slice(0, 5) + value)); }}>{Array.from({ length: 12 }, (_, i) => <option key={i} value={String(i + 1).padStart(2, '0')}>Tháng {i + 1}</option>)}</select><select aria-label="Năm làm việc" className={fieldClass} value={month.slice(0, 4)} disabled={busy || !officerId} onChange={e => { const value = e.target.value; change(() => setMonth(value + month.slice(4))); }}>{[...new Set([...scheduleYears(), Number(month.slice(0, 4))])].sort((a, b) => a - b).map(y => <option key={y} value={y}>{y}</option>)}</select></div></div>
       <Button variant="outline" disabled={!officerId || busy} onClick={() => change(() => setGeneration(g => g + 1))}>Lấy lịch mới</Button>
       {manager && can('workflow.staffing.manage') && <Button disabled={busy || directory.isPending || directory.isError || !officers.length} onClick={() => change(() => { setBulkNotice(''); setGeneration(g => g + 1); setBulk(true); })}>Xếp lịch hàng loạt</Button>}
@@ -61,7 +62,7 @@ export function MonthlyScheduleView({ onRequestChange, initialDate }: { onReques
     {manager && <QueryState query={directory} />}
     {bulkNotice && <p aria-live="polite" className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">{bulkNotice}</p>}
     {!officerId ? <div className="staff-state"><p className="font-semibold">Chọn cán bộ để xếp lịch.</p><p>Tối đa 8 giờ/ngày, 48 giờ/tuần.</p></div> : <CalendarLoader key={`${officerId}:${month}:${generation}`} officerId={officerId} confirmationTarget={confirmationTarget} month={month + '-01'} name={name} onDirty={setDirty} onBusy={setBusy} onRequestChange={onRequestChange} onPublished={() => { setDirty(false); setBusy(false); setGeneration(g => g + 1); }} move={move} />}
-    {bulk && <BulkScheduleDialog initialMonth={month} months={scheduleMonths()} officers={officers.map(o => ({ id: o.id, label: o.fullName || o.username }))} onClose={() => setBulk(false)}
+    {bulk && <BulkScheduleDialog initialMonth={month} months={scheduleMonths()} officers={officers.map(officerOption)} onClose={() => setBulk(false)}
       onReviewMonth={(targetMonth, targetOfficer) => {
         setBulk(false); setMonth(targetMonth.slice(0, 7));
         if (targetOfficer) setOfficer(targetOfficer);
@@ -235,7 +236,9 @@ function CalendarBoard({ initial, confirmationTarget, officerId, month, name, on
     {editor && <DayEditor day={editor} rows={daySlots(editor)} official={base.slots.filter(s => s.officerId === officerId && scheduleDay(s.startsAt) === editor)} all={[...slots, ...(base.carry || [])]} data={base} officerId={officerId} name={name(officerId)} onSave={rows => putDay(editor, rows)} onClose={() => setEditor(undefined)} />}
     {confirm && <Modal open title="Công bố lịch tháng?"  onOpenChange={v => { if (!v && !operation.busy) setConfirm(false); }}>
       <div className="space-y-4">
-        <div className="space-y-3">
+        <p className="text-sm font-semibold text-slate-900">{affected.length} cán bộ có lịch thay đổi</p>
+        {/* Đông cán bộ: danh sách cuộn trong khung để ô ghi chú và nút công bố luôn gần tầm tay. */}
+        <div className="max-h-72 space-y-2 overflow-y-auto overscroll-contain" role="region" aria-label="Cán bộ có lịch thay đổi" tabIndex={0}>
           {affected.map(id => <details key={id} className="group rounded-lg border border-slate-200">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-lg p-3 font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-red-800 [&::-webkit-details-marker]:hidden">
               <span>{name(id)} · {slots.filter(s => s.officerId === id).length} ca sau công bố</span>

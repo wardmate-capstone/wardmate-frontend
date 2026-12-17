@@ -8,7 +8,7 @@ import { ApplicationStatusBadge } from '@/components/workflow/ApplicationStatusB
 import { DEADLINE_FILTER_OPTIONS, DeadlineOutcomeBadge } from '@/components/workflow/DeadlineOutcomeBadge';
 import { useOfficerApplications, useAssignmentSummary } from '@/hooks/useWorkflow';
 import { useProcedureCategories } from '@/hooks/useProcedureCategories';
-import { authErrorMessage, getManagerOfficers } from '@/lib/api';
+import { authErrorMessage, getAllManagerOfficers } from '@/lib/api';
 import { workflowApi, workflowError, type ApplicationSummaryDto, type OfficerListInput } from '@/lib/api/workflow';
 import { UNKNOWN_CATEGORY_LABEL, mapAssignmentHistoryToTimelineItem, type OfficerLookup } from '@/lib/api/workflowAdapters';
 import { useAuthStore } from '@/stores/authStore';
@@ -146,13 +146,13 @@ export function ManagerApplicationsView({ initialOverdue = false }: { initialOve
   const categories = useProcedureCategories();
   const officers = useQuery({
     queryKey: ['iam', 'manager', 'officers', 'assignable', userId],
-    queryFn: () => getManagerOfficers({ pageSize: 100 }),
+    queryFn: () => getAllManagerOfficers(),
     enabled: Boolean(userId),
     staleTime: 60_000,
   });
 
   // Số liệu tóm tắt từ một request assignment-summary; cán bộ vắng trong officers[] là 0 hồ sơ.
-  const officerItems = useMemo(() => officers.data?.items.filter((o) => o.isActive) ?? [], [officers.data]);
+  const officerItems = useMemo(() => officers.data?.filter((o) => o.isActive) ?? [], [officers.data]);
   const summary = useAssignmentSummary();
   const unassignedCount = summary.data?.unassignedSubmitted;
   const overdueCount = summary.data?.overdue;
@@ -183,12 +183,12 @@ export function ManagerApplicationsView({ initialOverdue = false }: { initialOve
   const username = useAuthStore((st) => st.user?.username);
   const historyLookup = useMemo<OfficerLookup>(() => ({
     currentOfficer: { id: userId, name: username ? `${username} (bạn)` : 'Bạn' },
-    directory: Object.fromEntries((officers.data?.items ?? []).map((o) => [o.id.toLowerCase(), o.fullName?.trim() || o.username])),
+    directory: Object.fromEntries((officers.data ?? []).map((o) => [o.id.toLowerCase(), o.fullName?.trim() || o.username])),
   }), [officers.data, userId, username]);
   const officerName = (id?: string | null, snapshot?: string | null) => {
     if (snapshot?.trim()) return snapshot.trim();
     if (!id) return 'Chưa phân công';
-    const found = officers.data?.items.find((o) => o.id.toLowerCase() === id.toLowerCase());
+    const found = officers.data?.find((o) => o.id.toLowerCase() === id.toLowerCase());
     return found?.fullName?.trim() || found?.username || `Cán bộ (${id.slice(0, 8)})`;
   };
 

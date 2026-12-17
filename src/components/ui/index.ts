@@ -17,3 +17,4 @@ export { textareaClass, formSelectClass } from './fieldStyles';
 export { ListSelect, LIST_SEARCH_THRESHOLD, type ListSelectProps, type ListSelectOption } from './ListSelect';
 export { ProcedureName } from './ProcedureName';
 export { HelpTip } from './HelpTip';
+export { ActionMenu, type ActionMenuItem } from './ActionMenu';

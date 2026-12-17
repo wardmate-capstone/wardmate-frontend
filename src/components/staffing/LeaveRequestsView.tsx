@@ -16,6 +16,7 @@ import { LeaveFacts, LeaveQuotaPreview, quotaDaysText, useLeaveQuotaAssessment }
 import { loadApprovedShiftChanges } from '@/lib/leaveDayEstimate';
 import { leaveActionError } from '@/lib/api/staffingError';
 import { ActionForm, dateText, fieldClass, QueryState, searchStaffName, StaffStatus, statusText, useStaffAccess, useStaffDirectory, useStaffQuery } from './shared';
+import { OfficerSelect } from './OfficerSelect';
 import { useClientPagination } from '@/hooks/useClientPagination';
 
 const decisionCopy: Record<string, { title: string; description: string; submit: string }> = {
@@ -202,7 +203,7 @@ export function LeaveRequestsView({ initialLeaveId, createActionTarget, initialT
   };
   const orders = query.data ?? [];
   const officerOptions = [...new Set([...(directory.data ?? []).filter(person => person.roles.includes('FRONT_DESK_OFFICER')).map(person => person.id), ...orders.map(item => item.officerId)])]
-    .sort((a, b) => name(a).localeCompare(name(b), 'vi'));
+    .map(id => ({ id, label: name(id), username: directory.data?.find(person => person.id === id)?.username }));
   const visibleOrders = manager ? orders.filter(item => (!officerFilter || item.officerId === officerFilter)
     && (!statusFilter || item.status === statusFilter) && searchStaffName(name(item.officerId)).includes(searchStaffName(search)))
     .sort((a, b) => Number(b.status === 'PENDING') - Number(a.status === 'PENDING') || submittedAt(b) - submittedAt(a) || a.id.localeCompare(b.id)) : orders;
@@ -268,7 +269,7 @@ export function LeaveRequestsView({ initialLeaveId, createActionTarget, initialT
     {canManageTemplates && <div className="flex justify-end"><Button size="toolbar" variant="outline" onClick={() => setTemplatesOpen(true)}><FileDoc size={18} aria-hidden="true" />Mẫu đơn nghỉ phép</Button></div>}
     <div className="staff-filter"><div className="staff-filter-fields">
       <label>Tìm theo tên cán bộ<Input type="search" value={search} placeholder="Nhập họ tên" onChange={e => setSearch(e.target.value)} /></label>
-      <label>Cán bộ<select className={fieldClass} value={officerFilter} onChange={e => setOfficerFilter(e.target.value)}><option value="">Tất cả cán bộ</option>{officerOptions.map(id => <option key={id} value={id}>{name(id)}</option>)}</select></label>
+      <OfficerSelect label="Cán bộ" allLabel="Tất cả cán bộ" officers={officerOptions} value={officerFilter} onChange={setOfficerFilter} />
       <label>Trạng thái đơn<select className={fieldClass} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">Tất cả trạng thái</option>{leaveStatuses.map(value => <option key={value} value={value}>{statusText(value)}</option>)}</select></label>
       <label>Từ ngày<DateField className={fieldClass} value={from} onChange={e => setFrom(e.target.value)} /></label>
       <label>Đến ngày<DateField className={fieldClass} value={to} onChange={e => setTo(e.target.value)} /></label>

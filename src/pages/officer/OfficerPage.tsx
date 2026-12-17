@@ -39,7 +39,7 @@ import {
   mapApplicationDtoToOfficerApplication,
   type OfficerLookup,
 } from '@/lib/api/workflowAdapters';
-import { getManagerOfficers, refreshAssignedCategories } from '@/lib/api';
+import { getAllManagerOfficers, refreshAssignedCategories } from '@/lib/api';
 import { useQuery } from '@tanstack/react-query';
 import { useNotificationHub } from '@/hooks/useNotificationHub';
 import { classifyOfficerNotification } from '@/lib/officerNotifications';
@@ -200,11 +200,11 @@ export const OfficerPage: React.FC = () => {
   useEffect(() => {
     if (!canReadDirectory) return;
     let active = true;
-    getManagerOfficers({ pageSize: 100 })
+    getAllManagerOfficers()
       .then((res) => {
-        if (!active || !res?.items) return;
+        if (!active) return;
         const dir: Record<string, string> = {};
-        res.items.forEach((o) => {
+        res.forEach((o) => {
           if (o.id) {
             dir[o.id.toLowerCase()] = o.fullName?.trim() || o.username;
           }

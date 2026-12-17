@@ -156,6 +156,7 @@ test.describe('Manager: giám sát, giao/chuyển và lịch sử phân công', 
       return authReply(route, { status: 409, json: { title: 'Conflict', code: 'dispatch.version_conflict', detail: 'Phân công đã thay đổi. Tải lại hồ sơ.' } });
     });
     await page.goto('/manager?section=dispatch');
+    await page.getByRole('tab', { name: 'Tất cả hồ sơ' }).click();
 
     const row = page.getByRole('row').filter({ hasText: 'HS-CHUA-GIAO' });
     await row.getByRole('button', { name: 'Phân công', exact: true }).click();
@@ -187,6 +188,7 @@ test.describe('Manager: giám sát, giao/chuyển và lịch sử phân công', 
       return authReply(route, { status: 422, json: { title: 'Unprocessable', code: 'dispatch.officer_unavailable' } });
     });
     await page.goto('/manager?section=dispatch');
+    await page.getByRole('tab', { name: 'Tất cả hồ sơ' }).click();
     await page.getByRole('row').filter({ hasText: 'HS-HET-CA' }).getByRole('button', { name: 'Phân công', exact: true }).click();
     const modal = page.getByRole('dialog', { name: 'Phân công cán bộ' });
     await modal.getByRole('combobox').click();

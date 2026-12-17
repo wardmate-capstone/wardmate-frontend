@@ -470,6 +470,18 @@ export async function getManagerOfficers(filter: DirectoryFilter = {}): Promise<
   return response.data;
 }
 
+/** Tải đủ danh bạ cán bộ của phường (BE trả tối đa 100 người mỗi trang). */
+export async function getAllManagerOfficers(): Promise<DirectoryPage['items']> {
+  const first = await getManagerOfficers({ page: 1, pageSize: 100 });
+  const items = [...first.items];
+  for (let page = 2; items.length < first.total; page++) {
+    const next = await getManagerOfficers({ page, pageSize: 100 });
+    if (!next.items.length) throw new Error('Danh sách cán bộ chưa đầy đủ. Vui lòng tải lại.');
+    items.push(...next.items);
+  }
+  return items;
+}
+
 export async function getAdminUsers(filter: DirectoryFilter = {}): Promise<DirectoryPage> {
   const response = await api.get<DirectoryPage>('/api/v1/admin/users', {
     ...cookieConfig,

@@ -19,17 +19,21 @@ Ngày: 17/12/2026. Theo file BE `fe-handoff-2026-12-16-stranded-assignments.md`.
 
 ---
 
-## Ca 1 — Không có hồ sơ kẹt thì không hiện gì
+## Ca 1 — Trang chia theo 3 tab
 
 1. Quản lý → **Điều phối hồ sơ**.
-   - Chỉ có ô tìm kiếm và danh sách như trước, không có khung vàng. Nếu đã có khung vàng thì phường đang có hồ sơ kẹt thật: ghi lại số hồ sơ, **đừng chọn** các hồ sơ đó khi test.
+   - Có 3 tab: **Cần phân công** (mở đầu tiên), **Bị kẹt**, **Tất cả hồ sơ**. Hai tab đầu có số hồ sơ.
+   - Tab **Cần phân công** chỉ có hồ sơ chưa có cán bộ, hạn gần nhất ở trên; hồ sơ trễ ghi "Quá hạn".
+   - Mỗi dòng có một nút chính; bấm **⋯** để mở các thao tác phụ như **Lịch sử phân công**.
+2. Mở tab **Bị kẹt**.
+   - Số là 0 thì hiện "Không có hồ sơ nào bị kẹt". Nếu khác 0 thì phường đang có hồ sơ kẹt thật: ghi lại số hồ sơ, **đừng chọn** các hồ sơ đó khi test.
 
-## Ca 2 — Khóa cán bộ thì hồ sơ hiện trong cảnh báo
+## Ca 2 — Khóa cán bộ thì hồ sơ hiện ở tab Bị kẹt
 
 1. IT Admin → **Tài khoản đăng nhập** → tài khoản cán bộ A → **Tạm khóa** → **Tạm khóa tài khoản**.
 2. Quản lý → **Điều phối hồ sơ** → **Làm mới**.
-   - Hiện khung vàng "3 hồ sơ đang gắn cán bộ không còn xử lý được" (cộng thêm số đã ghi ở Ca 1 nếu có).
-3. Bấm **Xem và xử lý**.
+   - Tab **Bị kẹt** hiện số 3, nền vàng (cộng thêm số đã ghi ở Ca 1 nếu có).
+3. Mở tab **Bị kẹt**.
    - Bảng có mã hồ sơ, thủ tục, trạng thái, tên cán bộ A, lý do "Tài khoản cán bộ đã bị khóa" và hạn tiền kiểm.
    - Dòng nào cũng có nút **Chuyển cán bộ**.
    - Hồ sơ 3 (Giấy tờ sẵn sàng) ghi "Chỉ chuyển được" và ô chọn bị khóa.
@@ -48,9 +52,9 @@ Ngày: 17/12/2026. Theo file BE `fe-handoff-2026-12-16-stranded-assignments.md`.
 ## Ca 4 — Gỡ một hồ sơ về hàng chờ
 
 1. Chọn **Hồ sơ 1** → **Gỡ về hàng chờ (1)** → lý do `Test gỡ hồ sơ kẹt` → **Gỡ hồ sơ**.
-   - Hiện "Đã gỡ 1 hồ sơ về hàng chờ." Số trên khung vàng giảm 1.
-2. Tìm Hồ sơ 1 trong danh sách bên dưới: trạng thái **Chờ tiền kiểm**, cán bộ **Chưa phân công**.
-3. Bấm biểu tượng **Lịch sử** của hồ sơ: có dòng trả hồ sơ về hàng đợi kèm lý do vừa nhập.
+   - Hiện "Đã gỡ 1 hồ sơ về hàng chờ." Số trên tab **Bị kẹt** giảm 1.
+2. Hồ sơ 1 hiện ở tab **Cần phân công**. Ở tab **Tất cả hồ sơ**: trạng thái **Chờ tiền kiểm**, cán bộ **Chưa phân công**.
+3. Bấm **⋯** của hồ sơ → **Lịch sử phân công**: có dòng trả hồ sơ về hàng đợi kèm lý do vừa nhập.
 
 **Đạt khi:** đúng cả 3 điểm.
 
@@ -59,7 +63,7 @@ Ngày: 17/12/2026. Theo file BE `fe-handoff-2026-12-16-stranded-assignments.md`.
 1. Bấm **Chọn tất cả**: chỉ Hồ sơ 2 được chọn, Hồ sơ 3 không chọn được. Bỏ chọn.
 2. Dòng **Hồ sơ 2** (Đang kiểm tra) → **Chuyển cán bộ** → chọn cán bộ C → nhập lý do → **Xác nhận**.
 3. Làm tương tự với **Hồ sơ 3** (Giấy tờ sẵn sàng).
-   - Cả hai biến khỏi bảng hồ sơ kẹt; trong danh sách bên dưới, cán bộ phụ trách là C, trạng thái giữ nguyên.
+   - Cả hai biến khỏi bảng hồ sơ kẹt; ở tab **Tất cả hồ sơ**, cán bộ phụ trách là C, trạng thái giữ nguyên.
 
 **Đạt khi:** cả hai hồ sơ chuyển sang C.
 
@@ -80,10 +84,10 @@ Web đã khóa ô chọn của hồ sơ Giấy tờ sẵn sàng nên không gử
 Ca này BE tự xử lý. Cần 2 ngày vì nghỉ cả ngày sớm nhất là ngày mai.
 
 1. **Hôm nay:** cán bộ A nhận một hồ sơ → **Yêu cầu bổ sung**. Sau đó A tạo đơn **Nghỉ 1 ngày** cho một ngày làm việc kế tiếp mà A có ca; Quản lý duyệt đơn.
-2. **Ngày A nghỉ, trước khi người dân nộp lại:** Quản lý mở **Điều phối hồ sơ** → hồ sơ nằm trong bảng kẹt với lý do "Cán bộ đang nghỉ đã duyệt". **Không** gỡ.
+2. **Ngày A nghỉ, trước khi người dân nộp lại:** Quản lý mở **Điều phối hồ sơ** → hồ sơ nằm trong tab **Bị kẹt** với lý do "Cán bộ đang nghỉ đã duyệt". **Không** gỡ.
 3. Người dân bổ sung và gửi lại hồ sơ.
 4. Quản lý **Làm mới**:
-   - Hồ sơ **Chờ tiền kiểm**, **Chưa phân công**, không còn trong bảng kẹt.
+   - Hồ sơ chuyển sang tab **Cần phân công**, không còn trong tab **Bị kẹt**.
    - Quản lý nhận được thông báo về hồ sơ nộp lại.
 
 Đơn nghỉ đã duyệt **không hủy được trên web**, nên dùng tài khoản thử. Cần hủy thì nhờ BE.
@@ -99,7 +103,7 @@ Ca này BE tự xử lý. Cần 2 ngày vì nghỉ cả ngày sớm nhất là n
 
 - **Kích hoạt lại cán bộ A** và thử đăng nhập bằng A.
 - Giao lại các hồ sơ thử cho cán bộ phù hợp, hoặc hủy nếu không cần giữ.
-- Quản lý mở lại **Điều phối hồ sơ**: khung vàng không còn, hoặc chỉ còn số hồ sơ đã ghi ở Ca 1.
+- Quản lý mở lại **Điều phối hồ sơ**: tab **Bị kẹt** về 0, hoặc chỉ còn số hồ sơ đã ghi ở Ca 1.
 
 ## Khi gặp lỗi
 
@@ -110,8 +114,8 @@ Ca này BE tự xử lý. Cần 2 ngày vì nghỉ cả ngày sớm nhất là n
 
 | Ca | Mục BE | Đạt / Không đạt | Ghi chú |
 |---|---|---|---|
-| 1 Không có hồ sơ kẹt | 1 | | |
-| 2 Khóa cán bộ → hiện cảnh báo | 2 | | |
+| 1 Ba tab, không có hồ sơ kẹt | 1 | | |
+| 2 Khóa cán bộ → hiện ở tab Bị kẹt | 2 | | |
 | 3 Bắt buộc lý do | 4 | | |
 | 4 Gỡ một hồ sơ | 3 | | |
 | 5 Chuyển cho cán bộ khác | 6 | | |

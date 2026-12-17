@@ -51,7 +51,7 @@
   .staff-calendar-list { @apply space-y-4; }
   .staff-filter { @apply rounded-xl border border-slate-200 bg-white p-4 sm:p-5; }
   .staff-filter-fields { @apply flex flex-wrap items-end gap-4; }
-  .staff-filter-fields > label { @apply grid min-w-0 flex-1 gap-2 text-sm font-semibold sm:min-w-40 sm:flex-none; }
+  .staff-filter-fields > label, .staff-filter-fields > .staff-field { @apply grid min-w-0 flex-1 gap-2 text-sm font-semibold sm:min-w-40 sm:flex-none; }
   .staff-hint { @apply mt-4 border-t border-slate-100 pt-3 text-sm leading-6 text-slate-500; }
   .staff-grid { @apply grid min-w-0 gap-4 xl:grid-cols-2; }
   .staff-card { @apply min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white p-4 sm:p-5; }
@@ -76,7 +76,7 @@
   .staff-workspace details > summary { @apply min-h-11 content-center; }
   @media (max-width: 639px) {
     .staff-filter-fields { @apply grid grid-cols-1; }
-    .staff-filter-fields > label { @apply w-full; }
+    .staff-filter-fields > label, .staff-filter-fields > .staff-field { @apply w-full; }
     .staff-actions { @apply w-full; }
     .staff-actions > button { @apply flex-1; }
     .staff-workspace input, .staff-workspace select { @apply text-base; }

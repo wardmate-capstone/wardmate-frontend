@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { pickOfficer } from './fixtures/officerSelect';
 import { authReply, mockWorkspaceAuth } from './fixtures/auth';
 import { mockCatalog } from './fixtures/procedures';
 import { mockAnalytics } from './fixtures/analytics';
@@ -43,7 +44,7 @@ async function navigate(page: Page, name: string) {
   if ((page.viewportSize()?.width ?? 1440) < 1024) await page.getByRole('button', { name: 'Mở menu điều hướng', exact: true }).click();
   await page.locator('#manager-sidebar').getByRole('button', { name, exact: true }).click();
   await expect(page.locator('.staff-workspace')).toBeVisible();
-  if (name === 'Lịch ca làm') { await page.getByRole('button', { name: 'Danh sách ca', exact: true }).click(); await page.getByRole('combobox', { name: 'Cán bộ xem lịch', exact: true }).selectOption(officerId); }
+  if (name === 'Lịch ca làm') { await page.getByRole('button', { name: 'Danh sách ca', exact: true }).click(); await pickOfficer(page.getByRole('combobox', { name: 'Cán bộ xem lịch', exact: true }), 'Cán bộ kiểm thử'); }
 }
 
 for (const width of [1440, 768, 390, 360]) {

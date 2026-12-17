@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowsClockwise, PencilSimple } from '@phosphor-icons/react';
-import { Badge, Button, ErrorAlert, Modal, formSelectClass } from '@/components/ui';
+import { Badge, Button, ErrorAlert, Input, LIST_SEARCH_THRESHOLD, Modal, formSelectClass } from '@/components/ui';
 import { workScheduleApi, type BulkScheduleInput } from '@/lib/api/workSchedules';
 import { staffingErrorCode } from '@/lib/api/staffingError';
 import { DEFAULT_SHIFTS } from '@/lib/defaultStaffSchedule';
 import { clockMinutes, formatMinutes, MAX_DAILY_MINUTES } from '@/lib/scheduleHours';
-import { fieldClass, useStaffAccess } from './shared';
+import { fieldClass, searchStaffName, useStaffAccess } from './shared';
 
-type Officer = { id: string; label: string };
+type Officer = { id: string; label: string; username?: string };
 type WorkingHours = Pick<BulkScheduleInput, 'daysOfWeek' | 'shifts'>;
 export type BulkScheduleResult = { month: string; officers: number; shifts: number; firstOfficerId?: string };
 
@@ -128,6 +128,19 @@ export function BulkScheduleDialog({ initialMonth, months, officers, onClose, on
   const [saveError, setSaveError] = useState<ReturnType<typeof bulkError>>();
   const saveLock = useRef(false);
   const officerIds = officers.map(officer => officer.id).filter(id => selected.has(id)).sort();
+  const [search, setSearch] = useState('');
+  const words = searchStaffName(search).split(/\s+/).filter(Boolean);
+  const shownOfficers = officers.filter(officer => words.every(word => searchStaffName(officer.label).includes(word)));
+  const shownSelected = shownOfficers.length > 0 && shownOfficers.every(officer => selected.has(officer.id));
+  // Đang tìm thì chỉ chọn/bỏ chọn những người tìm thấy, người khác giữ nguyên.
+  const toggleShown = () => {
+    setSaveError(undefined);
+    setSelected(previous => {
+      const next = new Set(previous);
+      for (const officer of shownOfficers) if (shownSelected) next.delete(officer.id); else next.add(officer.id);
+      return next;
+    });
+  };
   const allSelected = officerIds.length > 0 && officerIds.length === officers.length;
   const targetMonth = month + '-01';
   const request: BulkScheduleInput = {
@@ -220,13 +233,15 @@ export function BulkScheduleDialog({ initialMonth, months, officers, onClose, on
     <div role="group" aria-labelledby="bulk-officers-title" aria-describedby={!valid ? 'bulk-officers-error' : undefined} className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span id="bulk-officers-title" className="text-sm font-semibold text-slate-800">Cán bộ áp dụng ({officerIds.length}/{officers.length})</span>
-        {officers.length > 0 && <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" className={checkbox} checked={allSelected} disabled={saving}
-          onChange={() => { setSaveError(undefined); setSelected(allSelected ? new Set() : new Set(officers.map(officer => officer.id))); }} />Chọn tất cả</label>}
+        {officers.length > 0 && <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" className={checkbox} checked={shownSelected} disabled={saving || !shownOfficers.length}
+          onChange={toggleShown} />{words.length ? 'Chọn tất cả kết quả tìm' : 'Chọn tất cả'}</label>}
       </div>
-      {officers.length > 0 && <div className="grid max-h-36 grid-cols-1 gap-x-3 overflow-y-auto rounded-lg bg-slate-50 p-1.5 sm:grid-cols-2">
-        {officers.map(officer => <label key={officer.id} title={officer.label} className="flex min-h-9 min-w-0 items-center gap-2 rounded-md px-2 text-sm text-slate-800 hover:bg-white">
+      {officers.length > LIST_SEARCH_THRESHOLD && <Input type="search" aria-label="Tìm cán bộ áp dụng" placeholder="Tìm theo tên cán bộ…" value={search} disabled={saving} onChange={event => setSearch(event.target.value)} />}
+      {officers.length > 0 && !shownOfficers.length && <p className="text-sm text-slate-600">Không tìm thấy cán bộ phù hợp.</p>}
+      {shownOfficers.length > 0 && <div className="grid max-h-44 grid-cols-1 gap-x-3 overflow-y-auto rounded-lg bg-slate-50 p-1.5 sm:grid-cols-2">
+        {shownOfficers.map(officer => <label key={officer.id} title={officer.label} className="flex min-h-9 min-w-0 items-center gap-2 rounded-md px-2 text-sm text-slate-800 hover:bg-white">
           <input type="checkbox" className={checkbox} checked={selected.has(officer.id)} disabled={saving} onChange={() => toggle(officer.id)} />
-          <span className="truncate">{officer.label}</span>
+          <span className="truncate">{officer.label}{officer.username && officers.some(other => other.id !== officer.id && other.label === officer.label) ? ` (${officer.username})` : ''}</span>
         </label>)}
       </div>}
       {!officerIds.length && <p id="bulk-officers-error" className="text-xs text-red-800">{officers.length ? 'Chọn ít nhất một cán bộ.' : 'Phường chưa có cán bộ đủ điều kiện xếp lịch.'}</p>}
