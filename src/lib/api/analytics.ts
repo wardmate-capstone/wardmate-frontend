@@ -33,7 +33,8 @@ export const coverageSchema = z.object({ from: date, to: date, missingDates: z.a
 export const deadlinesSchema = z.object({ completedOnTime: count, completedLate: count, completedMissingDeadline: count, completedNotApplicable: count, completedSampleCount: count, openOverdue: count, openMissingDeadline: count, openNotApplicable: count, openPaused: count, asOfUtc: timestamp, onTimeRate: rate, lateRate: rate });
 export const overviewSchema = z.object({ totals: totalsSchema, coverage: coverageSchema, onTimeRate: rate, lateRate: rate, timelinessStatus: z.string(), deadlines: deadlinesSchema.nullish() });
 export const trendsSchema = z.object({ items: z.array(z.object({ date, totals: totalsSchema, deadlines: deadlinesSchema.nullish() })), coverage: coverageSchema, currentBacklog: deadlinesSchema.nullish() });
-const procedureSchema = z.object({ procedureId: guidSchema, totals: totalsSchema, deadlines: deadlinesSchema.nullish() });
+// ANA-11: BE trả kèm tên thủ tục lấy từ bản chụp trong hồ sơ (có cả thủ tục đã ẩn/đổi mã); null thì FE tự tra.
+const procedureSchema = z.object({ procedureId: guidSchema, totals: totalsSchema, deadlines: deadlinesSchema.nullish(), procedureTitle: z.string().nullish() });
 const officerSchema = z.object({ officerId: guidSchema, readyCount: count, revisionRequestedCount: count, durationSampleCount: count, averageElapsedMinutes: z.number().nonnegative().nullable(), deadlines: deadlinesSchema.nullish() });
 export const feedbackInputSchema = z.object({ rating: z.number().int().min(1, 'Chọn từ 1 đến 5 sao.').max(5), comment: z.string().max(2000, 'Góp ý tối đa 2.000 ký tự.').transform(value => value.trim()) });
 export type FeedbackInput = z.infer<typeof feedbackInputSchema>;

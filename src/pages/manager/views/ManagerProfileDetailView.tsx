@@ -600,7 +600,7 @@ export const ManagerProfileDetailView: React.FC<ManagerProfileDetailViewProps> =
                   Lịch sử Hồ sơ Thủ tục Hành chính tại Phường
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Toàn bộ các hồ sơ TTHC công dân đã thực hiện tại UBND Phường An Khánh
+                  Toàn bộ các hồ sơ TTHC công dân đã thực hiện tại {accountInfo?.wardName ? `UBND ${accountInfo.wardName}` : 'phường'}
                 </p>
               </div>
               <span className="admin-status-badge is-info">

@@ -163,7 +163,7 @@ export function MainLayout() {
             <div><h2 className="font-bold text-white">Liên kết</h2><ul className="mt-4 space-y-2 text-sm text-red-100/65"><li><Link className="footer-link" to="/thu-tuc">Tra cứu thủ tục</Link></li><li><Link className="footer-link" to="/huong-dan">Hướng dẫn thực hiện</Link></li><li><Link className="footer-link" to="/hoi-dap">Câu hỏi thường gặp</Link></li><li><Link className="footer-link" to="/officer">Cổng Cán bộ Một cửa</Link></li></ul></div>
             <div><h2 className="font-bold text-white">Phạm vi dịch vụ</h2><p className="mt-4 text-sm leading-7 text-red-100/65">Hệ thống hỗ trợ tiền kiểm. Hồ sơ chính thức được tiếp nhận tại cơ quan có thẩm quyền.</p></div>
           </div>
-          <div className="border-t border-white/10"><div className="mx-auto flex max-w-[1240px] flex-wrap justify-between gap-3 px-5 py-5 text-xs text-red-100/45 sm:px-8"><span>© 2026 WardMate</span></div></div>
+          <div className="border-t border-white/10"><div className="mx-auto flex max-w-[1240px] flex-wrap justify-between gap-3 px-5 py-5 text-xs text-red-100/45 sm:px-8"><span>© {new Date().getFullYear()} WardMate</span></div></div>
         </footer>
       )}
     </div>

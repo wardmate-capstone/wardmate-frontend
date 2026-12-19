@@ -49,21 +49,12 @@ function formatChatTime(date: Date | string | number | undefined | null): string
   }
 }
 
-const KNOWN_WARDS: Record<string, string> = {
-  BEN_NGHE: 'Phường Bến Nghé',
-  DA_KAO: 'Phường Đa Kao',
-  WARD_001: 'Phường Bến Nghé',
-  WARD_002: 'Phường Đa Kao',
-};
-
+/** Tên phường/xã lấy từ danh sách phường của BE; không viết cứng tên phường nào trong mã. */
 function getWardDisplayName(code?: string | null, wardsList?: Array<{ code: string; name: string }>): string {
-  if (!code) return 'Phường Bến Nghé';
-  const clean = code.trim();
+  const clean = code?.trim();
+  if (!clean) return 'Chưa chọn phường/xã';
   const matched = wardsList?.find(w => w.code.toLowerCase() === clean.toLowerCase());
-  if (matched?.name) return matched.name;
-  const upper = clean.toUpperCase();
-  if (KNOWN_WARDS[upper]) return KNOWN_WARDS[upper];
-  return clean.replace(/_/g, ' ');
+  return matched?.name || clean.replace(/_/g, ' ');
 }
 
 /** compact: chỉ hiện biểu tượng (khu làm việc) để nút nổi không che nút thao tác ở góc phải dưới. */
@@ -463,7 +454,7 @@ function ChatPanel({ authenticated, compact = false }: { authenticated: boolean;
   const markRated = (id: string, helpful: boolean) => {
     const next = messages.map((m) => (m.id === id ? { ...m, feedbackHelpful: helpful } : m));
     setMessages(next);
-    if (!authenticated) persistGuest(next, conversationId, wardCode || 'WARD_001');
+    if (!authenticated) persistGuest(next, conversationId, wardCode);
   };
 
   return (

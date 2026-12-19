@@ -64,20 +64,23 @@ function Th({ label, hint, className }: { label: string; hint?: string; classNam
 
 
 /**
- * Tên thủ tục trong thống kê. API danh mục công khai chỉ trả thủ tục đang công khai; thủ tục đã ẩn/ngừng áp dụng
- * vẫn còn số liệu cũ nên thử thêm API quản trị (nếu tài khoản có quyền). Không lấy được tên thì ghi rõ thay vì hiện mã GUID.
+ * Tên thủ tục trong thống kê. Ưu tiên tên BE trả kèm dòng thống kê (ANA-11, chụp từ hồ sơ) vì mã thủ tục trong hồ sơ
+ * có thể không còn khớp danh mục hiện tại dù thủ tục vẫn đang công khai. BE không có tên mới tự tra danh mục công khai,
+ * rồi API quản trị. Không lấy được tên thì ghi trung tính, không khẳng định thủ tục đã ẩn.
  */
-function ProcedureName({ id }: { id: string }) {
+function ProcedureName({ id, title }: { id: string; title?: string | null }) {
+  const known = title?.trim();
   const query = useQuery({
-    queryKey: ['procedure-name', id], retry: false, staleTime: 10 * 60_000,
+    queryKey: ['procedure-name', id], retry: false, staleTime: 10 * 60_000, enabled: !known,
     queryFn: async ({ signal }) => {
       try { return (await procedureApi.detail(id, signal)).title; } catch { /* thủ tục không còn công khai */ }
       try { return (await procedureApi.managerDetail(id, signal)).title; } catch { return null; }
     },
   });
+  if (known) return <span className="font-medium text-slate-900">{known}</span>;
   if (query.isPending) return <span className="text-slate-400">Đang tải tên thủ tục…</span>;
   if (query.data) return <span className="font-medium text-slate-900">{query.data}</span>;
-  return <span className="font-medium text-slate-500" title={`Mã thủ tục: ${id}`}>Thủ tục đã ẩn hoặc ngừng áp dụng <span className="text-xs font-normal tabular-nums text-slate-400">(mã {id.slice(0, 8)})</span></span>;
+  return <span className="font-medium text-slate-500" title={`Mã thủ tục: ${id}`}>Không tra được tên thủ tục <span className="text-xs font-normal tabular-nums text-slate-400">(mã {id.slice(0, 8)})</span></span>;
 }
 function OfficerName({ id }: { id: string }) {
   const user = useAuthStore(state => state.user);
@@ -217,7 +220,7 @@ export function ManagerAnalyticsView({ section }: { section: string }) {
             <Th className="text-right" label="Đang tồn quá hạn" hint="Hồ sơ chưa hoàn tất và đã quá hạn" />
           </tr></thead>
           <tbody>{procedureRows.data.items.length === 0 && <EmptyRow columns={6} />}{procedureRows.data.items.map(row => <tr key={row.procedureId}>
-            <td><ProcedureName id={row.procedureId} /></td>
+            <td><ProcedureName id={row.procedureId} title={row.procedureTitle} /></td>
             <td className="tabular-nums">{numberVi(row.totals.receivedCount)}</td>
             <td className="tabular-nums">{numberVi(row.totals.readyCount)}</td>
             <td className="tabular-nums">{numberVi(row.totals.revisionRequestedCount)}</td>

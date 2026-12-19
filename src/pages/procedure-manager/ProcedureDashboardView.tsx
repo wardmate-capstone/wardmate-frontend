@@ -21,6 +21,8 @@ const num = (value?: number) => (value === undefined ? '—' : value.toLocaleStr
 /** API bản nháp không trả tổng số: đọc tối đa 5 trang (50 bản nháp gần nhất) để đếm. */
 const DRAFT_PAGES = 5;
 const DRAFT_PAGE_SIZE = 10;
+/** Số thủ tục cập nhật gần đây hiện ở tổng quan; dùng chung cho lời gọi API và câu mô tả. */
+const RECENT_LIMIT = 5;
 
 export async function loadDrafts(signal: AbortSignal) {
   const items: DraftSummary[] = [];
@@ -48,7 +50,7 @@ export function ProcedureDashboardView({
   const recent = useProcedureQuery(
     useCallback(
       (signal: AbortSignal) =>
-        procedureApi.list({ pageSize: 5, sortBy: 'UpdatedAt', isAscending: false }, true, signal),
+        procedureApi.list({ pageSize: RECENT_LIMIT, sortBy: 'UpdatedAt', isAscending: false }, true, signal),
       [],
     ),
   );
@@ -102,7 +104,7 @@ export function ProcedureDashboardView({
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 id="pm-recent-title">Thủ tục cập nhật gần đây</h2>
-            <p>5 thủ tục vừa được tạo hoặc sửa nội dung</p>
+            <p>{RECENT_LIMIT} thủ tục vừa được tạo hoặc sửa nội dung</p>
           </div>
           <button type="button" className="ws-link" onClick={() => onNavigateSection('procedures')}>
             Xem tất cả <CaretRight size={12} weight="bold" aria-hidden="true" />
@@ -114,7 +116,7 @@ export function ProcedureDashboardView({
           {!recent.loading && recent.data?.items.length === 0 && <EmptyState icon={Files} title="Chưa có thủ tục nào." />}
           {!recent.loading && !!recent.data?.items.length && (
             <ul>
-              {recent.data.items.slice(0, 5).map((proc) => (
+              {recent.data.items.slice(0, RECENT_LIMIT).map((proc) => (
                 <li key={proc.id} className="ws-row">
                   <div className="min-w-0">
                     <button

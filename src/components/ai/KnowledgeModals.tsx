@@ -64,6 +64,9 @@ function FormError({ message, onReload }: { message: string; onReload?: () => vo
   );
 }
 
+/** Số thủ tục mỗi lần tìm trong ô chọn; dùng chung cho lời gọi API và câu nhắc "hiển thị N thủ tục đầu tiên". */
+const PICKER_PAGE_SIZE = 20;
+
 /**
  * Chỉ liệt kê thủ tục đang áp dụng (API công khai), khớp điều kiện BE cho procedureId.
  * Dùng ListSelect: danh sách nằm trong hộp thoại, tên thủ tục dài tự xuống dòng; tìm kiếm gọi server
@@ -88,7 +91,7 @@ export function ProcedurePicker({ value, onChange, disabled, label = 'Gắn vớ
   useEffect(() => { if (!value) setSelectedTitle(''); }, [value]);
   const procedures = useQuery({
     queryKey: ['ai-knowledge-procedure-picker', debounced],
-    queryFn: ({ signal }) => procedureApi.list({ keyword: debounced || undefined, pageNumber: 1, pageSize: 20 }, false, signal),
+    queryFn: ({ signal }) => procedureApi.list({ keyword: debounced || undefined, pageNumber: 1, pageSize: PICKER_PAGE_SIZE }, false, signal),
   });
   const items = procedures.data?.items ?? [];
   const options = [
@@ -114,7 +117,7 @@ export function ProcedurePicker({ value, onChange, disabled, label = 'Gắn vớ
         onSearch={setKeyword}
         loading={procedures.isFetching && !procedures.data}
       />
-      {!procedures.isError && items.length === 20 && <p className="text-xs text-slate-500">Hiển thị 20 thủ tục đầu tiên; gõ tên để tìm thủ tục khác.</p>}
+      {!procedures.isError && items.length === PICKER_PAGE_SIZE && <p className="text-xs text-slate-500">Hiển thị {PICKER_PAGE_SIZE} thủ tục đầu tiên; gõ tên để tìm thủ tục khác.</p>}
       {procedures.isError && <p role="alert" className="text-xs text-red-700">Không tải được danh sách thủ tục.</p>}
     </div>
   );

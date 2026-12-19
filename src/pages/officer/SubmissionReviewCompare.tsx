@@ -239,7 +239,7 @@ export function SubmissionReviewCompare({
             <span className="font-semibold">
               {commented.length ? `${fixed}/${commented.length} mục có nhận xét đã có chỉnh sửa` : `Lần gửi ${fromVersion} không có nhận xét`}
             </span>
-            <span className="text-slate-600" title={filesReady && !hasFileData ? 'Hệ thống chỉ lưu tệp cho các lần gửi từ 18/11/2026.' : undefined}>
+            <span className="text-slate-600" title={filesReady && !hasFileData ? 'Lần gửi này được tạo trước khi hệ thống lưu dữ liệu tệp nên chưa có thông tin tệp.' : undefined}>
               · {hasFileData ? `${fileCount} tệp thay đổi` : 'Chưa có dữ liệu tệp'}
             </span>
             <span className="text-slate-600">· Thông tin kê khai {formChanged ? 'có thay đổi' : 'không đổi'}</span>

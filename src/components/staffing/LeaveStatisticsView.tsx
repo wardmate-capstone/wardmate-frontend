@@ -61,7 +61,16 @@ export function LeaveStatisticsView() {
   const totals = data?.totals;
   // Chỉ giữ "Ngày còn lại" của hạn mức, gộp vào hàng tổng hợp phía trên (cán bộ tự xem hoặc Manager chọn một cán bộ).
   const showRemaining = officer || Boolean(target);
-  const remaining = showRemaining ? quotaValues(officer ? (myQuota.isError ? undefined : myQuota.data) : quotaByOfficer.get(target!.toLowerCase()))[3] : undefined;
+  const remainingQuery = officer ? myQuota : wardQuota;
+  const balance = showRemaining ? (officer ? (myQuota.isError ? undefined : myQuota.data) : quotaByOfficer.get(target!.toLowerCase())) : undefined;
+  const remaining = showRemaining ? quotaValues(balance)[3] : undefined;
+  // BE trả số còn lại = null khi năm đó chưa có hạn mức (IT Admin/Manager chưa đặt): nói rõ thay vì chỉ hiện "—".
+  const remainingHint = !showRemaining || remaining != null ? 'ngày trong hạn mức'
+    : !officer && !readWardQuota ? 'Chưa có quyền xem hạn mức'
+    : remainingQuery.isPending ? 'Đang tải hạn mức'
+    : remainingQuery.isError ? 'Chưa tải được hạn mức'
+    : balance && !balance.isQuotaConfigured ? `Chưa đặt hạn mức năm ${year}`
+    : 'Chưa có hạn mức cho kỳ này';
   const months = [...(data?.monthlyBreakdown ?? [])].sort((a, b) => a.month - b.month);
   // Bảng theo cán bộ: mọi số ngày lấy từ cùng một nguồn (hạn mức phường của BE) để các cột khớp nhau.
   const quotaRows = wardQuota.data && !wardQuota.isError ? wardQuota.data.officers.map(row => {
@@ -94,7 +103,7 @@ export function LeaveStatisticsView() {
             {!officer && <StatTile label="Tổng số đơn nghỉ" value={totals ? amount(totals.totalRequests) : '—'} hint={period} />}
             <StatTile label="Đơn đã duyệt" value={totals ? amount(totals.approvedRequests) : '—'} tone="green" icon={officer && <ClipboardCheck size={19} />} />
             <StatTile label="Ngày nghỉ đã duyệt" value={totals ? amount(totals.approvedDays) : '—'} hint="ngày" icon={officer && <CalendarDays size={19} />} />
-            {showRemaining && <StatTile label="Ngày còn lại" value={remaining == null ? '—' : amount(remaining)} hint="ngày trong hạn mức" icon={officer && <CalendarDays size={19} />} />}
+            {showRemaining && <StatTile label="Ngày còn lại" value={remaining == null ? '—' : amount(remaining)} hint={remainingHint} icon={officer && <CalendarDays size={19} />} />}
           </dl>
           {officer && !!details?.cancelledShiftLeaves && <p className="staff-hint">{details.cancelledShiftLeaves} yêu cầu nghỉ theo ca đã duyệt có đơn nghỉ liên kết đã hủy.</p>}
           {!!details?.unverifiedShiftLeaves && <p className="staff-hint">Chưa xác minh được đơn nghỉ liên kết của {details.unverifiedShiftLeaves} yêu cầu nghỉ theo ca. Các đơn này chưa được tính.</p>}
