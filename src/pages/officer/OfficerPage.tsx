@@ -404,7 +404,10 @@ export const OfficerPage: React.FC = () => {
   }, [reviewingApp]);
 
   return (
-    <div className="officer-workspace officer-layout min-h-screen bg-slate-50 text-slate-900 flex">
+    <div className="admin-layout officer-workspace officer-layout">
+      <a href="#officer-main" className="skip-link">
+        Đến nội dung chính
+      </a>
       {/* Semantic Sidebar */}
       <OfficerSidebar
         activeSection={activeSection}
@@ -419,11 +422,8 @@ export const OfficerPage: React.FC = () => {
       />
 
       {/* Main Content Workspace */}
-      <div
-        className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ease-in-out ${
-          isCompact ? 'lg:pl-20' : 'lg:pl-72'
-        }`}
-      >
+      {/* Cùng khung với Manager: lề trái khớp đúng độ rộng sidebar 268px / 84px. */}
+      <div className={`admin-workspace ${isCompact ? 'is-sidebar-collapsed' : ''}`}>
         {/* Semantic Header */}
         <OfficerHeader
           activeSection={activeSection}

@@ -101,6 +101,6 @@ export function WorkspaceSidebar<Section extends string>({ workspace, subtitle, 
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>}
-    {activeFeature && <section data-permission-feature-panel aria-label={activeFeature.label} className={`fixed bottom-0 left-0 right-0 top-[72px] z-20 flex min-w-0 overflow-hidden bg-slate-50 ${isCompact ? 'lg:left-20' : 'lg:left-72'}`}><main className="admin-main min-w-0 flex-1 overflow-y-auto overflow-x-hidden py-5"><PermissionFeatureContent feature={activeFeature} /></main></section>}
+    {activeFeature && <section data-permission-feature-panel aria-label={activeFeature.label} className={`fixed bottom-0 left-0 right-0 top-[72px] z-20 flex min-w-0 overflow-hidden bg-slate-50 ${isCompact ? 'lg:left-[84px]' : 'lg:left-[268px]'}`}><main className="admin-main min-w-0 flex-1 overflow-y-auto overflow-x-hidden py-5"><PermissionFeatureContent feature={activeFeature} /></main></section>}
   </>;
 }

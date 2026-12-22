@@ -59,9 +59,10 @@ export const OfficerHeader: React.FC<OfficerHeaderProps> = ({
         {/* Mobile menu trigger */}
         <button
           type="button"
-          className="grid size-10 place-items-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 lg:hidden"
+          className="admin-menu-toggle"
           onClick={onOpenMobileMenu}
           aria-label="Mở menu điều hướng cán bộ"
+          aria-controls="officer-sidebar"
         >
           <List size={22} weight="bold" />
         </button>
@@ -69,11 +70,13 @@ export const OfficerHeader: React.FC<OfficerHeaderProps> = ({
         {/* Desktop compact sidebar toggle */}
         <button
           type="button"
-          className="hidden lg:grid size-10 place-items-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors"
+          className={`admin-collapse-button ${isCompact ? 'is-collapsed' : ''}`}
           onClick={onToggleCompact}
           aria-label={isCompact ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
+          aria-controls="officer-sidebar"
+          aria-expanded={!isCompact}
         >
-          <SidebarSimple size={20} className={isCompact ? 'rotate-180' : ''} />
+          <SidebarSimple size={20} />
         </button>
 
         {/* Breadcrumb tương tự Manager */}
@@ -118,7 +121,7 @@ export const OfficerHeader: React.FC<OfficerHeaderProps> = ({
         <button
           type="button"
           onClick={onOpenNotifications}
-          className={`relative grid size-10 place-items-center rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800 focus-visible:ring-offset-2 ${
+          className={`relative grid size-11 place-items-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-800 focus-visible:ring-offset-2 ${
             unreadNotifsCount > 0
               ? 'border-red-200 bg-red-50 text-red-800 hover:bg-red-100'
               : 'border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900'
@@ -131,7 +134,7 @@ export const OfficerHeader: React.FC<OfficerHeaderProps> = ({
           title={urgentUnreadCount > 0 ? `${urgentUnreadCount} thông báo cần xử lý ngay` : undefined}
         >
           {urgentUnreadCount > 0 && (
-            <span className="pointer-events-none absolute inset-0 rounded-xl ring-2 ring-red-500/70 motion-safe:animate-pulse" aria-hidden="true" />
+            <span className="pointer-events-none absolute inset-0 rounded-lg ring-2 ring-red-500/70 motion-safe:animate-pulse" aria-hidden="true" />
           )}
           <Bell size={20} weight={unreadNotifsCount > 0 ? 'fill' : 'regular'} aria-hidden="true" />
           {unreadNotifsCount > 0 && (

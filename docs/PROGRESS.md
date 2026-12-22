@@ -1,5 +1,12 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-OFFICER-SHELL-1222 — Đồng bộ khung trang Cán bộ với Manager | 2026-12-22 (Asia/Saigon)
+
+- **Sửa lỗi lệch:** nội dung trang Cán bộ chừa lề 288px/80px trong khi sidebar chung rộng 268px/84px (thừa khoảng trống 20px khi mở, sidebar đè 4px khi thu gọn). `OfficerPage.tsx` nay dùng `admin-layout` + `admin-workspace`/`is-sidebar-collapsed` như Manager, thêm liên kết "Đến nội dung chính".
+- `OfficerHeader.tsx`: nút menu/thu gọn dùng `admin-menu-toggle`/`admin-collapse-button` (cùng cỡ 44px, bo góc, aria-controls/aria-expanded như Manager); chuông thông báo cùng cỡ.
+- `WorkspaceSidebar.tsx`: panel tính năng theo quyền đặt lề `268px`/`84px` thay vì `lg:left-72`/`lg:left-20` (lệch ở mọi workspace).
+- Kiểm tra: typecheck, ESLint đạt. Playwright (mock) 10 file officer: 20 đạt, 21 hỏng; các lỗi xem được là nội dung (heading "Tổng quan", phân trang hàng đợi, nút "Xử lý"), không phải bố cục, phù hợp nhóm lỗi đã có từ trước ghi ở FE-MANY-ITEMS-1218 nhưng chưa đối chứng trên code cũ. Chưa xem bằng mắt trên trình duyệt, chưa thử với BE thật.
+
 ## FE-MANY-ITEMS-1218 — Giới hạn danh sách dài trên toàn web | 2026-12-18 (Asia/Saigon)
 
 - **Sửa lỗi:** người dân lập hồ sơ chỉ chọn được trong 50 thủ tục đầu; nay tải đủ qua `useAllPublicProcedures()`. Màn Đánh giá và Mã QR của người dân cũng tải đủ hồ sơ.
