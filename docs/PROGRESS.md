@@ -1,5 +1,11 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-AZURE-MOVE-1223 — Chuyển sang Gateway Azure mới (blacksky) | 2026-12-23 (Asia/Saigon)
+
+- Theo bàn giao BE `fe-handoff-2026-12-23-azure-move.md`: backend cũ (`bravetree-f6485744`) đã dừng từ 10:02 23/12. Gateway mới `https://wardmate-gateway.blacksky-02612cf9.japaneast.azurecontainerapps.io`: đổi `vercel.json` (rewrite `/api/:path*`), `.env.example` và `.env.development.local` (local, ignored) cho cả 5 biến `VITE_*_URL`. Hub thông báo đã dùng `/api/analytics-system/hubs/notifications` qua Gateway, không phải sửa. Tài liệu cũ trong `docs/` giữ URL cũ làm bản ghi lịch sử.
+- Kiểm tra thật 23/12 (không token): `GET /api/v1/procedures` 200, hub thông báo 401 (cần đăng nhập). Không chạy bộ test tự động.
+- **Còn phải làm thủ công:** cập nhật 5 biến `VITE_*_URL` trên Vercel (Production + Preview) rồi redeploy; sau đó chạy 5 bước kiểm tra ở mục 3 bàn giao BE. Khóa đăng nhập giữ nguyên, tệp đã chép sang; QR in trước đây trỏ host cũ không mở được.
+
 ## FE-OFFICER-SHELL-1222 — Đồng bộ khung trang Cán bộ với Manager | 2026-12-22 (Asia/Saigon)
 
 - **Sửa lỗi lệch:** nội dung trang Cán bộ chừa lề 288px/80px trong khi sidebar chung rộng 268px/84px (thừa khoảng trống 20px khi mở, sidebar đè 4px khi thu gọn). `OfficerPage.tsx` nay dùng `admin-layout` + `admin-workspace`/`is-sidebar-collapsed` như Manager, thêm liên kết "Đến nội dung chính".

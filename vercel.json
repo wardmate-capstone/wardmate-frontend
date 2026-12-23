@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://wardmate-gateway.bravetree-f6485744.japaneast.azurecontainerapps.io/api/:path*" },
+    { "source": "/api/:path*", "destination": "https://wardmate-gateway.blacksky-02612cf9.japaneast.azurecontainerapps.io/api/:path*" },
 
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
