@@ -66,7 +66,8 @@ export function ManagerOverviewView({ onSelectSection }: { onSelectSection: (sec
     { name: 'Quá hạn', value: deadlines.completedLate, color: chartColors.critical },
     { name: 'Chưa xác định hạn', value: deadlines.completedMissingDeadline, color: chartColors.neutral },
     { name: 'Không áp dụng hạn', value: deadlines.completedNotApplicable, color: chartColors.neutralLight },
-  ] : [];
+  // Hai nhóm "chưa xác định/không áp dụng hạn" chỉ hiện khi có hồ sơ, tránh dòng 0 gây rối.
+  ].filter(point => point.value > 0 || point.name === 'Đúng hạn' || point.name === 'Quá hạn') : [];
   const shortcuts = [
     { section: 'dispatch' as const, label: 'Điều phối hồ sơ', hint: 'Phân công và chuyển cán bộ', icon: ListChecks, permissions: ['workflow.dispatch.read'] },
     { section: 'shifts' as const, label: 'Lịch ca làm', hint: 'Xem lịch và bố trí ca trực', icon: CalendarBlank, permissions: ['workflow.staffing.read'] },
@@ -75,7 +76,7 @@ export function ManagerOverviewView({ onSelectSection }: { onSelectSection: (sec
   ].filter(item => canAccessItem(user?.roles ?? [], user?.permissions ?? [], item.permissions));
   const metrics = [
     { label: 'Lượt gửi tiền kiểm', value: data ? numberVi(data.totals.receivedCount) : '—', hint: data ? `${numberVi(data.totals.resubmittedCount)} lượt gửi lại` : 'Chưa có số liệu', icon: PaperPlaneTilt },
-    { label: 'Giấy tờ sẵn sàng', value: data ? numberVi(data.totals.readyCount) : '—', hint: data ? `${numberVi(data.totals.revisionRequestedCount)} lượt yêu cầu bổ sung` : 'Chưa có số liệu', icon: CheckCircle },
+    { label: 'Giấy tờ sẵn sàng đúng hạn', value: data ? numberVi(data.totals.readyCount) : '—', hint: data ? `${numberVi(data.totals.revisionRequestedCount)} lượt yêu cầu bổ sung` : 'Chưa có số liệu', icon: CheckCircle },
     { label: 'Tỷ lệ đúng hạn', value: bigMetric(data?.onTimeRate, '%'), hint: data?.onTimeRate == null ? 'Chưa đủ dữ liệu' : 'Tính trên hồ sơ đã xác nhận giấy tờ sẵn sàng', icon: ClockCountdown },
     { label: 'Hài lòng (4–5 sao)', value: bigMetric(feedback?.satisfactionRate, '%'), hint: feedback ? `${numberVi(feedback.totalCount)} đánh giá của người dân` : 'Chưa có số liệu', icon: Smiley },
   ];

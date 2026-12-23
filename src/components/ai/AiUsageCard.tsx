@@ -154,7 +154,8 @@ export function AiUsageCard() {
                       <th scope="col" className="px-4 py-2.5 text-right"><span className="inline-flex items-center">Token<HelpTip label="Token"><p>Token là đơn vị AI dùng để đo độ dài chữ. Câu càng dài thì càng tốn nhiều token.</p></HelpTip></span></th>
                     </tr></thead>
                     <tbody>
-                      {byOperation.map(([op, t]) => (
+                      {/* Lượt chuẩn bị/nạp tài liệu (không tính lượt dùng) chỉ hiện khi có token, tránh dòng 0 gây rối. */}
+                      {byOperation.filter(([op, t]) => !UNLIMITED.has(op) || t.totalTokens > 0).map(([op, t]) => (
                         <tr key={op} className="border-b border-slate-100 last:border-0">
                           <th scope="row" className="!border-b-0 !bg-transparent text-left !font-medium !text-slate-900">
                             {aiOperationLabel(op)}
