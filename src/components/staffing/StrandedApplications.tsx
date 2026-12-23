@@ -14,7 +14,8 @@ import { ActionForm, QueryState, type useStaffQuery } from "./shared";
 const MAX_RELEASE = 50;
 
 const reasonLabels: Record<string, string> = {
-  NOT_IN_WARD: "Cán bộ đã chuyển khỏi phường",
+  // BE trả mã này khi cán bộ không còn trong danh sách cán bộ Một cửa của phường (chuyển phường hoặc đổi vai trò).
+  NOT_IN_WARD: "Cán bộ không còn là cán bộ Một cửa của phường",
   ACCOUNT_INACTIVE: "Tài khoản cán bộ đã bị khóa",
   WARD_MISMATCH: "Cán bộ không thuộc phường của hồ sơ",
   ROLE_MISMATCH: "Cán bộ không còn vai trò tiếp nhận",
@@ -75,11 +76,11 @@ export function StrandedApplications({
         <ErrorAlert onRetry={() => void query.refetch()} retrying={query.isFetching}>
           {staffingErrorCode(query.error) === "dispatch.dependency_unavailable"
             ? staffingError(query.error)
-            : `Chưa kiểm tra được hồ sơ bị kẹt. ${staffingError(query.error)}`}
+            : `Chưa kiểm tra được hồ sơ cần chuyển cán bộ. ${staffingError(query.error)}`}
         </ErrorAlert>
       ) : !rows.length && (
         <EmptyState
-          title={all.length ? "Không có hồ sơ bị kẹt khớp từ khóa." : "Không có hồ sơ nào bị kẹt"}
+          title={all.length ? "Không có hồ sơ cần chuyển cán bộ khớp từ khóa." : "Không có hồ sơ nào cần chuyển cán bộ"}
           description={all.length ? undefined : "Mọi hồ sơ đều có cán bộ xử lý được."}
         />
       )}
@@ -129,7 +130,7 @@ export function StrandedApplications({
       )}
 
       {rows.length > 0 && (
-        <section aria-label="Hồ sơ bị kẹt" className="admin-card overflow-hidden">
+        <section aria-label="Hồ sơ cần chuyển cán bộ" className="admin-card overflow-hidden">
           {canWrite && (
             <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
               <label className="flex min-h-11 items-center gap-2 text-sm text-slate-700">
@@ -150,7 +151,7 @@ export function StrandedApplications({
           )}
           <div className="admin-table-wrap border-t border-slate-100">
             <table className="mgr-stack min-w-[820px]">
-              <caption className="sr-only">Danh sách hồ sơ bị kẹt</caption>
+              <caption className="sr-only">Danh sách hồ sơ cần chuyển cán bộ</caption>
               <thead>
                 <tr>
                   {canWrite && <th scope="col"><span className="sr-only">Chọn</span></th>}
@@ -213,7 +214,7 @@ export function StrandedApplications({
             </table>
           </div>
           {pager.paged && (
-            <Pagination className="border-t border-slate-100 p-4" page={pager.page} total={pager.total} pageSize={PAGE_SIZE} onPageChange={pager.setPage} unit="hồ sơ" label="Phân trang hồ sơ bị kẹt" />
+            <Pagination className="border-t border-slate-100 p-4" page={pager.page} total={pager.total} pageSize={PAGE_SIZE} onPageChange={pager.setPage} unit="hồ sơ" label="Phân trang hồ sơ cần chuyển cán bộ" />
           )}
         </section>
       )}

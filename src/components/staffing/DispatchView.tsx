@@ -467,7 +467,7 @@ export function DispatchView({
 
   const tabs: { id: DispatchTab; label: string; query?: { isError: boolean }; count?: number; alert?: boolean }[] = [
     ...(canQueue ? [{ id: "unassigned" as const, label: "Cần phân công", query: unassignedQuery, count: unassignedQuery.data?.length }] : []),
-    { id: "stranded", label: "Bị kẹt", query: strandedQuery, count: strandedQuery.data?.length, alert: true },
+    { id: "stranded", label: "Cần chuyển cán bộ", query: strandedQuery, count: strandedQuery.data?.length, alert: true },
     { id: "all", label: "Tất cả hồ sơ" },
   ];
 

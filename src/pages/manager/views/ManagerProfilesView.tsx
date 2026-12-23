@@ -417,7 +417,30 @@ export const ManagerProfilesView: React.FC<ManagerProfilesViewProps> = ({
             onClear={() => setCategorySearch('')}
           />
         )}
-        {categories.length > 0 && <p className="mb-2 text-xs font-medium text-slate-600" aria-live="polite">Đã chọn {selectedCategories.length}/{categories.length} lĩnh vực</p>}
+        {categories.length > 0 && (() => {
+          // Chọn tất cả áp dụng cho các lĩnh vực đang hiện (theo ô tìm kiếm); bấm lại để bỏ chọn.
+          const shownIds = shownCategories.map((category) => category.id);
+          const allShownSelected = shownIds.length > 0 && shownIds.every((id) => selectedCategories.includes(id));
+          return (
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <p className="text-xs font-medium text-slate-600" aria-live="polite">Đã chọn {selectedCategories.length}/{categories.length} lĩnh vực</p>
+              {shownIds.length > 0 && (
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={allShownSelected}
+                    disabled={categorySubmitting}
+                    onChange={(event) => setSelectedCategories((current) =>
+                      event.target.checked
+                        ? [...new Set([...current, ...shownIds])]
+                        : current.filter((id) => !shownIds.includes(id)))}
+                  />
+                  Chọn tất cả
+                </label>
+              )}
+            </div>
+          );
+        })()}
         {categories.length > 0 && !shownCategories.length && <p className="text-sm text-slate-500">Không tìm thấy lĩnh vực phù hợp.</p>}
         <div className="grid max-h-80 gap-2 overflow-y-auto sm:grid-cols-2">
           {shownCategories.map((category) => (

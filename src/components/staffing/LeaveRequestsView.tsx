@@ -189,7 +189,8 @@ export function LeaveRequestsView({ initialLeaveId, createActionTarget, initialT
   const [selected, setSelected] = useState(initialLeaveId);
   const [search, setSearch] = useState('');
   const [officerFilter, setOfficerFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  // Quản lý mở trang thì lọc sẵn đơn Chờ duyệt (việc cần xử lý); vẫn đổi được sang trạng thái khác.
+  const [statusFilter, setStatusFilter] = useState(manager ? 'PENDING' : '');
   const valid = validStaffingRange(from, to);
   const query = useStaffQuery(['leaves', from, to], signal => staffingApi.leaves(new Date(`${from}T00:00:00+07:00`).toISOString(), new Date(`${to}T23:59:59.999+07:00`).toISOString(), signal), valid && can('workflow.staffing.read') && tab === 'submitted');
   const capabilities = useStaffQuery(['capabilities'], signal => workScheduleApi.capabilities(signal), canRequestLeave);

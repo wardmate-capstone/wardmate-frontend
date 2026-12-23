@@ -25,9 +25,9 @@ async function open(page: Page, rows: () => unknown[], permissions = ['workflow.
 test('Không có hồ sơ kẹt thì không hiện cảnh báo', async ({ page }) => {
   await open(page, () => []);
   await expect(page.getByRole('searchbox', { name: 'Tìm hồ sơ điều phối' })).toBeVisible();
-  await page.getByRole('tab', { name: 'Bị kẹt 0' }).click();
-  await expect(page.getByText('Không có hồ sơ nào bị kẹt')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Hồ sơ bị kẹt' })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Cần chuyển cán bộ 0' }).click();
+  await expect(page.getByText('Không có hồ sơ nào cần chuyển cán bộ')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Hồ sơ cần chuyển cán bộ' })).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
@@ -59,11 +59,11 @@ test('Gỡ hàng loạt: lý do 5–500 ký tự, báo hồ sơ bị bỏ qua v�
     return authReply(route, { json: { id: guid(5), applicationId: guid(2), fromOfficerId: OLD, toOfficerId: NEXT, actorId: guid(6), version: 4, reason: 'Chuyển', createdAt: '2026-12-17T02:00:00Z', action: 'TRANSFER' } });
   });
 
-  const card = page.getByRole('region', { name: 'Hồ sơ bị kẹt' });
-  await expect(page.getByRole('tab', { name: 'Bị kẹt 3' })).toBeVisible();
-  await page.getByRole('tab', { name: /^Bị kẹt/ }).click();
+  const card = page.getByRole('region', { name: 'Hồ sơ cần chuyển cán bộ' });
+  await expect(page.getByRole('tab', { name: 'Cần chuyển cán bộ 3' })).toBeVisible();
+  await page.getByRole('tab', { name: /^Cần chuyển cán bộ/ }).click();
   await expect(card.getByRole('row').filter({ hasText: 'HS-KET-1' })).toContainText('Tài khoản cán bộ đã bị khóa');
-  await expect(card.getByRole('row').filter({ hasText: 'HS-KET-2' })).toContainText('Cán bộ đã chuyển khỏi phường');
+  await expect(card.getByRole('row').filter({ hasText: 'HS-KET-2' })).toContainText('Cán bộ không còn là cán bộ Một cửa của phường');
   await expect(card.getByRole('button', { name: 'Gỡ về hàng chờ' })).toBeDisabled();
   await expect(card.getByRole('button', { name: 'Chuyển cán bộ' })).toHaveCount(3);
   await expect(card.getByRole('checkbox', { name: 'Chọn hồ sơ HS-KET-3' })).toBeDisabled();
@@ -92,21 +92,21 @@ test('Gỡ hàng loạt: lý do 5–500 ký tự, báo hồ sơ bị bỏ qua v�
   const result = page.getByRole('status', { name: 'Kết quả gỡ hồ sơ' });
   await expect(result).toContainText('Đã gỡ 1 hồ sơ, bỏ qua 1');
   await expect(result).toContainText('cần chuyển cho cán bộ khác');
-  await expect(page.getByRole('tab', { name: 'Bị kẹt 2' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Cần chuyển cán bộ 2' })).toBeVisible();
   await result.getByRole('button', { name: 'Chuyển cán bộ' }).click();
   const modal = page.getByRole('dialog', { name: 'Chuyển cán bộ phụ trách' });
   await modal.getByRole('combobox').click();
   await modal.getByRole('option', { name: /Trần Thị C/ }).click();
   await modal.getByLabel('Lý do phân công').fill('Cán bộ cũ đã chuyển phường');
   await modal.getByRole('button', { name: 'Xác nhận' }).click();
-  await expect(page.getByRole('tab', { name: 'Bị kẹt 1' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Cần chuyển cán bộ 1' })).toBeVisible();
   expect(transfers[0]).toEqual({ officerId: NEXT, expectedAssignmentVersion: 3, reason: 'Cán bộ cũ đã chuyển phường' });
 });
 
 test('Quá 50 hồ sơ chỉ chọn được 50', async ({ page }) => {
   await open(page, () => Array.from({ length: 52 }, (_, i) => row(i + 1)));
-  const card = page.getByRole('region', { name: 'Hồ sơ bị kẹt' });
-  await page.getByRole('tab', { name: /^Bị kẹt/ }).click();
+  const card = page.getByRole('region', { name: 'Hồ sơ cần chuyển cán bộ' });
+  await page.getByRole('tab', { name: /^Cần chuyển cán bộ/ }).click();
   await card.getByRole('checkbox', { name: 'Chọn 50 hồ sơ đầu' }).check();
   await expect(card.getByRole('button', { name: 'Gỡ về hàng chờ (50)' })).toBeEnabled();
   // 10 hồ sơ mỗi trang; lựa chọn được giữ khi chuyển trang.
@@ -118,8 +118,8 @@ test('Quá 50 hồ sơ chỉ chọn được 50', async ({ page }) => {
 
 test('Chỉ có quyền xem: thấy danh sách, không có ô chọn và nút gỡ', async ({ page }) => {
   await open(page, () => [row(1)], ['workflow.dispatch.read']);
-  const card = page.getByRole('region', { name: 'Hồ sơ bị kẹt' });
-  await page.getByRole('tab', { name: /^Bị kẹt/ }).click();
+  const card = page.getByRole('region', { name: 'Hồ sơ cần chuyển cán bộ' });
+  await page.getByRole('tab', { name: /^Cần chuyển cán bộ/ }).click();
   await expect(card.getByRole('row').filter({ hasText: 'HS-KET-1' })).toBeVisible();
   await expect(card.getByRole('checkbox')).toHaveCount(0);
   await expect(card.getByRole('button', { name: /Gỡ về hàng chờ/ })).toHaveCount(0);
@@ -140,7 +140,7 @@ test('Cần phân công: mở đầu tiên, hạn gần nhất lên đầu, tìm
   });
 
   await expect(page.getByRole('tab', { name: 'Cần phân công 2' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('tab', { name: 'Bị kẹt 1' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Cần chuyển cán bộ 1' })).toBeVisible();
   const table = page.getByRole('table', { name: 'Hồ sơ cần phân công' });
   await expect(table.getByRole('row').nth(1)).toContainText('Quá hạn');
   await expect(table.getByRole('row').nth(2)).toContainText('HS-MOI-1');

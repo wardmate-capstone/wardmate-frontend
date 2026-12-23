@@ -1200,7 +1200,7 @@ function UsersView({
   }, [users, statusFilter]);
 
   return (
-    <section className="admin-card admin-table-card admin-content-card">
+    <section className="admin-card admin-table-card admin-content-card lg:overflow-visible">
       <div className="admin-toolbar flex flex-wrap items-center justify-between gap-3 p-4 border-b border-slate-100">
         <SearchBar
           value={query}
@@ -1253,9 +1253,9 @@ function UsersView({
         </div>
       )}
 
-      {/* Bảng danh sách người dùng */}
+      {/* Bảng danh sách người dùng; màn rộng bỏ cắt khung để danh sách chọn phường nổi lên không bị che. */}
       {!error && (
-        <div className="admin-table-wrap">
+        <div className="admin-table-wrap lg:overflow-visible">
           <table>
             <thead>
               <tr>
@@ -1343,6 +1343,7 @@ function UsersView({
                                   value={assignedWardId}
                                   onChange={(value) => { if (value !== assignedWardId) onAssignWard(item.id, value || null); }}
                                   placeholder="(Chưa gán phường)"
+                                  floating
                                   searchable={wards.length > LIST_SEARCH_THRESHOLD}
                                   searchPlaceholder="Tìm phường / xã…"
                                   className="min-h-9 w-52 rounded-lg border-slate-200 bg-slate-50 px-2.5 py-1 text-xs"
