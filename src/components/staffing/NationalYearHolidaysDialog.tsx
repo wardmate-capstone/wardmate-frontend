@@ -126,27 +126,22 @@ export function NationalYearHolidaysDialog({ currentYear, onClose, onSaved }: { 
         <Button size="small" loading={submitting} disabled={!canSubmit} onClick={() => void submit()}>Xác nhận thêm</Button>
       </div>
     </>}>
-    <fieldset aria-label="Thiết lập lịch nghỉ lễ" disabled={submitting} className="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-2">
-      <div className="grid min-w-0 content-end gap-1">
+    {/* Ngày liền kề Quốc khánh: ẩn theo yêu cầu, luôn gửi mặc định 03/09 (nationalDayAdjacentBefore=false). */}
+    <fieldset aria-label="Thiết lập lịch nghỉ lễ" disabled={submitting} className="flex min-w-0 flex-wrap items-end gap-x-4 gap-y-2">
+      <div className="grid w-40 gap-1">
         <label htmlFor={ids + "-year"} className="text-sm font-semibold text-slate-800">Năm áp dụng</label>
         <select id={ids + "-year"} className={formSelectClass} value={options.year} aria-describedby={ids + "-rules"} onChange={e => change({ year: Number(e.target.value) })}>
           {[currentYear, currentYear + 1].map(y => <option key={y} value={y}>Năm {y}</option>)}
         </select>
       </div>
-      <div className="grid min-w-0 content-end gap-1">
-        <label htmlFor={ids + "-adjacent"} className="text-sm font-semibold text-slate-800">Nghỉ liền kề Quốc khánh</label>
-        <select id={ids + "-adjacent"} className={formSelectClass} value={options.nationalDayAdjacentBefore ? "before" : "after"} aria-describedby={ids + "-rules"} onChange={e => change({ nationalDayAdjacentBefore: e.target.value === "before" })}>
-          <option value="after">03/09 · Sau 02/09</option><option value="before">01/09 · Trước 02/09</option>
-        </select>
-      </div>
-      <div className="col-span-2 flex items-center justify-between gap-2">
+      <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
         <label className="flex min-h-10 items-center gap-2 text-sm text-slate-800">
           <input type="checkbox" className="size-4 shrink-0 accent-red-700" checked={options.includeSubstituteDays} aria-describedby={ids + "-rules"} onChange={e => change({ includeSubstituteDays: e.target.checked })} />
           Nghỉ bù khi ngày lễ trùng cuối tuần
         </label>
         <details className="relative shrink-0">
           <summary aria-label="Quy tắc tạo lịch nghỉ lễ" title="Chọn năm hiện tại hoặc năm sau. Ngày đã có được giữ nguyên, ngày đã qua được bỏ qua." className="grid size-8 cursor-pointer list-none place-items-center rounded-md text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-red-800 [&::-webkit-details-marker]:hidden"><Info size={19} aria-hidden="true" /></summary>
-          <p id={ids + "-rules"} className="absolute right-0 z-20 w-[min(17rem,75vw)] rounded-lg border border-slate-200 bg-white p-3 text-xs leading-5 text-slate-700 shadow-lg">Chọn năm hiện tại hoặc năm sau và ngày liền kề 02/09 theo thông báo của Chính phủ. Nghỉ bù vào ngày làm việc kế tiếp. Ngày đã có được giữ nguyên, ngày đã qua được bỏ qua. Khi thêm ngày lễ, hệ thống tính lại hạn tiền kiểm cho hồ sơ đang xử lý.</p>
+          <p id={ids + "-rules"} className="absolute right-0 z-20 w-[min(17rem,75vw)] rounded-lg border border-slate-200 bg-white p-3 text-xs leading-5 text-slate-700 shadow-lg">Chọn năm hiện tại hoặc năm sau. Quốc khánh nghỉ 02/09 và 03/09. Nghỉ bù vào ngày làm việc kế tiếp. Ngày đã có được giữ nguyên, ngày đã qua được bỏ qua. Khi thêm ngày lễ, hệ thống tính lại hạn tiền kiểm cho hồ sơ đang xử lý.</p>
         </details>
       </div>
     </fieldset>

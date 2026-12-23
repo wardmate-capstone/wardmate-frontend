@@ -1,23 +1,22 @@
-import { ArrowRight, CheckCircle } from '@phosphor-icons/react';
+import { ArrowRight, Buildings, CalendarCheck, CalendarX, CheckCircle, GearSix, Key, ShieldCheck } from '@phosphor-icons/react';
+import type { ElementType } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSystemAdministration } from '@/hooks/useSystemAdministration';
 import { useAiUsage, useCanManageKnowledge, useKnowledgeIndexStatus } from '@/hooks/useAiKnowledge';
-import { backupStates, emptyOperationsFilters, healthStates, systemOperationsApi as api } from '@/lib/api/systemOperations';
+import { healthStates, systemOperationsApi as api } from '@/lib/api/systemOperations';
 import { notificationAdminApi } from '@/lib/api/notificationAdmin';
 import { vietnamToday } from '@/lib/calendarRules';
 import { formatDateTime } from '@/lib/dateFormat';
 import { useAuthStore } from '@/stores/authStore';
 import { serviceLabel } from './SystemOperationsShared';
 
-export type OverviewTarget = 'integrations' | 'backup' | 'knowledge' | 'notification-deliveries';
+export type OverviewTarget = 'integrations' | 'knowledge' | 'notification-deliveries' | 'accounts' | 'wards' | 'roles' | 'closures' | 'leave-quotas' | 'system-settings';
 
 const num = (value: number) => value.toLocaleString('vi-VN');
-const STALE_BACKUP_DAYS = 7;
 const AI_QUOTA_WARNING = 80;
 /** Màu trạng thái luôn đi kèm nhãn chữ (không dùng màu đơn lẻ). */
 const tone = { good: '#0ca30c', warning: '#fab219', critical: '#d03b3b', neutral: '#a8a7a0' } as const;
 const healthTone: Record<string, string> = { Healthy: tone.good, Degraded: tone.warning, Unhealthy: tone.critical };
-const backupTone: Record<string, string> = { Succeeded: tone.good, Verified: tone.good, Failed: tone.critical, Queued: tone.neutral, Running: tone.neutral };
 
 function Dot({ color }: { color?: string }) {
   return color ? <span aria-hidden="true" className="ws-dot" style={{ backgroundColor: color }} /> : <span aria-hidden="true" className="ws-dot is-empty" />;
@@ -25,7 +24,7 @@ function Dot({ color }: { color?: string }) {
 
 /**
  * Dữ liệu cho Tổng quan Admin, chỉ từ API sẵn có. Mỗi nguồn chỉ gọi khi tài khoản có quyền tương ứng
- * (IT_ADMIN cho dịch vụ/sao lưu; knowledge.manage cho AI; notifications.deliveries.read cho thông báo).
+ * (IT_ADMIN cho dịch vụ; FE-ADMIN-HIDE-BACKUP-1223: trang Sao lưu đã ẩn nên không đọc lịch sử sao lưu; knowledge.manage cho AI; notifications.deliveries.read cho thông báo).
  */
 export function useAdminOverviewData() {
   const user = useAuthStore(state => state.user);
@@ -36,7 +35,6 @@ export function useAdminOverviewData() {
   const today = vietnamToday();
 
   const services = useSystemAdministration('health-services', null, signal => api.services(signal));
-  const backups = useSystemAdministration('overview-latest-backup', null, signal => api.backups({ ...emptyOperationsFilters, page: 1, pageSize: 1 }, signal));
   const aiUsage = useAiUsage(today, today);
   const aiIndex = useKnowledgeIndexStatus();
   const deliveryCount = (state: 'Dead' | 'Blocked') => ({
@@ -47,7 +45,7 @@ export function useAdminOverviewData() {
   });
   const deadDeliveries = useQuery(deliveryCount('Dead'));
   const blockedDeliveries = useQuery(deliveryCount('Blocked'));
-  return { isAdmin, canAi, canDeliveries, services, backups, aiUsage, aiIndex, deadDeliveries, blockedDeliveries };
+  return { isAdmin, canAi, canDeliveries, services, aiUsage, aiIndex, deadDeliveries, blockedDeliveries };
 }
 type OverviewData = ReturnType<typeof useAdminOverviewData>;
 
@@ -103,15 +101,6 @@ function attentionItems(data: OverviewData): { items: Attention[]; checking: boo
         target: 'integrations', action: 'Giám sát dịch vụ',
       });
     }
-    if (data.backups.isPending) checking = true;
-    else if (data.backups.isError) items.push({ key: 'backup-unknown', severity: 'unknown', text: 'Chưa kiểm tra được lịch sử sao lưu.', target: 'backup', action: 'Sao lưu dữ liệu' });
-    else {
-      const latest = data.backups.data?.items[0];
-      const ageDays = latest ? (Date.now() - Date.parse(latest.createdAtUtc)) / 86_400_000 : null;
-      if (!latest) items.push({ key: 'backup-none', severity: 'warning', text: 'Chưa có bản sao lưu nào.', target: 'backup', action: 'Sao lưu dữ liệu' });
-      else if (latest.status === 'Failed') items.push({ key: 'backup-failed', severity: 'critical', text: `Sao lưu ${serviceLabel(latest.serviceName)} thất bại (tạo lúc ${formatDateTime(latest.createdAtUtc)}).`, target: 'backup', action: 'Sao lưu dữ liệu' });
-      else if (ageDays != null && ageDays > STALE_BACKUP_DAYS) items.push({ key: 'backup-stale', severity: 'warning', text: `Đã ${Math.floor(ageDays)} ngày chưa có yêu cầu sao lưu mới (gần nhất ${formatDateTime(latest.createdAtUtc)}).`, target: 'backup', action: 'Sao lưu dữ liệu' });
-    }
   }
   if (data.canAi) {
     if (data.aiIndex.isPending || data.aiUsage.isPending) checking = true;
@@ -144,12 +133,13 @@ export function AdminAttention({ data, onSelect }: { data: OverviewData; onSelec
   return <section className="admin-card ws-panel attention-panel" aria-labelledby="admin-attention-title" aria-busy={checking}>
     <header>
       <h2 id="admin-attention-title">Cần xử lý{items.length > 0 && <span className="attention-count">{items.length}</span>}</h2>
-      <p>Vấn đề đang có ở dịch vụ, sao lưu, trợ lý AI và phát thông báo</p>
+      <p>Vấn đề đang có ở dịch vụ và trợ lý AI</p>
     </header>
     <div className="ws-panel-body">
       {items.length > 0 ? <ul className="attention-list">{items.map(item => <li key={item.key}>
         <span className="ws-status"><Dot color={severityColor[item.severity]} /><span className="sr-only">{severityLabel[item.severity]}: </span>{item.text}</span>
-        <button type="button" className="ws-link" onClick={() => onSelect(item.target)}>{item.action} <ArrowRight size={14} aria-hidden="true" /></button>
+        {/* Trang Giám sát dịch vụ đã ẩn (FE-ADMIN-HIDE-MONITOR-1223): không hiện nút dẫn tới. */}
+        {item.target !== 'integrations' && <button type="button" className="ws-link" onClick={() => onSelect(item.target)}>{item.action} <ArrowRight size={14} aria-hidden="true" /></button>}
       </li>)}</ul>
         : checking ? <p className="ws-muted" role="status">Đang kiểm tra…</p>
           : <p className="attention-ok" role="status"><CheckCircle size={18} weight="fill" aria-hidden="true" /> Hệ thống đang ổn, không có việc cần xử lý.</p>}
@@ -158,11 +148,10 @@ export function AdminAttention({ data, onSelect }: { data: OverviewData; onSelec
   </section>;
 }
 
-/** Tình trạng từng dịch vụ ở lần đo gần nhất, kèm một dòng về lần sao lưu gần nhất. */
-export function AdminServicesPanel({ data, onSelect }: { data: OverviewData; onSelect: (target: OverviewTarget) => void }) {
+/** Tình trạng từng dịch vụ ở lần đo gần nhất (chỉ xem; trang Giám sát dịch vụ đã ẩn). */
+export function AdminServicesPanel({ data }: { data: OverviewData }) {
   if (!data.isAdmin) return null;
   const rows = data.services.data ?? [];
-  const latest = data.backups.data?.items[0];
   return <section className="admin-card ws-panel" aria-labelledby="admin-services-title" aria-busy={data.services.isPending}>
     <header><h2 id="admin-services-title">Tình trạng dịch vụ</h2><p>Lần đo gần nhất của từng dịch vụ</p></header>
     <div className="ws-panel-body">
@@ -172,14 +161,34 @@ export function AdminServicesPanel({ data, onSelect }: { data: OverviewData; onS
         <dt>{serviceLabel(row.serviceName)}</dt>
         <dd><span className="ws-status"><Dot color={healthTone[row.status]} />{healthStates[row.status as keyof typeof healthStates] ?? row.status}</span></dd>
       </div>)}</dl> : <p className="ws-muted">Chưa có dịch vụ nào được cấu hình đo.</p>)}
-      {data.backups.isSuccess && <p className="services-backup">
-        <span>Sao lưu gần nhất:</span>{' '}
-        {latest ? <span className="ws-status"><Dot color={backupTone[latest.status]} />{serviceLabel(latest.serviceName)} · {backupStates[latest.status as keyof typeof backupStates] ?? latest.status} · {formatDateTime(latest.createdAtUtc)}</span> : 'chưa có'}
-      </p>}
     </div>
-    <footer>
-      <button type="button" className="ws-link" onClick={() => onSelect('integrations')}>Giám sát dịch vụ <ArrowRight size={14} aria-hidden="true" /></button>
-      <button type="button" className="ws-link" onClick={() => onSelect('backup')}>Sao lưu dữ liệu <ArrowRight size={14} aria-hidden="true" /></button>
-    </footer>
+  </section>;
+}
+
+type Shortcut = { target: OverviewTarget; label: string; hint: string; Icon: ElementType; permission?: string };
+const SHORTCUTS: Shortcut[] = [
+  { target: 'accounts', label: 'Tài khoản đăng nhập', hint: 'Tạo, khóa hoặc mở tài khoản cán bộ', Icon: Key, permission: 'iam.accounts.' },
+  { target: 'wards', label: 'Đơn vị Phường / Xã', hint: 'Khai báo và cập nhật đơn vị', Icon: Buildings, permission: 'iam.wards.' },
+  { target: 'roles', label: 'Vai trò & quyền hạn', hint: 'Phân quyền theo vai trò', Icon: ShieldCheck, permission: 'iam.rbac.manage' },
+  { target: 'closures', label: 'Lịch ngày lễ toàn quốc', hint: 'Ngày nghỉ áp dụng cho mọi phường', Icon: CalendarX, permission: 'workflow.calendar.manage' },
+  { target: 'leave-quotas', label: 'Hạn mức nghỉ phép', hint: 'Trần ngày nghỉ theo tháng, năm', Icon: CalendarCheck, permission: 'workflow.calendar.manage' },
+  { target: 'system-settings', label: 'Cấu hình hệ thống', hint: 'Tham số vận hành chung', Icon: GearSix },
+];
+
+/** Lối tắt tới các trang quản trị thường dùng; chỉ hiện mục tài khoản có quyền mở (khớp điều kiện menu bên trái). */
+export function AdminShortcuts({ onSelect }: { onSelect: (target: OverviewTarget) => void }) {
+  const user = useAuthStore(state => state.user);
+  const isAdmin = !!user?.roles.includes('IT_ADMIN');
+  const items = SHORTCUTS.filter(item => item.permission ? user?.permissions.some(p => p.startsWith(item.permission!)) : isAdmin);
+  if (!items.length) return null;
+  return <section className="admin-card ws-panel" aria-labelledby="admin-shortcuts-title">
+    <header><h2 id="admin-shortcuts-title">Truy cập nhanh</h2><p>Các tác vụ quản trị thường dùng</p></header>
+    <div className="ws-panel-body grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      {items.map(({ target, label, hint, Icon }) => <button key={target} type="button" onClick={() => onSelect(target)}
+        className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition hover:border-red-200 hover:bg-red-50/40 focus-visible:outline-2 focus-visible:outline-red-700">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-red-50 text-red-800"><Icon size={18} aria-hidden="true" /></span>
+        <span className="min-w-0"><span className="block text-sm font-semibold text-slate-900">{label}</span><span className="block text-xs text-slate-500">{hint}</span></span>
+      </button>)}
+    </div>
   </section>;
 }

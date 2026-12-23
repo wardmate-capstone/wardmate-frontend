@@ -1,5 +1,5 @@
 import '@/styles/workspace-ui.css';
-import { AdminAttention, AdminKpiStrip, AdminServicesPanel, useAdminOverviewData } from './AdminOverviewSections';
+import { AdminAttention, AdminKpiStrip, AdminServicesPanel, AdminShortcuts, useAdminOverviewData } from './AdminOverviewSections';
 import { useClientPagination } from '@/hooks/useClientPagination';
 import { useAutoStackTables } from '@/hooks/useAutoStackTables';
 import { UserDropdown } from '@/components/layout/UserDropdown';
@@ -16,7 +16,6 @@ import {
   Books,
   Buildings,
   ClipboardText,
-  Database,
   House,
   Key,
   List,
@@ -25,7 +24,6 @@ import {
   CalendarX,
   CalendarCheck,
   GearSix,
-  Heartbeat,
   ShieldCheck,
   SidebarSimple,
   UserCircle,
@@ -124,10 +122,10 @@ const navigation: WorkspaceNavGroup<SectionId>[] = [
       // FE-ADMIN-HIDE-OPS-1212: ẩn "Cập nhật thống kê" và "Phát thông báo" theo yêu cầu chủ dự án (giữ view để bật lại khi cần).
       { id: "closures", label: "Lịch ngày lễ toàn quốc", icon: CalendarX, permissions: ['workflow.calendar.manage'] },
       { id: "leave-quotas", label: "Hạn mức nghỉ phép", icon: CalendarCheck, permissions: ['workflow.calendar.manage'] },
-      { id: "integrations", label: "Giám sát dịch vụ", icon: Heartbeat, fallbackRoles: ['IT_ADMIN'] },
+      // FE-ADMIN-HIDE-MONITOR-1223: ẩn "Giám sát dịch vụ" theo yêu cầu chủ dự án (giữ view để bật lại khi cần).
       { id: "system-settings", label: "Cấu hình hệ thống", icon: GearSix, fallbackRoles: ['IT_ADMIN'] },
       { id: "audit", label: "Nhật ký hoạt động", icon: ClockCounterClockwise, fallbackRoles: ['IT_ADMIN'] },
-      { id: "backup", label: "Sao lưu dữ liệu", icon: Database, fallbackRoles: ['IT_ADMIN'] },
+      // FE-ADMIN-HIDE-BACKUP-1223: ẩn "Sao lưu dữ liệu" theo yêu cầu chủ dự án (giữ view để bật lại khi cần).
     ],
   },
   {
@@ -161,7 +159,7 @@ const sectionMeta: Record<SectionId, { title: string; subtitle?: string }> = {
 };
 
 // Trang đã ẩn: URL cũ (?section=) quay về trang mặc định.
-const HIDDEN_SECTIONS = new Set<string>(['analytics-jobs', 'notification-deliveries']);
+const HIDDEN_SECTIONS = new Set<string>(['analytics-jobs', 'notification-deliveries', 'integrations', 'backup']);
 
 export function AdminPage({ embedded = false, initialSection = "overview" }: { embedded?: boolean; initialSection?: SectionId } = {}) {
   // M-09/L-15: mục đang mở nằm trên URL (?section=) để chia sẻ, mở tab mới và dùng nút Back.
@@ -842,8 +840,10 @@ function Overview({ onSelect, wardsCount }: { onSelect: (id: SectionId) => void;
 
       <div className="mt-4"><AdminAttention data={overview} onSelect={onSelect} /></div>
 
+      <div className="mt-4"><AdminShortcuts onSelect={onSelect} /></div>
+
       <div className="ws-panels mt-4">
-        <AdminServicesPanel data={overview} onSelect={onSelect} />
+        <AdminServicesPanel data={overview} />
         <section className="admin-card ws-panel" aria-labelledby="admin-activity-title">
           <header><h2 id="admin-activity-title">Hoạt động quản trị gần đây</h2><p>5 thay đổi vai trò và quyền mới nhất</p></header>
           <div className="ws-panel-body activity-list">

@@ -17,16 +17,16 @@ const QUEUE_TOAST_ID = 'officer-queue-notifications';
 type ToastTone = 'default' | 'schedule' | 'leave' | 'consultation' | 'success' | OfficerNotificationPriority;
 
 const TONE: Record<ToastTone, { box: string; icon: string; Icon: React.ElementType; label?: string; labelClass?: string; duration: number }> = {
-  default: { box: 'border-red-200/80', icon: 'bg-red-100 text-red-800', Icon: Bell, duration: 6000 },
+  default: { box: 'border-red-200 border-l-4 border-l-red-700', icon: 'bg-red-100 text-red-800', Icon: Bell, duration: 6000 },
   // FE-OFFICER-NOTIFY-1213: việc cần làm ngay không tự tắt, giữ đến khi cán bộ mở hoặc đóng.
-  high: { box: 'border-red-300 border-l-4 border-l-red-600', icon: 'bg-red-600 text-white', Icon: WarningCircle, label: 'Cần xử lý ngay', labelClass: 'bg-red-600 text-white', duration: Infinity },
+  high: { box: 'border-red-300 border-l-4 border-l-red-600', icon: 'bg-red-100 text-red-700', Icon: WarningCircle, label: 'Cần xử lý ngay', labelClass: 'bg-red-600 text-white', duration: Infinity },
   normal: { box: 'border-amber-200 border-l-4 border-l-amber-500', icon: 'bg-amber-100 text-amber-900', Icon: Hourglass, label: 'Hàng đợi phường', labelClass: 'bg-amber-100 text-amber-900', duration: 6000 },
   // Manager công bố/cập nhật lịch: nổi bật hơn thông tin thường, giữ 10 giây để cán bộ kịp thấy.
   schedule: { box: 'border-emerald-200 border-l-4 border-l-emerald-600', icon: 'bg-emerald-100 text-emerald-800', Icon: CalendarCheck, label: 'Lịch làm việc', labelClass: 'bg-emerald-100 text-emerald-900', duration: 10000 },
   leave: { box: 'border-amber-200 border-l-4 border-l-amber-500', icon: 'bg-amber-100 text-amber-900', Icon: CalendarX, label: 'Nghỉ phép', labelClass: 'bg-amber-100 text-amber-900', duration: 10000 },
   consultation: { box: 'border-sky-200 border-l-4 border-l-sky-600', icon: 'bg-sky-100 text-sky-800', Icon: ChatsCircle, label: 'Tham vấn', labelClass: 'bg-sky-100 text-sky-900', duration: 10000 },
   success: { box: 'border-emerald-200 border-l-4 border-l-emerald-600', icon: 'bg-emerald-100 text-emerald-800', Icon: CheckCircle, label: 'Hồ sơ', labelClass: 'bg-emerald-100 text-emerald-900', duration: 8000 },
-  low: { box: 'border-slate-200', icon: 'bg-slate-100 text-slate-600', Icon: Bell, duration: 4000 },
+  low: { box: 'border-slate-200 border-l-4 border-l-slate-400', icon: 'bg-slate-100 text-slate-600', Icon: Bell, duration: 4000 },
 };
 
 /**
@@ -79,36 +79,34 @@ export const NotificationToastSubscriber: React.FC = () => {
       const Icon = tone.Icon;
       toast.custom(
         (t) => (
+          // Khung cố định: cùng bề rộng, viền nhấn trái, lề trong cho mọi loại để các toast xếp chồng thẳng hàng.
           <div
-            role={options.tone === 'high' ? 'alert' : undefined}
-            className={`flex w-full max-w-sm flex-col gap-2 rounded-2xl border bg-white p-4 shadow-xl ring-1 ring-black/5 transition-all ${tone.box}`}
+            role={options.tone === 'high' ? 'alert' : 'status'}
+            className={`flex w-[356px] max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-2xl border bg-white p-4 shadow-lg ring-1 ring-black/5 ${tone.box}`}
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className={`grid size-8 shrink-0 place-items-center rounded-xl ${tone.icon}`}>
-                  <Icon size={18} weight="fill" />
+            <div className="flex items-start gap-3">
+              <div className={`grid size-9 shrink-0 place-items-center rounded-xl ${tone.icon}`}>
+                <Icon size={18} weight="fill" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${tone.labelClass ?? 'bg-slate-100 text-slate-600'}`}>{tone.label ?? 'Thông báo'}</span>
+                  <span className="text-[11px] text-slate-400">Vừa xong</span>
                 </div>
-                <div>
-                  {tone.label && (
-                    <span className={`mb-0.5 inline-block rounded-full px-1.5 py-px text-[9px] font-bold uppercase tracking-wide ${tone.labelClass}`}>{tone.label}</span>
-                  )}
-                  <h4 className="text-xs font-bold text-slate-900 leading-tight">{options.title}</h4>
-                  <span className="text-[10px] text-slate-400">Vừa xong • WardMate</span>
-                </div>
+                <h4 className="mt-1 line-clamp-2 text-sm font-semibold leading-snug text-slate-900">{options.title}</h4>
+                <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-slate-600">{options.content}</p>
               </div>
               <button
                 type="button"
                 onClick={() => toast.dismiss(t)}
-                className="grid size-6 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
+                className="-mr-1 -mt-1 grid size-7 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
                 aria-label="Đóng thông báo"
               >
                 <X size={14} />
               </button>
             </div>
 
-            <p className="line-clamp-2 text-xs text-slate-600 leading-relaxed pl-1">{options.content}</p>
-
-            <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-100">
+            <div className="flex justify-end">
               <button
                 type="button"
                 onClick={() => {
@@ -123,7 +121,7 @@ export const NotificationToastSubscriber: React.FC = () => {
             </div>
           </div>
         ),
-        { id: options.id, duration: tone.duration, position: 'top-right' }
+        { id: options.id, duration: tone.duration, position: 'top-right', unstyled: true }
       );
     };
 
