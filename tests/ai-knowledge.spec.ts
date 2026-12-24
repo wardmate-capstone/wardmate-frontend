@@ -19,8 +19,18 @@ test('procedure manager sees index status and documents; procedure sources are n
   await expect(page.getByText('Trả lời theo nguồn: Đang tắt')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hỏi đáp khai sinh', exact: true })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'Lỗi chuẩn bị cho AI' })).toBeVisible();
+  // Mỗi dòng một nút chính: lỗi chuẩn bị → "Chuẩn bị lại cho AI"; thủ tục đồng bộ → "Xem", không có "Sửa".
+  await expect(page.getByRole('button', { name: 'Chuẩn bị lại cho AI Hướng dẫn PDF' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Xem Đăng ký khai sinh từ API' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sửa Đăng ký khai sinh từ API' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Dùng lại Đăng ký khai sinh từ API' })).toBeVisible();
+  // KB-STALE-02: nguồn bị hệ thống tắt theo thủ tục thì giải thích ở trạng thái và khóa "Dùng lại".
+  await expect(page.getByText('Ngừng dùng · theo thủ tục')).toBeVisible();
+  await page.getByRole('button', { name: 'Thao tác khác cho Đăng ký khai sinh từ API' }).click();
+  const menu = page.getByRole('menu', { name: 'Thao tác khác cho Đăng ký khai sinh từ API' });
+  await expect(menu.getByRole('menuitem', { name: 'Dùng lại', exact: true })).toBeDisabled();
+  await expect(menu.getByRole('menuitem', { name: 'Sửa', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
   // Search is paid per call: never sent just by opening the screen.
   expect(ai.requests.some((r) => r.path.endsWith('/search'))).toBe(false);
 });
@@ -80,7 +90,8 @@ test('edit conflict keeps the form and offers reload; deactivate sends the read 
   expect(ai.requests.find((r) => r.method === 'PUT')?.body).toMatchObject({ expectedRevision: revisionA, title: 'Tiêu đề đã sửa', content: null });
   await dialog.getByRole('button', { name: 'Hủy' }).click();
 
-  await page.getByRole('button', { name: 'Ngừng dùng Hỏi đáp khai sinh' }).click();
+  await page.getByRole('button', { name: 'Thao tác khác cho Hỏi đáp khai sinh' }).click();
+  await page.getByRole('menuitem', { name: 'Ngừng dùng', exact: true }).click();
   const confirm = page.getByRole('dialog', { name: 'Ngừng dùng tài liệu' });
   await confirm.getByRole('button', { name: 'Ngừng dùng', exact: true }).click();
   await expect(confirm).toHaveCount(0);
@@ -90,7 +101,8 @@ test('edit conflict keeps the form and offers reload; deactivate sends the read 
 
 test('sync all warns when the catalog list was incomplete', async ({ page }) => {
   await openKnowledge(page);
-  await page.getByRole('button', { name: 'Đồng bộ tất cả' }).click();
+  await page.getByRole('button', { name: 'Đồng bộ thủ tục', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Đồng bộ tất cả', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Đồng bộ tất cả thủ tục' });
   await dialog.getByRole('button', { name: 'Bắt đầu đồng bộ' }).click();
   await expect(dialog.getByText('Danh sách thủ tục lấy về chưa đầy đủ')).toBeVisible();

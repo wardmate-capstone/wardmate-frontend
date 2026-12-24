@@ -37,23 +37,12 @@
 .kb-docs-head h2 { color: #0f172a; font-size: 15px; font-weight: 600; }
 .kb-docs-head p { margin-top: 2px; color: #64748b; font-size: 12px; }
 .kb-docs-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.kb-sync { display: inline-flex; align-items: center; }
-.kb-sync > button:nth-of-type(1) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.kb-sync > button:nth-of-type(2) { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .kb-docs-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; padding: 16px 20px; border-bottom: 1px solid #f1f5f9; }
 .kb-doc-title { color: #0f172a; font-weight: 600; text-align: left; }
 .kb-doc-title:hover { color: #991b1b; text-decoration: underline; }
 .kb-doc-source { display: block; margin-top: 2px; color: #64748b; font-size: 12px; }
-.kb-row-actions { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: flex-end; gap: 4px; }
-/* "Khác": mở rộng ngay trong ô (thẻ bảng có overflow-hidden nên không dùng menu bật ra) */
-.kb-more { text-align: right; }
-.kb-more > summary { display: inline-flex; min-height: 40px; align-items: center; gap: 4px; padding: 0 12px; border-radius: 6px; color: #334155; font-size: 12px; font-weight: 600; list-style: none; cursor: pointer; }
-.kb-more > summary::-webkit-details-marker { display: none; }
-.kb-more > summary::after { content: '▾'; font-size: 10px; }
-.kb-more[open] > summary::after { content: '▴'; }
-.kb-more > summary:hover { background: #f1f5f9; }
-.kb-more > summary:focus-visible { outline: 2px solid #b91c1c; outline-offset: 2px; }
-.kb-more[open] > button { display: flex; margin-left: auto; }
+/* Cột thao tác: luôn đúng hai vị trí [nút chính] [⋯] để các dòng thẳng hàng; menu "⋯" vẽ ra ngoài bảng (ActionMenu) */
+.kb-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; white-space: nowrap; }
 
 @media (max-width: 1023px) {
   .kb-status-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -66,6 +55,4 @@
   .kb-docs-filters { grid-template-columns: minmax(0, 1fr); }
   .kb-tabs { gap: 0 16px; overflow-x: auto; flex-wrap: nowrap; }
   .kb-row-actions { justify-content: flex-start; }
-  .kb-more { text-align: left; }
-  .kb-more[open] > button { margin-left: 0; }
 }

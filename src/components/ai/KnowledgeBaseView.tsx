@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
-import { ArrowsClockwise, Books, ChartBar, ChatCircleText, FilePdf, MagnifyingGlass, Plus } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, ArrowsClockwise, Books, CaretDown, ChartBar, ChatCircleText, Eye, FilePdf, ListChecks, MagnifyingGlass, PencilSimple, Plus, Prohibit, Scissors } from '@phosphor-icons/react';
 import { ChatFeedbackView } from '@/components/ai/ChatFeedbackView';
-import { Badge, Button, TableSkeletonRows, SearchInput, Select, Pagination, EmptyState, ErrorAlert } from '@/components/ui';
+import { ActionMenu, Badge, Button, buttonVariants, HelpTip, RefreshButton, TableSkeletonRows, SearchInput, Select, Pagination, EmptyState, ErrorAlert, type ActionMenuItem } from '@/components/ui';
 import { aiError, type KnowledgeDocumentSummary } from '@/lib/api/aiOcr';
 import {
   useCanManageKnowledge,
@@ -44,6 +44,39 @@ const TABS = [
 function documentStatus(doc: KnowledgeDocumentSummary) {
   if (!doc.isActive) return { label: 'Ngừng dùng', variant: 'neutral' as const };
   return statusLabels[doc.status] ?? { label: doc.status, variant: 'neutral' as const };
+}
+
+type PrimaryAction = 'reindex' | 'edit' | 'view';
+
+/**
+ * Mỗi dòng chỉ hiện một nút chính, chọn theo việc cần làm nhất:
+ * đang dùng mà chưa sẵn sàng (chờ hoặc lỗi) → chuẩn bị lại cho AI; văn bản/FAQ/PDF → sửa; thủ tục đồng bộ → xem.
+ */
+function primaryAction(doc: KnowledgeDocumentSummary): PrimaryAction {
+  if (doc.isActive && doc.status !== 'EMBEDDED') return 'reindex';
+  return doc.sourceType !== 'PROCEDURE' ? 'edit' : 'view';
+}
+
+/** Các thao tác còn lại của dòng, gom vào menu "⋯"; thao tác ngừng/dùng lại tách riêng ở cuối. */
+function rowMenu(
+  doc: KnowledgeDocumentSummary,
+  primary: PrimaryAction,
+  on: { view: () => void; edit: () => void; act: (kind: KnowledgeAction) => void },
+): ActionMenuItem[] {
+  const items: ActionMenuItem[] = [];
+  if (primary !== 'view') items.push({ label: 'Xem nội dung', icon: Eye, onSelect: on.view });
+  if (primary !== 'edit' && doc.sourceType !== 'PROCEDURE') items.push({ label: 'Sửa', icon: PencilSimple, onSelect: on.edit });
+  items.push({ label: 'Chia lại nội dung', icon: Scissors, hint: 'Cắt đoạn lại theo quy tắc hiện tại, rồi AI đọc lại', onSelect: () => on.act('rechunk') });
+  if (primary !== 'reindex') items.push({ label: 'Chuẩn bị lại cho AI', icon: ArrowsClockwise, hint: 'Cho AI đọc lại từ đầu · có tính phí', onSelect: () => on.act('reindex') });
+  // KB-STALE-02: chỉ nguồn bị hệ thống tắt vì thủ tục bị ẩn mới khóa "Dùng lại"; nguồn tắt tay (mọi loại) được bật lại.
+  if (doc.isActive) {
+    items.push({ label: 'Ngừng dùng', icon: Prohibit, danger: true, separatorBefore: true, hint: 'AI thôi dùng tài liệu này; có thể dùng lại sau', onSelect: () => on.act('deactivate') });
+  } else if (isDeactivatedByProcedure(doc)) {
+    items.push({ label: 'Dùng lại', icon: ArrowCounterClockwise, disabled: true, separatorBefore: true, hint: PROCEDURE_UNPUBLISHED_HINT, onSelect: () => undefined });
+  } else {
+    items.push({ label: 'Dùng lại', icon: ArrowCounterClockwise, separatorBefore: true, hint: 'Đưa tài liệu trở lại cho AI dùng', onSelect: () => on.act('activate') });
+  }
+  return items;
 }
 
 /** Dải tình trạng gọn: hai công tắc, bốn con số, sức chứa; hướng dẫn bật chỉ hiện khi còn tắt. */
@@ -236,14 +269,18 @@ export function KnowledgeBaseView() {
               </div>
               <div className="kb-docs-actions">
                 <Button size="toolbar" onClick={() => setCreatingText(true)}><Plus size={16} weight="bold" aria-hidden="true" /> Thêm văn bản/FAQ</Button>
-                <Button size="small" variant="outline" onClick={() => setUploadingPdf(true)}><FilePdf size={16} aria-hidden="true" /> Tải PDF</Button>
-                <Button size="small" variant="outline" loading={refreshing} onClick={refresh} aria-label="Làm mới danh sách tài liệu và tình trạng">
-                  <ArrowsClockwise size={16} aria-hidden="true" /> Làm mới
-                </Button>
-                <div role="group" aria-label="Đồng bộ thủ tục" className="kb-sync">
-                  <Button size="small" variant="outline" aria-label="Đồng bộ một thủ tục" onClick={() => setSyncingOne(true)}>Đồng bộ một thủ tục</Button>
-                  <Button size="small" variant="outline" aria-label="Đồng bộ tất cả thủ tục" onClick={() => setSyncingAll(true)}>Đồng bộ tất cả</Button>
-                </div>
+                <Button size="toolbar" variant="outline" onClick={() => setUploadingPdf(true)}><FilePdf size={16} aria-hidden="true" /> Tải PDF</Button>
+                <ActionMenu
+                  label="Đồng bộ thủ tục"
+                  width={272}
+                  triggerClassName={buttonVariants({ variant: 'outline', size: 'toolbar' })}
+                  trigger={<><ArrowsClockwise size={16} aria-hidden="true" /> Đồng bộ thủ tục <CaretDown size={12} weight="bold" aria-hidden="true" /></>}
+                  items={[
+                    { label: 'Đồng bộ một thủ tục', icon: ListChecks, hint: 'Chọn một thủ tục để cập nhật vào kho', onSelect: () => setSyncingOne(true) },
+                    { label: 'Đồng bộ tất cả', icon: ArrowsClockwise, hint: 'Cập nhật toàn bộ thủ tục từ danh mục', onSelect: () => setSyncingAll(true) },
+                  ]}
+                />
+                <RefreshButton loading={refreshing} onClick={refresh} label="Làm mới danh sách tài liệu và tình trạng" />
               </div>
             </div>
             <div className="kb-docs-filters">
@@ -288,39 +325,45 @@ export function KnowledgeBaseView() {
                     </tr>
                   ) : documents.data?.items.map((doc) => {
                     const status = documentStatus(doc);
-                    const editable = doc.sourceType !== 'PROCEDURE';
-                    // Chuẩn bị lại cho AI chỉ cần khi tài liệu đang dùng mà chưa sẵn sàng (chờ hoặc lỗi).
-                    const needsReindex = doc.isActive && doc.status !== 'EMBEDDED';
                     const byProcedure = isDeactivatedByProcedure(doc);
+                    const primary = primaryAction(doc);
                     return (
                       <tr key={doc.id}>
                         <td className="max-w-[320px]">
                           <button type="button" onClick={() => setViewingId(doc.id)} className="kb-doc-title">{doc.title}</button>
                           <span className="kb-doc-source">{sourceTypeLabels[doc.sourceType] ?? doc.sourceType}</span>
                         </td>
-                        <td><Badge variant={status.variant}>{status.label}</Badge></td>
+                        <td>
+                          {/* KB-STALE-02: nguồn bị hệ thống tắt vì thủ tục bị ẩn — giải thích ở trạng thái, không chiếm cột thao tác. */}
+                          {byProcedure ? (
+                            <span className="inline-flex items-center gap-0.5">
+                              <Badge variant="neutral">Ngừng dùng · theo thủ tục</Badge>
+                              <HelpTip label="Ngừng dùng theo thủ tục">Thủ tục này không còn công khai nên hệ thống đã ngừng dùng tài liệu. {PROCEDURE_UNPUBLISHED_HINT}.</HelpTip>
+                            </span>
+                          ) : <Badge variant={status.variant}>{status.label}</Badge>}
+                        </td>
                         <td className="text-right tabular-nums">{doc.chunkCount.toLocaleString('vi-VN')}</td>
                         <td className="whitespace-nowrap">{formatDateTime(doc.updatedAt)}</td>
                         <td>
                           <div className="kb-row-actions">
-                            {editable && <Button size="small" variant="ghost" onClick={() => setEditingId(doc.id)} aria-label={`Sửa ${doc.title}`}>Sửa</Button>}
-                            {needsReindex && <Button size="small" variant="ghost" onClick={() => setAction({ action: 'reindex', doc })} aria-label={`Chuẩn bị lại cho AI ${doc.title}`}>Chuẩn bị lại cho AI</Button>}
-                            {/* KB-STALE-02: chỉ nguồn bị hệ thống tắt vì thủ tục bị ẩn mới khóa "Dùng lại"; nguồn tắt tay (mọi loại) được bật lại. */}
-                            {byProcedure ? (
-                              <span className="inline-flex min-h-9 flex-col items-end justify-center px-2 text-right text-xs leading-4 text-slate-500" title={`${PROCEDURE_UNPUBLISHED_HINT}.`}>
-                                <span className="font-semibold text-slate-600">Theo thủ tục</span>
-                                <span className="max-w-[200px]">{PROCEDURE_UNPUBLISHED_HINT}</span>
-                              </span>
+                            {primary === 'reindex' ? (
+                              <Button size="small" variant="outline" className="border-amber-300 text-amber-800 hover:border-amber-500 hover:bg-amber-50 hover:text-amber-900" onClick={() => setAction({ action: 'reindex', doc })} aria-label={`Chuẩn bị lại cho AI ${doc.title}`}>
+                                <ArrowsClockwise size={15} aria-hidden="true" /> Chuẩn bị lại cho AI
+                              </Button>
+                            ) : primary === 'edit' ? (
+                              <Button size="small" variant="ghost" onClick={() => setEditingId(doc.id)} aria-label={`Sửa ${doc.title}`}>
+                                <PencilSimple size={15} aria-hidden="true" /> Sửa
+                              </Button>
                             ) : (
-                            <Button size="small" variant="ghost" onClick={() => setAction({ action: doc.isActive ? 'deactivate' : 'activate', doc })} aria-label={`${doc.isActive ? 'Ngừng dùng' : 'Dùng lại'} ${doc.title}`}>
-                              {doc.isActive ? 'Ngừng dùng' : 'Dùng lại'}
-                            </Button>
+                              <Button size="small" variant="ghost" onClick={() => setViewingId(doc.id)} aria-label={`Xem ${doc.title}`}>
+                                <Eye size={15} aria-hidden="true" /> Xem
+                              </Button>
                             )}
-                            <details className="kb-more">
-                              <summary aria-label={`Thao tác khác cho ${doc.title}`}>Khác</summary>
-                              <Button size="small" variant="ghost" onClick={() => setAction({ action: 'rechunk', doc })} aria-label={`Chia lại nội dung ${doc.title}`}>Chia lại nội dung</Button>
-                              {!needsReindex && <Button size="small" variant="ghost" onClick={() => setAction({ action: 'reindex', doc })} aria-label={`Chuẩn bị lại cho AI ${doc.title}`}>Chuẩn bị lại cho AI</Button>}
-                            </details>
+                            <ActionMenu label={`Thao tác khác cho ${doc.title}`} width={280} items={rowMenu(doc, primary, {
+                              view: () => setViewingId(doc.id),
+                              edit: () => setEditingId(doc.id),
+                              act: (kind) => setAction({ action: kind, doc }),
+                            })} />
                           </div>
                         </td>
                       </tr>
