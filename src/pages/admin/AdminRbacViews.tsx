@@ -4,7 +4,6 @@ import {
   ArrowsClockwise,
   CaretRight,
   Eye,
-  Plus,
   Trash,
   X,
 } from "@phosphor-icons/react";
@@ -209,9 +208,6 @@ export function AdminRolesView() {
             onClear={() => setRoleSearch("")}
             placeholder="Tìm vai trò..."
           />
-          <Button size="toolbar" onClick={() => open(null)}>
-            <Plus size={16} weight="bold" aria-hidden="true" /> Thêm vai trò
-          </Button>
         </div>
         <div className="admin-table-wrap max-h-[34rem] overflow-auto">
           <table className="min-w-[720px]">

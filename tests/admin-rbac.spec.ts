@@ -25,16 +25,12 @@ test('admin loads dynamic permission modules and changes one permission', async 
   await expect.poll(() => state.requests.some(request => request.method === 'PUT' && request.path === '/api/v1/rbac/roles/5/permissions/26')).toBe(true);
 });
 
-test('admin creates a custom role and assigns a role to a user', async ({ page }) => {
+test('admin cannot add roles from the role list and assigns a role to a user', async ({ page }) => {
   const state = await mockWorkspaceAuth(page, ['IT_ADMIN']);
   await page.goto('/admin');
   await page.locator('aside').getByRole('button', { name: 'Vai trò & quyền hạn' }).click();
-  await page.getByRole('button', { name: 'Thêm vai trò' }).click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Tên vai trò').fill('CUSTOM_CLERK');
-  await dialog.getByLabel('Mô tả').fill('Vai trò kiểm thử');
-  await dialog.getByRole('button', { name: 'Lưu vai trò' }).click();
-  await expect.poll(() => state.requests.find(request => request.path === '/api/v1/rbac/roles' && request.method === 'POST')?.body).toEqual({ roleName: 'CUSTOM_CLERK', description: 'Vai trò kiểm thử' });
+  await expect(page.getByRole('button', { name: /CUSTOM_REVIEWER/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Thêm vai trò' })).toHaveCount(0);
 
   await page.locator('aside').getByRole('button', { name: 'Người dùng hệ thống' }).click();
   await page.getByRole('button', { name: 'Phân vai trò' }).click();
