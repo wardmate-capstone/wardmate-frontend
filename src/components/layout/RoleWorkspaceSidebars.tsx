@@ -14,7 +14,7 @@ export function UnifiedManagerSidebar({ currentSection, onSelectSection, isOpenM
     { title: 'Điều hành', items: [
       { id: 'overview', label: 'Tổng quan', icon: House, fallbackRoles: role },
       { id: 'dispatch', label: 'Điều phối hồ sơ', icon: ListChecks, permissions: ['workflow.dispatch.read'] },
-      { id: 'shifts', label: 'Lịch ca làm', icon: ClockCounterClockwise, permissions: ['workflow.staffing.read'] },
+      { id: 'shifts', label: 'Sắp xếp lịch', icon: ClockCounterClockwise, permissions: ['workflow.staffing.read'] },
       { id: 'closures', label: 'Lịch ngày nghỉ', icon: ClockCounterClockwise, permissions: ['workflow.staffing.read'] },
       { id: 'leaves', label: 'Duyệt nghỉ phép', icon: IdentificationCard, permissions: ['workflow.staffing.read'] },
       { id: 'consultations', label: 'Tham vấn chuyên môn', icon: UsersThree, permissions: ['workflow.consultation.read'] },

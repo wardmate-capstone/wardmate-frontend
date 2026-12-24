@@ -44,7 +44,7 @@ async function navigate(page: Page, name: string) {
   if ((page.viewportSize()?.width ?? 1440) < 1024) await page.getByRole('button', { name: 'Mở menu điều hướng', exact: true }).click();
   await page.locator('#manager-sidebar').getByRole('button', { name, exact: true }).click();
   await expect(page.locator('.staff-workspace')).toBeVisible();
-  if (name === 'Lịch ca làm') { await page.getByRole('button', { name: 'Danh sách ca', exact: true }).click(); await pickOption(page.getByRole('combobox', { name: 'Cán bộ xem lịch', exact: true }), 'Cán bộ kiểm thử'); }
+  if (name === 'Sắp xếp lịch') { await page.getByRole('button', { name: 'Danh sách ca', exact: true }).click(); await pickOption(page.getByRole('combobox', { name: 'Cán bộ xem lịch', exact: true }), 'Cán bộ kiểm thử'); }
 }
 
 for (const width of [1440, 768, 390, 360]) {
@@ -53,7 +53,7 @@ for (const width of [1440, 768, 390, 360]) {
     await setup(page);
     for (const [name, content] of [
       ['Điều phối hồ sơ', 'HS-2026-001'],
-      ['Lịch ca làm', '07:00–17:00'],
+      ['Sắp xếp lịch', '07:00–17:00'],
       ['Lịch ngày nghỉ', 'Bảo trì trụ sở làm việc.'],
       ['Duyệt nghỉ phép', 'Nghỉ giải quyết việc gia đình.'],
       ['Tham vấn chuyên môn', consultation.question],
@@ -61,7 +61,7 @@ for (const width of [1440, 768, 390, 360]) {
       await navigate(page, name);
       await expect(page.locator('.staff-workspace').getByText(content, { exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      if (name === 'Lịch ca làm') {
+      if (name === 'Sắp xếp lịch') {
         await expect(page.getByRole('table')).toContainText('07:00–17:00');
         await expect(page.getByRole('button', { name: 'Tạo ca làm', exact: true })).toHaveCount(0);
         await expect(page.getByRole('button', { name: 'Hủy ca', exact: true })).toHaveCount(0);
@@ -82,7 +82,7 @@ test('Danh sách tháng: lỗi đọc, thử lại và chọn năm/tháng', asyn
     if (fail) return authReply(route, { status: 503, json: { code: 'schedule.unavailable' } });
     return route.fallback();
   });
-  await navigate(page, 'Lịch ca làm');
+  await navigate(page, 'Sắp xếp lịch');
   await expect(page.locator('.staff-workspace').getByRole('alert')).toBeVisible();
   fail = false;
   await page.getByRole('button', { name: 'Thử lại', exact: true }).click();

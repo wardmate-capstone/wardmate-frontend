@@ -148,7 +148,7 @@ export function ManagerOverviewView({
     },
     {
       section: "shifts" as const,
-      label: "Lịch ca làm",
+      label: "Sắp xếp lịch",
       hint: "Xem lịch và bố trí ca trực",
       icon: CalendarBlank,
       permissions: ["workflow.staffing.read"],

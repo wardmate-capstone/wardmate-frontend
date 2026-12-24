@@ -406,7 +406,7 @@ test('Manager từ chối yêu cầu nghỉ theo ca; bộ lọc trạng thái g�
   // Quay lại "Tất cả": dùng lại kết quả đã tải (không tham số status) và hiện lại yêu cầu.
   await expect(page.getByRole('row').filter({ hasText: '07/11/2026' })).toContainText('Đã từ chối');
   expect(state.requests.filter(r => r.path.endsWith('/shift-change-requests')).some(r => r.query === '?page=1&pageSize=100')).toBe(true);
-  await page.getByRole('button', { name: 'Lịch ca làm', exact: true }).click();
+  await page.getByRole('button', { name: 'Sắp xếp lịch', exact: true }).click();
   await expect(page).toHaveURL(/\?section=shifts$/);
   const scheduleTabs = page.getByRole('group', { name: 'Chế độ lịch làm việc' });
   await expect(scheduleTabs.getByRole('button')).toHaveText(['Lịch toàn phường', 'Sắp xếp lịch tháng', 'Danh sách ca']);
