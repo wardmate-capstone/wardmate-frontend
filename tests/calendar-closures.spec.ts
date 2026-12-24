@@ -84,7 +84,7 @@ test('Manager: thêm ngày nghỉ báo số ca bị hủy, hủy ngày nghỉ b�
 test('Manager: bảng lịch theo năm, bản ghi cũ thiếu tên phường hiện tên tra từ danh mục, không hiện mã', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-18T02:00:00Z'));
   await mockWorkspaceAuth(page, ['MANAGER'], ['iam.profile.read', 'workflow.staffing.read', 'workflow.staffing.manage']);
-  await page.route('**/api/v1/wards', route => authReply(route, { json: [{ id: id(7), code: 'PHUONG_BEN_NGHE', name: 'Phường Bến Nghé' }] }));
+  await page.route('**/api/v1/wards*', route => authReply(route, { json: [{ id: id(7), code: 'PHUONG_BEN_NGHE', name: 'Phường Bến Nghé' }] }));
   const calls = await mockCalendar(page, { yearly: year => yearly(year, [
     closure(1, '2026-11-05', 'PHUONG_BEN_NGHE', null), // tạo trước 08/11: không có snapshot tên
     closure(2, '2026-12-03', 'PHUONG_BEN_NGHE', 'Phường Bến Nghé'),

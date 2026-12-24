@@ -37,7 +37,7 @@ test('Trang chủ và trang thủ tục: nhiều lĩnh vực vẫn gọn', async
 test('Người dân lập hồ sơ chọn được thủ tục ngoài 50 thủ tục đầu', async ({ page }) => {
   await mockWorkspaceAuth(page, ['REGISTERED_CITIZEN']);
   await catalog(page);
-  await page.route('**/api/v1/wards', route => authReply(route, { json: wards }));
+  await page.route('**/api/v1/wards*', route => authReply(route, { json: wards }));
   await page.goto('/citizen?section=dossiers_draft');
   await page.getByRole('button', { name: 'Nộp hồ sơ mới', exact: true }).click();
   const dialog = page.getByRole('dialog');
@@ -109,7 +109,7 @@ test('Quản lý: lọc và phân công khi có nhiều lĩnh vực', async ({ p
 test('Cán bộ: lọc lĩnh vực và thủ tục có ô tìm; chọn phường trong khung hỏi đáp AI', async ({ page }) => {
   await mockWorkspaceAuth(page, ['FRONT_DESK_OFFICER'], ['iam.profile.read', 'workflow.queue.read']);
   await catalog(page);
-  await page.route('**/api/v1/wards', route => authReply(route, { json: wards }));
+  await page.route('**/api/v1/wards*', route => authReply(route, { json: wards }));
   await page.route('**/officer/applications?*', route => authReply(route, { json: { items: procedures.slice(0, 30).map(p => ({ id: p.id, procedureId: p.id, procedureTitle: p.title, status: 'SUBMITTED', createdAt: '2026-12-01T01:00:00Z' })), total: 30, page: 1, pageSize: 100 } }));
   await page.goto('/officer?tab=all');
   await page.getByRole('button', { name: 'Tất cả hồ sơ', exact: true }).first().click();

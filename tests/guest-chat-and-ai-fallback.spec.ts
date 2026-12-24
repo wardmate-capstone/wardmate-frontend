@@ -99,7 +99,7 @@ test.describe('Chế độ khách Chatbot AI & Xử lý lỗi 503 Tiền kiểm'
 
   test('Khách gặp lỗi 429 ai.guest_quota_exceeded hiển thị khung thông báo mời đăng nhập trang nhã (FE-02)', async ({ page }) => {
     // Mock API wards
-    await page.route('**/api/v1/wards', async (route) => {
+    await page.route('**/api/v1/wards*', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -146,7 +146,7 @@ test.describe('Chế độ khách Chatbot AI & Xử lý lỗi 503 Tiền kiểm'
   });
 
   test('Ô nhập liệu và nút gửi bị khóa trong lúc trợ lý đang xử lý (FE-02)', async ({ page }) => {
-    await page.route('**/api/v1/wards', async (route) => {
+    await page.route('**/api/v1/wards*', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',

@@ -15,6 +15,7 @@ import { CitizenFeedbackModal } from '@/components/feedback/CitizenFeedbackModal
 import { ProceduresPage } from '@/pages/public/ProceduresPage';
 import { useAllPublicProcedures, usePublicProcedureDetail } from '@/hooks/useProcedureCategories';
 import { getPublicWards } from '@/lib/api';
+import { useWardName } from '@/hooks/useWardName';
 import {
   useCitizenApplications,
   useCitizenApplicationsInfinite,
@@ -24,7 +25,7 @@ import {
   useCancelApplicationMutation,
   workflowQueryKeys,
 } from '@/hooks/useWorkflow';
-import { workflowApi, workflowError } from '@/lib/api/workflow';
+import { isWardClosedError, workflowApi, workflowError } from '@/lib/api/workflow';
 import { documentFormApi } from '@/lib/api/documentForms';
 import { hasChecklistEvidence } from '@/lib/documentEvidence';
 import { CreateDossierModal, type CreateDossierValues } from './components/CreateDossierModal';
@@ -121,6 +122,8 @@ export function CitizenPage({ embedded = false, initialSection = 'dashboard' }: 
     queryFn: getPublicWards,
   });
   const availableWards = wardsQuery.data || [];
+  // Tra tên phường của hồ sơ từ danh sách đầy đủ: hồ sơ cũ của phường đã ngừng vẫn hiện tên.
+  const wardNameOf = useWardName();
 
   const [submittingAction, setSubmittingAction] = useState(false);
 
@@ -243,6 +246,8 @@ export function CitizenPage({ embedded = false, initialSection = 'dashboard' }: 
       queryClient.invalidateQueries({ queryKey: workflowQueryKeys.citizenApplications() });
     } catch (err) {
       const msg = workflowError(err);
+      // Danh sách phường trên màn hình có thể đã cũ: tải lại để không chọn lại phường vừa ngừng nhận hồ sơ.
+      if (isWardClosedError(err)) void queryClient.invalidateQueries({ queryKey: ['wards'] });
       toast.error(`Không thể nộp tiền kiểm: ${msg}`);
       throw err;
     } finally {
@@ -351,6 +356,8 @@ export function CitizenPage({ embedded = false, initialSection = 'dashboard' }: 
       setSearchParams({ section: 'dossier_detail', dossierCode: mapped.code });
     } catch (err) {
       const msg = workflowError(err);
+      // Danh sách phường trên màn hình có thể đã cũ: tải lại để không chọn lại phường vừa ngừng nhận hồ sơ.
+      if (isWardClosedError(err)) void queryClient.invalidateQueries({ queryKey: ['wards'] });
       toast.error(`Không thể tạo hồ sơ: ${msg}`);
       throw err;
     } finally {
@@ -572,7 +579,7 @@ export function CitizenPage({ embedded = false, initialSection = 'dashboard' }: 
           {activeSection === 'dossier_detail' && selectedDossierDetail && (
             <CitizenDossierDetailView
               dossier={selectedDossierDetail}
-              wardName={availableWards.find(ward => ward.code === selectedDossierDetail.wardCode)?.name}
+              wardName={wardNameOf(selectedDossierDetail.wardCode) === '—' ? undefined : wardNameOf(selectedDossierDetail.wardCode)}
               onBack={() => selectSection(selectedDossierDetail.status === 'Bản nháp' ? 'dossiers_draft' : selectedDossierDetail.status === 'Đã hủy' ? 'dossiers_cancelled' : 'dossiers_all')}
               onSubmitPrecheck={handleSubmitPrecheck}
               onResubmitPrecheck={handleResubmitPrecheck}

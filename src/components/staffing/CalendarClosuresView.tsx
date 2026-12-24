@@ -12,7 +12,7 @@ import { staffingError } from '@/lib/api/staffingError';
 import { addCalendarDays, calendarDateText, calendarWeekdayText, canCancelClosure, validClosureRange, vietnamToday } from '@/lib/calendarRules';
 import { StaffHeading, dateText, fieldClass, QueryState, useStaffAccess } from './shared';
 import { useClientPagination } from '@/hooks/useClientPagination';
-import { getPublicWards } from '@/lib/api';
+import { getWardDirectory } from '@/lib/api';
 import { NationalYearHolidaysDialog } from './NationalYearHolidaysDialog';
 import { cn } from '@/lib/utils';
 
@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils';
  * nên tra tên từ danh mục phường công khai; chỉ khi không tra được mới hiện mã phường.
  */
 function useScopeLabel() {
-  const wards = useQuery({ queryKey: ['public-wards'], queryFn: getPublicWards, staleTime: 3_600_000, retry: false });
+  const wards = useQuery({ queryKey: ['wards', 'directory'], queryFn: getWardDirectory, staleTime: 3_600_000, retry: false });
   return (item: CalendarClosure) => {
     if (item.wardCode === null) return 'Toàn quốc';
     const code = item.wardCode.toLowerCase();

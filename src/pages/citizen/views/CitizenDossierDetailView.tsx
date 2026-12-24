@@ -6,7 +6,7 @@ import { Badge, Button, Modal, Skeleton } from '@/components/ui';
 import { useApplicationContents } from '@/hooks/useDocumentForms';
 import { hasChecklistEvidence } from '@/lib/documentEvidence';
 import { workflowError } from '@/lib/api/workflow';
-import { ArrowLeft, ArrowRight, ArrowsLeftRight, CheckCircle, ChatText, FileText, Buildings, CalendarBlank, Clock, PaperPlaneTilt, QrCode, Receipt, ShieldCheck, Sparkle, Trash } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowRight, ArrowsLeftRight, CheckCircle, ChatText, FileText, Buildings, CalendarBlank, Clock, PaperPlaneTilt, QrCode, Receipt, ShieldCheck, Sparkle, Trash, XCircle } from '@phosphor-icons/react';
 import { ApprovedQr } from './CitizenQrCodeView';
 import { DossierChecklistView } from '../components/DossierChecklistView';
 import { CitizenAiReviewCard, useCitizenAiReview } from '@/components/documents/CitizenAiReviewCard';
@@ -214,6 +214,17 @@ export function CitizenDossierDetailView({ dossier, wardName, onBack, onSubmitPr
           </section>
         )}
 
+        {/* WARD-LIFECYCLE-1223: hồ sơ đã hủy/đóng — nêu ai đóng và lý do phường gửi. */}
+        {dossier.status === 'Đã hủy' && dossier.cancellationNote && (
+          <section role="status" className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <h3 className="flex items-center gap-2 text-xs font-bold text-slate-900">
+              <XCircle size={16} aria-hidden />Hồ sơ đã kết thúc
+            </h3>
+            <p className="mt-1.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-700">{dossier.cancellationNote}</p>
+            <p className="mt-2 text-[11px] text-slate-500">Bạn có thể lập hồ sơ mới.</p>
+          </section>
+        )}
+
         {showOfficerNote && (
           <section className="rounded-xl border border-slate-200 bg-white p-4">
             <h3 className="flex items-center gap-2 text-xs font-bold text-slate-900">
@@ -356,7 +367,7 @@ export function CitizenDossierDetailView({ dossier, wardName, onBack, onSubmitPr
                   </p>
                 ) : (
                   <p className="text-xs leading-relaxed text-slate-600">
-                    {received ? 'Hồ sơ đã được tiếp nhận tại Bộ phận Một cửa. Theo dõi kết quả theo giấy biên nhận.' : approved ? 'Vui lòng mang giấy tờ bản giấy và mã QR khi đến nộp tại Bộ phận Một cửa.' : dossier.status === 'Đã từ chối' ? 'Xem lý do cán bộ từ chối để thực hiện lại.' : dossier.assigned === false ? 'Hồ sơ đã gửi và đang chờ cán bộ tiếp nhận; giấy tờ đã khóa chỉnh sửa.' : 'Hồ sơ đang được cán bộ kiểm tra; giấy tờ đã khóa chỉnh sửa.'}
+                    {received ? 'Hồ sơ đã được tiếp nhận tại Bộ phận Một cửa. Theo dõi kết quả theo giấy biên nhận.' : approved ? 'Vui lòng mang giấy tờ bản giấy và mã QR khi đến nộp tại Bộ phận Một cửa.' : dossier.status === 'Đã từ chối' ? 'Xem lý do cán bộ từ chối để thực hiện lại.' : dossier.status === 'Đã hủy' ? 'Hồ sơ đã kết thúc.' : dossier.assigned === false ? 'Hồ sơ đã gửi và đang chờ cán bộ tiếp nhận; giấy tờ đã khóa chỉnh sửa.' : 'Hồ sơ đang được cán bộ kiểm tra; giấy tờ đã khóa chỉnh sửa.'}
                   </p>
                 )}
               </>

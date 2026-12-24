@@ -648,6 +648,7 @@
   .admin-status-badge.is-warning { @apply bg-gold-50 text-gold-700; }
   .admin-status-badge.is-info { @apply bg-sky-50 text-sky-700; }
   .admin-status-badge.is-success { @apply bg-emerald-50 text-emerald-700; }
+  .admin-status-badge.is-muted { @apply bg-slate-100 text-slate-600; }
 
   .admin-nav-section { @apply mb-5 last:mb-0; }
   .admin-nav-section > p { @apply mb-2 overflow-hidden px-3 text-[10px] font-bold uppercase tracking-[.16em] text-slate-400; max-height: 24px; opacity: 1; transition: max-height 420ms var(--admin-sidebar-ease), opacity 300ms ease, margin 420ms var(--admin-sidebar-ease); }

@@ -520,6 +520,7 @@ export function mapApplicationDtoToCitizenDossier(
     deadlineStatus: dto.deadlineStatus,
     deadlinePausedAtUtc: dto.deadlinePausedAtUtc,
     assigned: Boolean(dto.assignedOfficerId),
+    cancellationNote: s === 'CANCELLED' ? cancellationText(dto.cancelledBy, dto.cancelReason, 'citizen') : undefined,
     ...receiptFields(dto),
   };
 }
@@ -533,6 +534,18 @@ export function formDataFields(raw: unknown): EformField[] {
   }
   visit(parseFormData(raw), '/formData', '');
   return result;
+}
+
+/**
+ * WARD-LIFECYCLE-1223: câu mô tả hồ sơ đã hủy/đóng theo người thực hiện.
+ * `viewer = 'citizen'` dùng ngôi "Bạn" cho công dân; cán bộ/Quản lý thấy "Công dân đã hủy hồ sơ".
+ * Lý do hiện dạng chữ thường (React tự thoát ký tự), không render HTML.
+ */
+export function cancellationText(cancelledBy: string | null | undefined, cancelReason: string | null | undefined, viewer: 'citizen' | 'staff'): string {
+  const reason = cancelReason?.trim();
+  if (cancelledBy === 'MANAGER') return reason ? `Phường đã đóng hồ sơ: ${reason}` : 'Phường đã đóng hồ sơ.';
+  if (cancelledBy === 'CITIZEN') return viewer === 'citizen' ? 'Bạn đã hủy hồ sơ.' : 'Công dân đã hủy hồ sơ.';
+  return 'Hồ sơ đã hủy.';
 }
 
 export function workflowStatusLabel(value: string): string {

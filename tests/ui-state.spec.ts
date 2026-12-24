@@ -7,7 +7,7 @@ test('đổi thủ tục giữ phường đã chọn và không mở lại modal
   await mockCatalog(page);
   const secondId = '07000000-0000-0000-0000-000000000011';
   await page.route(`**/api/v1/procedures/${secondId}`, route => catalogReply(route, { json: { ...sampleProcedure, id: secondId, title: 'Thủ tục thứ hai' } }));
-  await page.route('**/api/v1/wards', route => authReply(route, { json: [{ code: 'WARD_A', name: 'Phường A' }, { code: 'WARD_B', name: 'Phường B' }] }));
+  await page.route('**/api/v1/wards*', route => authReply(route, { json: [{ code: 'WARD_A', name: 'Phường A' }, { code: 'WARD_B', name: 'Phường B' }] }));
   await page.goto(`/citizen?procedureId=${procedureId}`);
   const modal = page.getByRole('dialog', { name: 'Chuẩn bị hồ sơ tiền kiểm mới' });
   await expect(modal).toBeVisible();

@@ -78,7 +78,7 @@ test('trạng thái lạ không trở thành bản nháp hoặc hồ sơ đượ
 test('chat mobile: chọn phường thật, giữ câu hỏi khi lỗi và xử lý clipboard bị từ chối', async ({ page }) => {
   await mockWorkspaceAuth(page, ['REGISTERED_CITIZEN']);
   await mockCatalog(page);
-  await page.route('**/api/v1/wards', route => authReply(route, { json: [{ id: 'ward-b', code: 'WARD_B', name: 'Phường kiểm thử B' }] }));
+  await page.route('**/api/v1/wards*', route => authReply(route, { json: [{ id: 'ward-b', code: 'WARD_B', name: 'Phường kiểm thử B' }] }));
   const bodies: Record<string, unknown>[] = [];
   await page.route('**/api/v1/ai/chat/completions', route => {
     if (route.request().method() === 'OPTIONS') return authReply(route, { status: 204 });

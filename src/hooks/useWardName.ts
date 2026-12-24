@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { getPublicWards } from '@/lib/api';
+import { getWardDirectory } from '@/lib/api';
 
 /**
- * Tra tên phường/xã từ danh mục phường công khai (GET /api/v1/wards, cache 1 giờ).
+ * Tra tên phường/xã từ danh mục phường công khai kể cả phường đã ngừng (GET /api/v1/wards?includeInactive=true, cache 1 giờ).
  * Không hiện mã nội bộ (vd. TEST_A) cho người dùng: chưa tra được thì trả "—".
  */
 export function useWardName() {
-  const wards = useQuery({ queryKey: ['public-wards'], queryFn: getPublicWards, staleTime: 3_600_000, retry: false });
+  const wards = useQuery({ queryKey: ['wards', 'directory'], queryFn: getWardDirectory, staleTime: 3_600_000, retry: false });
   return (code: string | null | undefined, fallbackName?: string | null): string => {
     if (fallbackName?.trim()) return fallbackName.trim();
     if (!code) return '—';

@@ -18,7 +18,7 @@ import {
 } from '@phosphor-icons/react';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useAuthStore } from '@/stores/authStore';
-import { updateMyProfile, deleteMyProfile, getPublicWards, authErrorMessage, type WardDto } from '@/lib/api';
+import { updateMyProfile, deleteMyProfile, getWardDirectory, authErrorMessage, type WardDto } from '@/lib/api';
 import { toast } from '@/components/ui/Toast';
 import { Button, Input, Modal, Skeleton, formSelectClass, textareaClass, DateField } from '@/components/ui';
 import { AccountSecuritySection } from '@/components/profile/AccountSecuritySection';
@@ -65,7 +65,7 @@ export const UnifiedSelfProfileView: React.FC<{ variant?: 'staff' | 'citizen' }>
   const [wards, setWards] = useState<WardDto[]>([]);
   useEffect(() => {
     if (!isStaffRole || !user?.wardId) return;
-    getPublicWards()
+    getWardDirectory()
       .then(setWards)
       .catch(() => {});
   }, [isStaffRole, user?.wardId]);

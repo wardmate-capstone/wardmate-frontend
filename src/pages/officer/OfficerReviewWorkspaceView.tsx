@@ -13,7 +13,7 @@ import { Badge, Button, Modal, RefreshButton, Skeleton, toast, EmptyState, Error
 import { useAuthStore } from '@/stores/authStore';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { useAddCommentMutation, useAddCommentsMutation, useWithdrawCommentMutation, useApplicationComments, useApplicationDiff, useApplicationVersions, useReleaseApplicationMutation, useOfficiallyReceiveMutation } from '@/hooks/useWorkflow';
-import { compareSubmissionSnapshots, workflowStatusLabel, formDataFields, mapAssignmentHistoryToTimelineItem } from '@/lib/api/workflowAdapters';
+import { cancellationText, compareSubmissionSnapshots, workflowStatusLabel, formDataFields, mapAssignmentHistoryToTimelineItem } from '@/lib/api/workflowAdapters';
 import { ReleaseApplicationModal } from '@/components/workflow/AssignmentModals';
 import { CounterReceiptModal } from '@/components/workflow/CounterReceiptModal';
 import type { OfficialReceiptInput } from '@/lib/api/workflow';
@@ -482,6 +482,8 @@ export function OfficerReviewWorkspaceView({
                       ? 'Đã tiếp nhận tại quầy'
                     : detail.data?.status === 'UNDER_REVIEW'
                       ? 'Đang kiểm tra'
+                    : detail.data?.status === 'CANCELLED'
+                      ? 'Đã hủy'
                       : 'Xem trạng thái hồ sơ'}
                 </Badge>
                 <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
@@ -491,6 +493,12 @@ export function OfficerReviewWorkspaceView({
               <h2 className="break-words text-xl font-bold leading-tight text-slate-900 sm:text-2xl">
                 {application.procedureName}
               </h2>
+              {/* WARD-LIFECYCLE-1223: hồ sơ đã hủy/đóng — ai đóng và lý do. */}
+              {detail.data?.status === 'CANCELLED' && (
+                <p role="status" className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800">
+                  {cancellationText(detail.data.cancelledBy, detail.data.cancelReason, 'staff')}
+                </p>
+              )}
             </div>
 
             {/* Quick action decision buttons */}

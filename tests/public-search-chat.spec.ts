@@ -168,7 +168,7 @@ test('long fees wrap on mobile; the source file opens only when requested', asyn
 test('authenticated chat never writes private messages into guest browser storage', async ({ page }) => {
   await mockWorkspaceAuth(page, ['REGISTERED_CITIZEN']);
   await mockCatalog(page);
-  await page.route('**/api/v1/wards', route => authReply(route, { json: [{ id: 'ward-a', code: 'WARD_A', name: 'Phường kiểm thử A' }] }));
+  await page.route('**/api/v1/wards*', route => authReply(route, { json: [{ id: 'ward-a', code: 'WARD_A', name: 'Phường kiểm thử A' }] }));
   await page.route('**/api/v1/ai/chat/completions', route => authReply(route, { json: { conversationId, answer: 'Câu trả lời từ API kiểm thử' } }));
   await page.goto('/citizen'); await toggle(page).click();
   await expect(page.getByLabel('Phường/xã cần tư vấn')).toBeEnabled();

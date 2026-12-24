@@ -6,7 +6,7 @@ async function openDossier(page: Page, presentOnly = false) {
   const state = await mockDocumentWorkflow(page);
   state.presentOnly = presentOnly;
   state.withoutForm = presentOnly;
-  await page.route('**/api/v1/wards', route => authReply(route, { json: [{ code: 'WARD_A', name: 'Phường thử nghiệm' }] }));
+  await page.route('**/api/v1/wards*', route => authReply(route, { json: [{ code: 'WARD_A', name: 'Phường thử nghiệm' }] }));
   await page.goto('/citizen?section=dossiers_all');
   await page.getByRole('button', { name: 'Chi tiết', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Giấy tờ và biểu mẫu', exact: true })).toBeVisible();

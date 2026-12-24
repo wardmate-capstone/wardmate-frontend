@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { formatDateTime } from '@/lib/dateFormat';
 import { useQuery } from '@tanstack/react-query';
-import { CaretDown, CaretUp, ClockCounterClockwise, Tray, WarningCircle, X } from '@phosphor-icons/react';
+import { CaretDown, CaretUp, ClockCounterClockwise, Prohibit, Tray, WarningCircle, X } from '@phosphor-icons/react';
+import { CloseApplicationDialog, canCloseApplication } from '@/components/workflow/CloseApplicationDialog';
+import { cancellationText } from '@/lib/api/workflowAdapters';
 import { ProcedureName, Button, LIST_SEARCH_THRESHOLD, ListSelect, Modal, Pagination, RefreshButton, SearchInput, TableSkeletonRows, type ListSelectOption, EmptyState, ErrorAlert } from '@/components/ui';
 import { ApplicationStatusBadge } from '@/components/workflow/ApplicationStatusBadge';
 import { DEADLINE_FILTER_OPTIONS, DeadlineOutcomeBadge } from '@/components/workflow/DeadlineOutcomeBadge';
@@ -74,6 +76,9 @@ function AssignmentHistoryModal({ item, lookup, onClose }: { item: ApplicationSu
       description={item ? `Hồ sơ ${item.applicationCode || item.id.slice(0, 8)} · ${shortProcedureName(item.procedureTitle || 'Thủ tục', PROCEDURE_NAME_MAX.compact)}` : undefined}
       footer={<Button variant="outline" onClick={onClose}>Đóng</Button>}
     >
+      {detail.data && (detail.data.status || '').toUpperCase() === 'CANCELLED' && (
+        <p role="status" className="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800">{cancellationText(detail.data.cancelledBy, detail.data.cancelReason, 'staff')}</p>
+      )}
       {detail.isPending && <p className="text-sm text-slate-500">Đang tải lịch sử…</p>}
       {detail.isError && <ErrorAlert>{workflowError(detail.error)}</ErrorAlert>}
       {detail.isSuccess && rows.length === 0 && <p className="text-sm text-slate-500">Hồ sơ chưa có thay đổi phân công nào.</p>}
@@ -99,6 +104,8 @@ const DEADLINE_VALUES = new Set(DEADLINE_FILTER_OPTIONS.map((o) => o.value));
 
 export function ManagerApplicationsView({ initialOverdue = false }: { initialOverdue?: boolean }) {
   const userId = useAuthStore((s) => s.user?.id);
+  // WARD-LIFECYCLE-1223: chỉ vai trò MANAGER được đóng hồ sơ của phường.
+  const isManager = useAuthStore((s) => s.user?.roles?.includes('MANAGER') ?? false);
   // Trang thống kê mở danh sách kèm ?deadlineOutcome=LATE (và procedureId/assignee nếu đang lọc): đọc một lần rồi gỡ khỏi URL
   // để lần sau mở mục Giám sát hồ sơ từ menu không bị dính bộ lọc cũ.
   const [searchParams, setSearchParams] = useSearchParams();
@@ -129,6 +136,7 @@ export function ManagerApplicationsView({ initialOverdue = false }: { initialOve
   const [codeInput, setCodeInput] = useState('');
   const [code, setCode] = useState('');
   const [historyItem, setHistoryItem] = useState<ApplicationSummaryDto | null>(null);
+  const [closingItem, setClosingItem] = useState<ApplicationSummaryDto | null>(null);
 
   const filters: OfficerListInput = {
     page,
@@ -446,6 +454,18 @@ export function ManagerApplicationsView({ initialOverdue = false }: { initialOve
                       >
                         <ClockCounterClockwise size={16} aria-hidden="true" />
                       </Button>
+                      {isManager && canCloseApplication(item.status) && (
+                        <Button
+                          size="small"
+                          variant="dangerGhost"
+                          className="min-h-10 min-w-10 px-2"
+                          onClick={() => setClosingItem(item)}
+                          aria-label={`Đóng hồ sơ ${item.applicationCode || item.id.slice(0, 8)}`}
+                          title="Đóng hồ sơ"
+                        >
+                          <Prohibit size={16} aria-hidden="true" />
+                        </Button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -467,6 +487,7 @@ export function ManagerApplicationsView({ initialOverdue = false }: { initialOve
       </section>
 
       <AssignmentHistoryModal item={historyItem} lookup={historyLookup} onClose={() => setHistoryItem(null)} />
+      {closingItem && <CloseApplicationDialog application={closingItem} onClose={() => setClosingItem(null)} />}
     </div>
   );
 }

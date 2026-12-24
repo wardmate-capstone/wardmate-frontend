@@ -29,6 +29,17 @@
 - Kiểm tra thật 23/12 (không token): `GET /api/v1/procedures` 200, hub thông báo 401 (cần đăng nhập). Không chạy bộ test tự động.
 - **Còn phải làm thủ công:** cập nhật 5 biến `VITE_*_URL` trên Vercel (Production + Preview) rồi redeploy; sau đó chạy 5 bước kiểm tra ở mục 3 bàn giao BE. Khóa đăng nhập giữ nguyên, tệp đã chép sang; QR in trước đây trỏ host cũ không mở được.
 
+## FE-WARD-LIFECYCLE-1223 — Ngừng hoạt động phường 2 bước và Quản lý đóng hồ sơ | 2026-12-23 (Asia/Saigon)
+
+- Theo bàn giao BE `fe-handoff-2026-12-23-ward-lifecycle.md` (BE ở nhánh `kha`, **chưa deploy Azure**: chưa gọi thử API thật). Đề nghị gốc: `docs/BE_REQUEST_2026-12-23_WARD_EDIT_DEACTIVATE.md`.
+- **Danh sách phường tách 2 loại** (`src/lib/api/index.ts`): `getPublicWards()` chỉ phường ACTIVE (ô chọn khi lập hồ sơ, trợ lý AI; tự lọc lại nếu BE cũ chưa lọc); `getWardDirectory()` gọi `?includeInactive=true` để tra tên. Đổi sang tra tên đầy đủ: `useWardName`, lịch ngày nghỉ, hồ sơ cá nhân, Cán bộ Một cửa, chi tiết hồ sơ công dân. `WardDto` thêm `status`, `statusChangedAtUtc` (thiếu thì coi như ACTIVE).
+- **IT Admin → Đơn vị Phường / Xã**: cột Trạng thái thật + nút ⋯ theo trạng thái (Sửa tên; Ngừng nhận hồ sơ mới; Ngừng hoạt động; Mở lại) trong `src/pages/admin/WardLifecycle.tsx`. Ngừng hoạt động gọi `deactivation-check` trước, khóa nút khi `canDeactivate = false`, hướng dẫn xử lý hồ sơ trước rồi mới chuyển cán bộ, chỉ cảnh báo `documentsReadyCount`; vẫn xử lý `409 ward.not_empty` (số ở cấp ngoài cùng). Gán phường / tạo tài khoản: phường INACTIVE không chọn được. Thêm thông báo cho các mã lỗi `ward.*`.
+- **Công dân tạo / nộp hồ sơ**: `workflowError` thêm `ward.not_accepting`, `ward.inactive`, `application.iam_unavailable`; gặp 409 thì tải lại danh sách phường, bản nháp giữ nguyên. Không khóa nút nộp lại theo trạng thái phường.
+- **Quản lý đóng hồ sơ**: `workflowApi.managerCancelApplication` + `src/components/workflow/CloseApplicationDialog.tsx` (lý do 5–500 ký tự, gửi kèm `assignmentVersion`, nêu rõ lý do gửi công dân và không mở lại được, chữ "Đóng hồ sơ"). Nút ở Giám sát hồ sơ, chỉ vai trò MANAGER, chỉ hồ sơ SUBMITTED / UNDER_REVIEW / NEED_REVISION.
+- **Hiện ai đóng hồ sơ**: schema thêm `cancelledBy`, `cancelReason`; `cancellationText` dùng chung. Hiện ở chi tiết hồ sơ công dân, màn kiểm tra của cán bộ, hộp lịch sử phân công của Quản lý.
+- Test Playwright: mẫu giả lập `**/api/v1/wards` đổi thành `**/api/v1/wards*` để khớp cả `?includeInactive=true`.
+- Kiểm tra: `tsc --noEmit` và ESLint các file đã sửa đạt. **Chưa chạy Playwright, chưa xem trên trình duyệt, chưa gọi API thật.** Sau khi BE deploy, Quản lý phải đăng nhập lại để có quyền đóng hồ sơ.
+
 ## FE-OFFICER-SHELL-1222 — Đồng bộ khung trang Cán bộ với Manager | 2026-12-22 (Asia/Saigon)
 
 - **Sửa lỗi lệch:** nội dung trang Cán bộ chừa lề 288px/80px trong khi sidebar chung rộng 268px/84px (thừa khoảng trống 20px khi mở, sidebar đè 4px khi thu gọn). `OfficerPage.tsx` nay dùng `admin-layout` + `admin-workspace`/`is-sidebar-collapsed` như Manager, thêm liên kết "Đến nội dung chính".

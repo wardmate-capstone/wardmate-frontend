@@ -385,10 +385,32 @@ export interface ManagedUserPage {
   total: number;
 }
 
+/** WARD-LIFECYCLE-1223: trạng thái phường; BE cũ chưa trả `status` thì coi như ACTIVE. */
+export type WardStatus = 'ACTIVE' | 'NOT_ACCEPTING' | 'INACTIVE';
+
 export interface WardDto {
   id: string;
   code: string;
   name: string;
+  status?: WardStatus | null;
+  statusChangedAtUtc?: string | null;
+}
+
+export const wardStatusOf = (ward: Pick<WardDto, 'status'> | null | undefined): WardStatus => ward?.status ?? 'ACTIVE';
+
+export const wardStatusLabels: Record<WardStatus, string> = {
+  ACTIVE: 'Đang hoạt động',
+  NOT_ACCEPTING: 'Ngừng nhận hồ sơ mới',
+  INACTIVE: 'Ngừng hoạt động',
+};
+
+/** Kết quả xem trước trước khi ngừng hoạt động phường (GET .../deactivation-check). */
+export interface WardDeactivationCheck {
+  status: WardStatus;
+  activeStaffCount: number;
+  openApplicationCount: number;
+  documentsReadyCount: number;
+  canDeactivate: boolean;
 }
 
 export interface DirectoryUserDto {
@@ -456,10 +478,24 @@ export async function getWards(): Promise<WardDto[]> {
   return response.data;
 }
 
+async function fetchPublicWards(includeInactive: boolean): Promise<WardDto[]> {
+  const response = await api.get<{ value?: WardDto[] } | WardDto[]>('/api/v1/wards', {
+    ...cookieConfig,
+    skipAuth: true,
+    params: includeInactive ? { includeInactive: true } : undefined,
+  });
+  return Array.isArray(response.data) ? response.data : response.data?.value ?? [];
+}
+
+/** Phường đang nhận hồ sơ (ACTIVE): dùng cho ô chọn phường khi lập hồ sơ. */
 export async function getPublicWards(): Promise<WardDto[]> {
-  const response = await api.get<{ value?: WardDto[] } | WardDto[]>('/api/v1/wards', { ...cookieConfig, skipAuth: true });
-  if (Array.isArray(response.data)) return response.data;
-  return response.data?.value ?? [];
+  // BE cũ bỏ qua bộ lọc: tự lọc lại để ô chọn không hiện phường đã ngừng nhận hồ sơ.
+  return (await fetchPublicWards(false)).filter((ward) => wardStatusOf(ward) === 'ACTIVE');
+}
+
+/** Mọi phường kể cả đã ngừng (WARD-LIFECYCLE-1223): dùng để tra tên phường theo mã, hồ sơ cũ vẫn hiện tên. */
+export async function getWardDirectory(): Promise<WardDto[]> {
+  return fetchPublicWards(true);
 }
 
 export async function getManagerOfficers(filter: DirectoryFilter = {}): Promise<DirectoryPage> {
@@ -518,6 +554,41 @@ export async function createWard(payload: CreateWardInput): Promise<WardDto> {
   return response.data;
 }
 
+// WARD-LIFECYCLE-1223: IT Admin quản lý vòng đời phường. Dùng `id`, không dùng `code`.
+export async function updateWardName(wardId: string, name: string): Promise<WardDto> {
+  // Chỉ gửi `name`: gửi kèm `code` BE trả 400 ward.code_immutable.
+  const response = await api.put<WardDto>(`/api/v1/accounts/wards/${wardId}`, { name }, cookieConfig);
+  return response.data;
+}
+
+export async function stopAcceptingWard(wardId: string): Promise<WardDto> {
+  const response = await api.post<WardDto>(`/api/v1/accounts/wards/${wardId}/stop-accepting`, undefined, cookieConfig);
+  return response.data;
+}
+
+export async function getWardDeactivationCheck(wardId: string): Promise<WardDeactivationCheck> {
+  const response = await api.get<WardDeactivationCheck>(`/api/v1/accounts/wards/${wardId}/deactivation-check`, cookieConfig);
+  return response.data;
+}
+
+export async function deactivateWard(wardId: string): Promise<WardDto & { documentsReadyCount?: number }> {
+  const response = await api.post<WardDto & { documentsReadyCount?: number }>(`/api/v1/accounts/wards/${wardId}/deactivate`, undefined, cookieConfig);
+  return response.data;
+}
+
+export async function reactivateWard(wardId: string): Promise<WardDto> {
+  const response = await api.post<WardDto>(`/api/v1/accounts/wards/${wardId}/reactivate`, undefined, cookieConfig);
+  return response.data;
+}
+
+/** Số liệu của lỗi 409 ward.not_empty (nằm ở cấp ngoài cùng ProblemDetails). */
+export function wardNotEmptyCounts(error: unknown): Omit<WardDeactivationCheck, 'status' | 'canDeactivate'> | undefined {
+  if (!axios.isAxiosError(error) || iamErrorCode(error) !== 'ward.not_empty') return undefined;
+  const data = error.response?.data as Record<string, unknown> | undefined;
+  const count = (key: string) => (typeof data?.[key] === 'number' ? (data[key] as number) : 0);
+  return { activeStaffCount: count('activeStaffCount'), openApplicationCount: count('openApplicationCount'), documentsReadyCount: count('documentsReadyCount') };
+}
+
 export async function assignUserWard(userId: string, wardId: string | null): Promise<void> {
   await api.put(`/api/v1/accounts/${userId}/ward`, { wardId }, cookieConfig);
 }
@@ -533,6 +604,16 @@ export function iamErrorCode(error: unknown): string | undefined {
 
 // Thông báo theo mã lỗi IAM; ưu tiên hơn thông báo chung theo HTTP status.
 const iamErrorMessages: Record<string, string> = {
+  // WARD-LIFECYCLE-1223: vòng đời phường
+  'ward.invalid_name': 'Tên phường không được để trống và tối đa 255 ký tự.',
+  'ward.code_immutable': 'Không đổi được mã phường, chỉ sửa được tên.',
+  'ward.invalid_status_filter': 'Bộ lọc trạng thái phường không hợp lệ.',
+  'ward.not_found': 'Không tìm thấy phường / xã. Vui lòng tải lại danh sách.',
+  'ward.name_taken': 'Tên này trùng với một phường / xã khác.',
+  'ward.invalid_status': 'Trạng thái phường vừa thay đổi. Vui lòng tải lại danh sách rồi thử lại.',
+  'ward.not_empty': 'Phường còn hồ sơ dở dang hoặc tài khoản đang hoạt động. Hãy xử lý hết hồ sơ rồi chuyển cán bộ trước.',
+  'ward.inactive': 'Phường / xã này đã ngừng hoạt động. Vui lòng chọn phường khác.',
+  'ward.workflow_unavailable': 'Chưa đếm được hồ sơ của phường, phường chưa bị thay đổi. Vui lòng thử lại.',
   // PROFILE-AVATAR-01: ảnh đại diện
   'iam.avatar_empty': 'Chưa chọn ảnh. Vui lòng chọn một tệp ảnh.',
   'iam.avatar_too_large': 'Ảnh vượt dung lượng tối đa cho phép. Vui lòng chọn ảnh nhỏ hơn.',

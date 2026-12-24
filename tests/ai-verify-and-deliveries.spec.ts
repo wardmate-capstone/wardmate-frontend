@@ -80,7 +80,7 @@ test('Trợ lý AI: mở lịch sử cuộc trò chuyện và xem các phiên c�
   const sessionId = 'session-test-1234';
 
   // Mock wards
-  await page.route('**/api/v1/wards', route =>
+  await page.route('**/api/v1/wards*', route =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',

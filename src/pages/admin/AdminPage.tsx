@@ -47,6 +47,7 @@ import {
   type ManagedUserDto,
   type ManagedUserPage,
   type WardDto,
+  wardStatusOf,
   type UserProfileDto,
 } from "@/lib/api";
 import { ManagerProfileDetailView } from '@/pages/manager/views/ManagerProfileDetailView';
@@ -57,6 +58,7 @@ import { AdminAuditView, type AdminAuditTab } from './AdminAuditView';
 import { SystemSettingsView } from './SystemSettingsView';
 import { ServiceHealthView } from './ServiceHealthView';
 import { SystemBackupsView } from './SystemBackupsView';
+import { WardActions, WardStatusBadge } from './WardLifecycle';
 import { rbacApi, rbacError, type AuditLog } from '@/lib/api/rbac';
 import { AdminProceduresView } from './AdminProceduresView';
 import { KnowledgeBaseView } from '@/components/ai/KnowledgeBaseView';
@@ -662,6 +664,7 @@ export function AdminPage({ embedded = false, initialSection = "overview" }: { e
               loading={wardsLoading}
               onRetry={() => void fetchWards()}
               onWardCreated={() => void fetchWards()}
+              onWardChanged={() => void fetchWards()}
             />
           )}
           {activeSection === "roles" && <AdminRolesView />}
@@ -1347,7 +1350,7 @@ function UsersView({
                                   searchable={wards.length > LIST_SEARCH_THRESHOLD}
                                   searchPlaceholder="Tìm phường / xã…"
                                   className="min-h-9 w-52 rounded-lg border-slate-200 bg-slate-50 px-2.5 py-1 text-xs"
-                                  options={[{ value: '', label: '(Chưa gán phường)' }, ...wards.map((w) => ({ value: w.id, label: w.name }))]}
+                                  options={[{ value: '', label: '(Chưa gán phường)' }, ...wards.map((w) => ({ value: w.id, label: w.name, ...(wardStatusOf(w) === 'INACTIVE' ? { disabled: true, description: 'Đã ngừng hoạt động' } : wardStatusOf(w) === 'NOT_ACCEPTING' ? { description: 'Ngừng nhận hồ sơ mới' } : {}) }))]}
                                 />
                               );
                             })()}
@@ -1428,11 +1431,13 @@ function WardsView({
   loading = false,
   onRetry,
   onWardCreated,
+  onWardChanged,
 }: {
   wards: WardDto[];
   loading?: boolean;
   onRetry: () => void;
   onWardCreated: () => void;
+  onWardChanged: () => void;
 }) {
   const [query, setQuery] = useState('');
   const [wardModalOpen, setWardModalOpen] = useState(false);
@@ -1510,15 +1515,16 @@ function WardsView({
               <th className="min-w-[130px]">Mã phường</th>
               <th className="min-w-[200px]">Tên đơn vị Phường / Xã</th>
               <th className="min-w-[160px]">Số cán bộ & Nhân sự</th>
-              <th className="min-w-[110px] text-right">Trạng thái</th>
+              <th className="min-w-[150px]">Trạng thái</th>
+              <th className="min-w-[90px] text-right">Thao tác</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <TableSkeletonRows
-                columns={4}
+                columns={5}
                 rows={5}
-                columnWidths={['w-24 font-mono', 'w-48', 'w-36', 'ml-auto w-20']}
+                columnWidths={['w-24 font-mono', 'w-48', 'w-36', 'w-28', 'ml-auto w-10']}
                 lastCellClassName="text-right"
               />
             ) : (
@@ -1544,9 +1550,14 @@ function WardsView({
                       </span>
                     </td>
                     <td>
-                      <span className="admin-status-badge is-success">
-                        Hoạt động
-                      </span>
+                      {/* WARD-LIFECYCLE-1223: trạng thái thật từ BE (BE cũ chưa trả thì coi như Đang hoạt động). */}
+                      <WardStatusBadge ward={w} />
+                    </td>
+                    <td className="text-right">
+                      {/* Nút ⋯ là khối (grid) nên text-right không đẩy được: canh phải bằng flex cho thẳng tiêu đề Thao tác. */}
+                      <div className="flex justify-end">
+                        <WardActions ward={w} onChanged={onWardChanged} />
+                      </div>
                     </td>
                   </tr>
                 );

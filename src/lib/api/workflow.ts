@@ -85,6 +85,9 @@ export const applicationDtoSchema = z.object({
   categoryId: z.number().int().nullish(),
   categoryName: z.string().nullish(),
   assignmentVersion: z.number().int().nonnegative().nullish(),
+  // WARD-LIFECYCLE-1223: ai hủy/đóng hồ sơ và lý do (chỉ có ở chi tiết, danh sách rút gọn không có).
+  cancelledBy: z.string().nullish(),
+  cancelReason: z.string().nullish(),
   // Chỉ có trong response cho cán bộ/Manager; API công dân trả null.
   assignmentHistory: z.array(assignmentHistoryDtoSchema).nullish(),
   resubmitCount: z.number().int(),
@@ -518,6 +521,17 @@ export const workflowApi = {
     return applicationDtoSchema.parse(res.data);
   },
 
+  /**
+   * WARD-LIFECYCLE-1223: Quản lý đóng hồ sơ của phường (SUBMITTED / UNDER_REVIEW / NEED_REVISION).
+   * Lý do 5–500 ký tự, được gửi cho công dân. Gửi kèm assignmentVersion đang có để không ghi đè thay đổi của người khác.
+   */
+  managerCancelApplication: async (id: string, input: { reason: string; expectedAssignmentVersion?: number | null }) => {
+    const body: { reason: string; expectedAssignmentVersion?: number } = { reason: input.reason.trim() };
+    if (typeof input.expectedAssignmentVersion === 'number') body.expectedAssignmentVersion = input.expectedAssignmentVersion;
+    const res = await api.post(workflowPath(`/api/v1/manager/applications/${id}/cancel`), body);
+    return reviewResultDtoSchema.parse(res.data);
+  },
+
   resubmitApplication: async (id: string, input: ResubmitInput) => {
     const validation = formDataInputSchema.safeParse(input.formData);
     if (!validation.success) throw new Error('Nội dung tờ khai quá dài hoặc chưa hợp lệ. Vui lòng kiểm tra rồi lưu lại.');
@@ -568,6 +582,14 @@ export function isNoActiveShift(error: unknown): boolean {
   return (data?.code ?? data?.extensions?.code) === 'application.no_active_shift';
 }
 
+/** Lỗi tạo/nộp hồ sơ do phường không còn nhận hồ sơ: FE cần tải lại danh sách phường. */
+export function isWardClosedError(error: unknown): boolean {
+  if (!axios.isAxiosError(error)) return false;
+  const data = error.response?.data as { code?: string; extensions?: { code?: string } } | undefined;
+  const code = data?.code ?? data?.extensions?.code;
+  return code === 'ward.not_accepting' || code === 'ward.inactive';
+}
+
 export function workflowError(error: unknown): string {
   if (error instanceof z.ZodError) {
     return 'Đã có lỗi khi tải dữ liệu. Vui lòng thử lại sau.';
@@ -584,6 +606,16 @@ export function workflowError(error: unknown): string {
       const traceId = (data as { traceId?: string; extensions?: { traceId?: string } }).traceId
         ?? (data as { extensions?: { traceId?: string } }).extensions?.traceId;
 
+      // WARD-LIFECYCLE-1223: phường ngừng nhận hồ sơ mới hoặc đã ngừng hoạt động (tạo/nộp hồ sơ). Bản nháp vẫn giữ nguyên.
+      if (code === 'ward.not_accepting') {
+        return 'Phường này đang tạm ngừng nhận hồ sơ mới. Vui lòng chọn phường khác.';
+      }
+      if (code === 'ward.inactive') {
+        return 'Phường này đã ngừng hoạt động. Vui lòng chọn phường khác.';
+      }
+      if (code === 'application.iam_unavailable') {
+        return 'Chưa kiểm tra được phường, vui lòng thử lại.';
+      }
       if (code === 'application.ward_required') {
         return 'Hồ sơ cũ chưa có phường tiếp nhận; cần bổ sung trước khi nộp.';
       }

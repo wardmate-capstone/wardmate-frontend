@@ -31,7 +31,7 @@ test('yêu cầu bắt buộc chọn phường/xã khi tạo hồ sơ và truy�
   await mockCatalog(page);
 
   // Mock API wards
-  await page.route('**/api/v1/wards', route =>
+  await page.route('**/api/v1/wards*', route =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -126,7 +126,7 @@ test('Chuẩn bị hồ sơ chọn sẵn đúng thủ tục trên URL khi danh s
 test('WF-CASE-01: thủ tục nhiều trường hợp bắt buộc chọn trường hợp, xem trước đúng giấy tờ và gửi caseCode', async ({ page }) => {
   await mockWorkspaceAuth(page, ['REGISTERED_CITIZEN']);
   await mockCatalog(page);
-  await page.route('**/api/v1/wards', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ code: 'WARD_A', name: 'Phường A' }]) }));
+  await page.route('**/api/v1/wards*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ code: 'WARD_A', name: 'Phường A' }]) }));
   let createdPayload: Record<string, unknown> | null = null;
   await page.route('**/api/v1/applications', route => {
     if (route.request().method() !== 'POST') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [], page: 1, pageSize: 50, total: 0 }) });

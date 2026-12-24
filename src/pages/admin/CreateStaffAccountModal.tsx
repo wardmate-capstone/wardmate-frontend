@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { LIST_SEARCH_THRESHOLD, ListSelect, Modal } from '@/components/ui';
 import { toast } from '@/components/ui/Toast';
 import { PasswordStrength } from '@/components/auth/PasswordStrength';
-import { authErrorMessage, createStaffAccount, type StaffAccountRole, type WardDto } from '@/lib/api';
+import { authErrorMessage, createStaffAccount, wardStatusOf, type StaffAccountRole, type WardDto } from '@/lib/api';
 
 const roleOptions: Array<{ value: StaffAccountRole; label: string }> = [
   { value: 'FRONT_DESK_OFFICER', label: 'Cán bộ Một cửa' },
@@ -115,7 +115,8 @@ export function CreateStaffAccountModal({ open, wards, onOpenChange, onCreated }
               searchable={wards.length > LIST_SEARCH_THRESHOLD} searchPlaceholder="Tìm phường / xã…"
               options={[
                 ...(!wardRequiredRoles.includes(role) && wards.length ? [{ value: '', label: 'Không gán phường / xã' }] : []),
-                ...wards.map(item => ({ value: item.id, label: item.name })),
+                // WARD-LIFECYCLE-1223: không tạo tài khoản vào phường đã ngừng hoạt động.
+                ...wards.map(item => ({ value: item.id, label: item.name, ...(wardStatusOf(item) === 'INACTIVE' ? { disabled: true, description: 'Đã ngừng hoạt động' } : {}) })),
               ]} />
           )} />
         ))}

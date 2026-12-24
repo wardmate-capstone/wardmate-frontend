@@ -59,6 +59,8 @@ export interface CitizenDossier {
   receiptNumber?: string;
   receivedAt?: string;
   appointmentDate?: string;
+  /** WARD-LIFECYCLE-1223: ai hủy/đóng hồ sơ và lý do (chỉ khi Đã hủy). */
+  cancellationNote?: string;
 }
 
 
