@@ -1,5 +1,28 @@
 # Tiến độ và bàn giao WardMate
 
+## FE-CONSULT-INFO-1224 + FE-MANAGER-SIDEBAR-1224 | 2026-12-24 (Asia/Saigon)
+
+- Theo yêu cầu chủ dự án, cán bộ tư vấn **không xem tờ khai/tài liệu** nữa: nút "Xem tài liệu" → "Xem thông tin hồ sơ", hộp thoại "Thông tin hồ sơ tham vấn" chỉ hiện tóm tắt hồ sơ (mã, thủ tục, trường hợp, trạng thái, người phụ trách, thông tin công dân khai, thành phần hồ sơ) từ `GET /api/v1/officer/applications/{id}`. Bỏ thẻ "Tài liệu & Tờ khai", không còn gọi `document-access`/tải tệp. Thay thế phần xử lý 403 của mục FE-CONSULT-UX-1224. `staffingApi.documentAccess` còn trong `lib/api/staffing.ts` nhưng không dùng ở màn này.
+- Sidebar Quản lý: gộp vào một nhóm, bỏ tiêu đề "Thống kê hệ thống", "Nhân sự Một cửa", "Phản hồi người dân", "Tài khoản"; giữ nguyên các mục và quyền.
+- File: `src/components/staffing/ConsultationsView.tsx`, `src/components/layout/RoleWorkspaceSidebars.tsx`, `tests/officer-ui-repairs.spec.ts` (thay 2 test tài liệu bằng 1 test chỉ xem thông tin hồ sơ).
+- Kiểm tra: `tsc --noEmit` 0 lỗi; eslint 2 file đổi 0 lỗi. Playwright `consultation-dispatch` + `officer-ui-repairs`: 9 đạt / 2 hỏng có sẵn (như mục dưới). `manager.spec.ts`: 4 đạt / 3 hỏng ở nội dung trang Tổng quan (tiêu đề "Tổng quan điều hành", "Cần theo dõi:", lỗi mức độ hài lòng) — không liên quan sidebar, chưa sửa.
+
+## FE-CONSULT-UX-1224 — Hộp thư tham vấn: canh nút, lịch sử chỉ đọc, xem tài liệu khi BE trả 403 | 2026-12-24 (Asia/Saigon)
+
+- Chỉ sửa FE: `src/components/staffing/ConsultationsView.tsx`, `src/components/staffing/staffing.css`, test `tests/consultation-dispatch.spec.ts`, `tests/officer-ui-repairs.spec.ts`.
+- Nút Làm mới lệch: `.staff-actions` thêm `items-end` (nút không bị kéo cao bằng nhãn + ô chọn); Làm mới ở hộp thư `min-h-12` bằng ô Trạng thái.
+- "Xem tham vấn cùng hồ sơ" lặp nút Chọn cán bộ/Từ chối: đổi thành "Lịch sử tham vấn hồ sơ", hộp thoại `Lịch sử tham vấn · <mã hồ sơ>` chỉ đọc (`readOnly`), đánh dấu "Phiếu đang xem"; thao tác chỉ còn trên phiếu ở danh sách. Nút này đặt sau nút thao tác chính.
+- Hộp thư cán bộ: mô tả riêng theo vai trò; phiếu OPEN giao cho mình có nhãn "Cần bạn trả lời"; Người hỏi/Người được hỏi là chính mình hiện "Bạn" (tên snapshot cũ như "Phường 01-off" gây nhầm).
+- Xem tài liệu lỗi: BE `GET /applications/{id}/consultations/document-access` trả **403** (không trả `allowed:false`) khi hồ sơ rời UNDER_REVIEW, đổi phân công/phiên bản sau khi mở tham vấn, hoặc lĩnh vực không thuộc cán bộ. FE trước hiện lỗi quyền chung + "Thử lại" vô ích; nay hiện giải thích, gợi ý "Xem thông tin hồ sơ", đề nghị Quản lý mở tham vấn mới. Không đổi BE nên phiếu cũ (vd HS-20261202-00000096) vẫn không xem được tài liệu.
+- Kiểm tra: `tsc --noEmit` 0 lỗi, eslint file đổi 0 lỗi. Playwright 2 file: 10 đạt / 2 hỏng có sẵn (nhãn "ca làm" → "ca trực" trong `staffingError.ts`; test so sánh các lần gửi) — không liên quan thay đổi này. Chưa thử trên Azure thật.
+
+## FE-AZURE-MOVE-1224 — Sửa 502 khi chạy local | 2026-12-24 (Asia/Saigon)
+
+- Nguyên nhân: `.env.development.local` (local, ignored) thực tế vẫn trỏ 5 biến `VITE_*_URL` về host cũ `bravetree-f6485744` (mục 23/12 ghi đã đổi nhưng file chưa đổi). Vite proxy chuyển tiếp sang backend đã dừng nên trả 502.
+- Đã đổi cả 5 biến sang `blacksky-02612cf9`. Source (`vercel.json`, `.env.example`, `src/`) đã đúng từ trước, không sửa.
+- Kiểm tra thật qua `localhost:5173` (không token): `GET /api/v1/procedures`, `/api/v1/system/app-config`, `/api/v1/wards` 200; `GET /api/v1/users/me` và negotiate hub 401; `POST /api/v1/auth/refresh-token` 403 `iam.csrf_rejected` (curl không gửi header CSRF, gọi thẳng Gateway cũng vậy). Không còn 502. Chưa đăng nhập thử bằng tài khoản thật.
+- Nếu web Vercel vẫn 502: kiểm tra 5 biến `VITE_*_URL` trên Vercel và redeploy.
+
 ## FE-AZURE-MOVE-1223 — Chuyển sang Gateway Azure mới (blacksky) | 2026-12-23 (Asia/Saigon)
 
 - Theo bàn giao BE `fe-handoff-2026-12-23-azure-move.md`: backend cũ (`bravetree-f6485744`) đã dừng từ 10:02 23/12. Gateway mới `https://wardmate-gateway.blacksky-02612cf9.japaneast.azurecontainerapps.io`: đổi `vercel.json` (rewrite `/api/:path*`), `.env.example` và `.env.development.local` (local, ignored) cho cả 5 biến `VITE_*_URL`. Hub thông báo đã dùng `/api/analytics-system/hubs/notifications` qua Gateway, không phải sửa. Tài liệu cũ trong `docs/` giữ URL cũ làm bản ghi lịch sử.

@@ -19,15 +19,14 @@ export function UnifiedManagerSidebar({ currentSection, onSelectSection, isOpenM
       { id: 'leaves', label: 'Duyệt nghỉ phép', icon: IdentificationCard, permissions: ['workflow.staffing.read'] },
       { id: 'consultations', label: 'Tham vấn chuyên môn', icon: UsersThree, permissions: ['workflow.consultation.read'] },
       { id: 'applications', label: 'Giám sát hồ sơ', icon: ListChecks, permissions: ['workflow.queue.read'], fallbackRoles: role },
-    ] },
-    { title: 'Thống kê hệ thống', items: [
+      // FE-MANAGER-SIDEBAR-1224: bỏ tiêu đề nhóm "Thống kê hệ thống", "Nhân sự Một cửa", "Phản hồi người dân", "Tài khoản" theo yêu cầu chủ dự án; giữ nguyên các mục.
       { id: 'stats-procedures', label: 'Thống kê thủ tục', icon: ClipboardText, fallbackRoles: role },
+      { id: 'profiles', label: 'Cán bộ Một cửa', icon: IdentificationCard, fallbackRoles: role },
+      // FE-MANAGER-HIDE-PERF-OFFICERS-1212: ẩn mục "Hiệu suất cán bộ" theo yêu cầu chủ dự án (giữ ManagerPerformanceView để bật lại khi cần).
+      // FE-MANAGER-HIDE-STATS-1212: ẩn "Thống kê hồ sơ" và "Mức độ hài lòng" theo yêu cầu chủ dự án (giữ view để bật lại khi cần).
+      { id: 'feedback-reports', label: 'Báo cáo phản hồi', icon: Bell, fallbackRoles: role },
+      { id: 'profile', label: 'Hồ sơ cá nhân', icon: UserCircle, permissions: ['iam.profile.read', 'iam.profile.write'] },
     ] },
-    { title: 'Nhân sự Một cửa', items: [{ id: 'profiles', label: 'Cán bộ Một cửa', icon: IdentificationCard, fallbackRoles: role }] },
-    // FE-MANAGER-HIDE-PERF-OFFICERS-1212: ẩn mục "Hiệu suất cán bộ" theo yêu cầu chủ dự án (giữ ManagerPerformanceView để bật lại khi cần).
-    // FE-MANAGER-HIDE-STATS-1212: ẩn "Thống kê hồ sơ" và "Mức độ hài lòng" theo yêu cầu chủ dự án (giữ view để bật lại khi cần).
-    { title: 'Phản hồi người dân', items: [{ id: 'feedback-reports', label: 'Báo cáo phản hồi', icon: Bell, fallbackRoles: role }] },
-    { title: 'Tài khoản', items: [{ id: 'profile', label: 'Hồ sơ cá nhân', icon: UserCircle, permissions: ['iam.profile.read', 'iam.profile.write'] }] },
   ];
   return <WorkspaceSidebar workspace="manager" subtitle="Quản lý điều hành" activeSection={currentSection} groups={groups} onSelectSection={onSelectSection} isOpen={isOpenMobile} onClose={onCloseMobile} isCompact={isCollapsedDesktop} />;
 }

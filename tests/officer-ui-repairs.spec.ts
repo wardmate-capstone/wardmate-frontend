@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { authReply, mockWorkspaceAuth } from './fixtures/auth';
 import { mockDocumentWorkflow, documentIds } from './fixtures/documentWorkflow';
-import { createPreviewDocx } from './fixtures/formTemplateDocx';
+
 import { accountRoleLabel } from '../src/lib/personName';
 import { compareSubmissionSnapshots, diffValueText, diffFieldLabel, formDataFields } from '../src/lib/api/workflowAdapters';
 
@@ -80,26 +80,24 @@ test('danh bạ cán bộ lấy tên phường thay mã nội bộ', async ({ pa
   await expect(page.getByText('WARD_A', { exact: true })).toHaveCount(0);
 });
 
-test('tham vấn tự mở tờ khai Word chỉ đọc và xử lý khi quyền xem thay đổi', async ({ page }) => {
+test('tham vấn chỉ xem thông tin hồ sơ, không mở tờ khai/tài liệu; người được hỏi là mình hiện "Bạn"', async ({ page }) => {
   const state = await mockDocumentWorkflow(page, 'officer', 'UNDER_REVIEW');
-  state.submissionStatus = 'Submitted'; state.evidenceQuantity = 2;
-  await page.route('**/users/me', route => authReply(route, { json: { id: documentIds.officer, username: 'chuyenvien', roles: ['FRONT_DESK_OFFICER'], permissions: ['workflow.consultation.read', 'workflow.consultation.respond'], profile: { fullName: 'Chuyên viên' } } }));
-  const consultation = { id: documentIds.evidence, applicationId: documentIds.application, specialistId: documentIds.officer, requestedBy: documentIds.citizen, applicationVersion: 1, assignmentVersion: 1, question: 'Nhờ kiểm tra giấy tờ', status: 'OPEN', version: 1, createdAtUtc: '2026-11-13T01:00:00Z' };
+  await page.route('**/users/me', route => authReply(route, { json: { id: documentIds.officer, username: 'chuyenvien', roles: ['FRONT_DESK_OFFICER'], permissions: ['workflow.read', 'workflow.consultation.read', 'workflow.consultation.respond'], profile: { fullName: 'Chuyên viên' } } }));
+  const consultation = { id: documentIds.evidence, applicationId: documentIds.application, specialistId: documentIds.officer, specialistName: 'Phường 01-off', requestedBy: documentIds.citizen, applicationVersion: 1, assignmentVersion: 1, question: 'Nhờ kiểm tra giấy tờ', status: 'OPEN', version: 1, createdAtUtc: '2026-11-13T01:00:00Z' };
   await page.route('**/staffing/consultations?*', route => authReply(route, { json: { items: [consultation], total: 1, page: 1, pageSize: 20 } }));
-  await page.route('**/consultations/document-access', route => authReply(route, { json: { applicationId: documentIds.application, allowed: true, version: 1 } }));
-  const docx = await createPreviewDocx();
-  let denied = false;
-  await page.route('**/officer/submissions/*/download-docx', route => route.request().method() === 'OPTIONS' ? authReply(route, { status: 204 }) : denied ? authReply(route, { status: 403, json: { title: 'Hồ sơ không thuộc người đăng nhập.' } }) : authReply(route, { body: docx, contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
+  let documentCalls = 0;
+  await page.route('**/consultations/document-access', route => { documentCalls++; return authReply(route, { json: { applicationId: documentIds.application, allowed: true, version: 1 } }); });
+  await page.route('**/officer/submissions/*/download-docx', route => { documentCalls++; return authReply(route, { status: 404 }); });
   await page.goto('/officer?section=consultations');
-  await page.getByRole('button', { name: 'Xem tài liệu', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Tài liệu tham vấn', exact: true });
-  await expect(dialog.getByRole('button', { name: 'to-khai.docx', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(dialog.frameLocator('iframe[title="Nội dung biểu mẫu Word"]').getByText('ĐƠN ĐỀ NGHỊ KIỂM THỬ', { exact: true })).toBeVisible();
-  await dialog.getByRole('button', { name: 'giay-to.pdf', exact: true }).click();
-  await expect(dialog.getByRole('button', { name: 'Tải xuống giay-to.pdf' })).toBeVisible();
-  denied = true;
-  await dialog.getByRole('button', { name: 'to-khai.docx', exact: true }).click();
-  await expect(dialog.getByRole('alert')).toContainText('Không còn quyền xem tài liệu tham vấn');
-  await expect(dialog.getByText('Hồ sơ không thuộc người đăng nhập.', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Cần bạn trả lời', { exact: true })).toBeVisible();
+  await expect(page.locator('.staff-consult-meta')).toContainText('Bạn');
+  await expect(page.locator('.staff-consult-meta')).not.toContainText('Phường 01-off');
+  await expect(page.getByRole('button', { name: 'Xem tài liệu', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Xem thông tin hồ sơ', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Thông tin hồ sơ tham vấn', exact: true });
+  await expect(dialog.getByText('Thủ tục thử nghiệm', { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('tab')).toHaveCount(0);
+  await expect(dialog.getByText('Tài liệu chỉ đọc', { exact: true })).toHaveCount(0);
+  expect(documentCalls).toBe(0);
   expect(state.writes).toEqual([]);
 });

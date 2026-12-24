@@ -104,3 +104,19 @@ test('Hộp thư tham vấn không tràn ngang ở 360px', async ({ page }) => {
   await expect(page.getByText(pending.question, { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test('Lịch sử tham vấn hồ sơ chỉ để tra cứu, không lặp nút điều phối; nút Làm mới canh đáy với ô trạng thái', async ({ page }) => {
+  await setup(page, [pending]);
+  const heading = page.locator('.staff-heading');
+  const select = heading.getByRole('combobox', { name: 'Trạng thái' });
+  const refresh = heading.getByRole('button', { name: 'Làm mới' });
+  const [s, r] = [await select.boundingBox(), await refresh.boundingBox()];
+  expect(Math.abs((s!.y + s!.height) - (r!.y + r!.height))).toBeLessThanOrEqual(1);
+  expect(Math.abs(s!.height - r!.height)).toBeLessThanOrEqual(1);
+  await page.getByRole('button', { name: 'Lịch sử tham vấn hồ sơ', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: /Lịch sử tham vấn · HS-2026-009/ });
+  await expect(dialog.getByText(pending.question, { exact: true })).toBeVisible();
+  await expect(dialog.getByText('Phiếu đang xem', { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Chọn cán bộ tư vấn', exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Từ chối yêu cầu', exact: true })).toHaveCount(0);
+});

@@ -68,7 +68,7 @@ for (const width of [1440, 768, 390, 360]) {
         await page.screenshot({ path: testInfo.outputPath('shift-list.png'), fullPage: true });
       }
       if (name === 'Tham vấn chuyên môn') {
-        await page.getByRole('button', { name: 'Xem tham vấn cùng hồ sơ' }).click();
+        await page.getByRole('button', { name: 'Lịch sử tham vấn hồ sơ' }).click();
         await expect(page.getByRole('dialog').getByText(consultation.question, { exact: true })).toBeVisible();
       }
     }

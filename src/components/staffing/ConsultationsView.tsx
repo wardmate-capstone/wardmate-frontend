@@ -1,26 +1,23 @@
 import { useState } from 'react';
 import { isAxiosError } from 'axios';
 import { personName } from '@/lib/personName';
-import { useQuery } from '@tanstack/react-query';
 import { Button, EmptyState, Modal, RefreshButton } from '@/components/ui';
 import { staffingApi, type Consultation, type ConsultationDecision, type DispatchApplication } from '@/lib/api/staffing';
 import { officerBlockers } from '@/lib/api/staffingError';
-import { documentFormApi } from '@/lib/api/documentForms';
 import { workflowApi } from '@/lib/api/workflow';
 import { formDataFields, workflowStatusLabel } from '@/lib/api/workflowAdapters';
-import { DocumentFilePreview } from '@/components/documents/DocumentFilePreview';
 import { ActionForm, ShiftCheckTestNotice, StaffHeading, StaffStatus, dateText, fieldClass, Pager, QueryState, useStaffAccess, useStaffQuery } from './shared';
 
-// Tóm tắt hồ sơ chỉ đọc cho chuyên viên tham vấn. Lỗi quyền/không tìm thấy chỉ ẩn khối này, không chặn phần xem tài liệu.
+// Tóm tắt hồ sơ chỉ đọc cho cán bộ tư vấn.
 function ConsultationApplicationSummary({ applicationId }: { applicationId: string }) {
   const { can } = useStaffAccess();
   const allowed = can('workflow.read');
   const detail = useStaffQuery(['consultation-application', applicationId], signal => workflowApi.getOfficerApplication(applicationId, signal), allowed);
   const note = (text: string) => <p role="note" className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm text-slate-600">{text}</p>;
-  if (!allowed) return note('Tài khoản của bạn chưa được cấp quyền xem thông tin hồ sơ. Bạn vẫn xem được tài liệu và tờ khai ở thẻ bên cạnh.');
+  if (!allowed) return note('Tài khoản của bạn chưa được cấp quyền xem thông tin hồ sơ. Bạn vẫn trả lời được tham vấn dựa trên câu hỏi.');
   if (detail.isError) {
     const status = isAxiosError(detail.error) ? detail.error.response?.status : undefined;
-    return status === 403 || status === 404 ? note('Chưa xem được thông tin hồ sơ với tài khoản hiện tại. Bạn vẫn xem được tài liệu và tờ khai ở thẻ bên cạnh.') : <QueryState query={detail} />;
+    return status === 403 || status === 404 ? note('Chưa xem được thông tin hồ sơ với tài khoản hiện tại. Hồ sơ có thể không còn trong phạm vi của bạn; bạn vẫn trả lời được tham vấn.') : <QueryState query={detail} />;
   }
   if (!detail.data) return <QueryState query={detail} />;
   const app = detail.data;
@@ -48,71 +45,12 @@ function ConsultationApplicationSummary({ applicationId }: { applicationId: stri
   </div>;
 }
 
+// FE-CONSULT-INFO-1224: cán bộ tư vấn chỉ xem thông tin hồ sơ (không mở tờ khai/tài liệu) theo yêu cầu chủ dự án.
 function ConsultationWorkspace({ applicationId }: { applicationId: string }) {
-  const [tab, setTab] = useState<'documents' | 'summary'>('documents');
-  const tabs = [{ value: 'documents', label: 'Tài liệu & Tờ khai' }, { value: 'summary', label: 'Thông tin hồ sơ' }] as const;
   return <div className="space-y-4">
-    <p className="text-sm text-slate-600">Hồ sơ ở chế độ tham khảo chuyên môn. Bạn có thể xem chi tiết nhưng không chỉnh sửa thay cán bộ phụ trách.</p>
-    <div role="tablist" aria-label="Nội dung tham vấn" className="flex flex-wrap gap-2">{tabs.map(item => <Button key={item.value} role="tab" aria-selected={tab === item.value} size="small"
-      variant={tab === item.value ? 'primary' : 'outline'} onClick={() => setTab(item.value)}>{item.label}</Button>)}</div>
-    {tab === 'documents' ? <ConsultationDocuments applicationId={applicationId} /> : <ConsultationApplicationSummary applicationId={applicationId} />}
+    <p className="text-sm text-slate-600">Hồ sơ ở chế độ tham khảo chuyên môn. Bạn xem được thông tin hồ sơ nhưng không chỉnh sửa thay cán bộ phụ trách.</p>
+    <ConsultationApplicationSummary applicationId={applicationId} />
   </div>;
-}
-
-function ConsultationDocuments({ applicationId }: { applicationId: string }) {
-  const { user } = useStaffAccess();
-  const access = useQuery({ queryKey: ['staffing', user?.id, 'document-access', applicationId], queryFn: ({ signal }) => staffingApi.documentAccess(applicationId, signal), enabled: Boolean(user), retry: false, refetchOnMount: 'always', refetchOnWindowFocus: 'always', refetchOnReconnect: 'always' });
-  const contents = useStaffQuery(['contents', applicationId, access.data?.version], signal => documentFormApi.getContents(applicationId, signal), access.isSuccess && access.data.allowed && access.isFetchedAfterMount);
-  const [choice, setChoice] = useState<{ id: string; version: number }>();
-  const version = access.data?.version;
-  const groups = [
-    { label: 'Tờ khai', form: true, files: contents.data?.submissions ?? [] },
-    { label: 'Giấy tờ đính kèm', form: false, files: contents.data?.supportingDocuments ?? [] },
-  ];
-  const files = groups.flatMap(group => group.files.map(file => ({ ...file, form: group.form })));
-  const available = files.filter(file => file.fileExists);
-  const selected = available.find(file => choice?.version === version && choice?.id === file.id) ?? available[0];
-  const deniedMessage = 'Không còn quyền xem tài liệu tham vấn. Phiếu có thể đã đóng hoặc hồ sơ đã thay đổi phiên bản hay người phụ trách.';
-  return <section className="space-y-3">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="font-bold">Tài liệu chỉ đọc</h3>
-      <RefreshButton label="Kiểm tra lại quyền xem" loading={access.isFetching} onClick={() => void access.refetch()} />
-    </div>
-    <QueryState query={access} />
-    {access.isSuccess && !access.data.allowed && <p role="alert">{deniedMessage}</p>}
-    {access.isSuccess && access.data.allowed && access.isFetchedAfterMount && <>
-      <QueryState query={contents} />
-      {contents.isSuccess && (files.length === 0 ? <EmptyState title="Hồ sơ chưa có tệp đính kèm hoặc tờ khai." />
-        : !selected ? <EmptyState title="Tệp không còn trên kho lưu trữ." />
-        : <>
-          {files.length > 1 && <p className="text-sm text-slate-600">Chọn tệp bên dưới để xem trước.</p>}
-          {groups.filter(group => group.files.length).map(group => <div key={group.label} className="space-y-2">
-            <h4 className="text-sm font-semibold">{group.label}</h4>
-            <div className="flex flex-wrap gap-2">{group.files.map(file => <Button key={file.id}
-              variant={selected.id === file.id ? 'primary' : 'outline'} aria-pressed={selected.id === file.id}
-              disabled={!file.fileExists} title={file.fileName} className="max-w-full"
-              onClick={() => setChoice({ id: file.id, version: access.data.version })}>
-              <span className="truncate">{file.fileName}{!file.fileExists ? ' (tệp không khả dụng)' : ''}</span>
-            </Button>)}</div>
-          </div>)}
-          <DocumentFilePreview key={`${selected.id}-${version}`} fileId={selected.id} fileName={selected.fileName}
-            revision={`consultation-${applicationId}-${version}`} accessDeniedMessage={deniedMessage}
-            load={async signal => {
-              const latest = await staffingApi.documentAccess(applicationId, signal);
-              if (!latest.allowed || latest.version !== version) {
-                void access.refetch();
-                throw new Error(deniedMessage);
-              }
-              try {
-                return await (selected.form ? documentFormApi.officerDownloadSubmission(selected.id, signal) : documentFormApi.downloadSupportingDocument(selected.id, signal));
-              } catch (error) {
-                if (isAxiosError(error) && [403, 404].includes(error.response?.status ?? 0)) void access.refetch();
-                throw error;
-              }
-            }} />
-        </>)}
-    </>}
-  </section>;
 }
 // Ngữ cảnh hồ sơ cán bộ phụ trách đang mở: dùng để gửi yêu cầu tham vấn (STAFFING-01)
 type RequestContext = { status?: string | null; assignedOfficerId?: string | null; assignmentVersion?: number | null };
@@ -160,11 +98,14 @@ function DispatchDialog({ item, onClose }: { item: Consultation; onClose: () => 
     {ready && options.length > 0 && !options.some(o => !o.disabled) && <p role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-900">Hiện chưa có cán bộ đủ điều kiện. Kiểm tra ca làm, lĩnh vực và quyền của cán bộ, hoặc từ chối yêu cầu kèm lý do.</p>}
   </ActionForm>;
 }
-function ConsultationCards({ items, onViewApplication }: { items: Consultation[]; onViewApplication?: (id: string) => void }) {
+// readOnly: hộp thoại lịch sử tham vấn của hồ sơ chỉ để tra cứu; thao tác nằm trên phiếu ở danh sách, tránh hai nơi cùng điều phối.
+function ConsultationCards({ items, onViewApplication, readOnly = false, highlightId }: { items: Consultation[]; onViewApplication?: (item: Consultation) => void; readOnly?: boolean; highlightId?: string }) {
   const { user, manager, officer, can } = useStaffAccess();
   const [action, setAction] = useState<CardAction>();
   const [documents, setDocuments] = useState<string>();
-  const dispatcher = manager && can('workflow.dispatch.write');
+  const dispatcher = !readOnly && manager && can('workflow.dispatch.write');
+  const responder = !readOnly && officer && can('workflow.consultation.respond');
+  const who = (id: string | null | undefined, name: string | null | undefined) => id && id === user?.id ? 'Bạn' : personName(id ?? '', name);
   const close = () => setAction(undefined);
   // Tham vấn do cán bộ yêu cầu (có dispatchedBy) chỉ chuyển được khi cán bộ tư vấn đồng ý nhận; tham vấn Quản lý cán bộ tự mở thì không cần
   const canTransfer = (item: Consultation) => item.willingToTakeOver === true || !item.dispatchedBy;
@@ -184,23 +125,30 @@ function ConsultationCards({ items, onViewApplication }: { items: Consultation[]
         return kind === 'close' ? staffingApi.close(latest, v.text) : staffingApi.close(latest, v.text, kind, latest.assignmentVersion);
       }} onClose={close} />;
   };
-  return <div className="grid min-w-0 gap-4">{items.map(item => <article key={item.id} className="staff-card"><div className="staff-card-heading"><StaffStatus value={item.status} /><time dateTime={item.createdAtUtc} className="text-sm text-slate-500">{dateText(item.createdAtUtc)}</time></div>
+  return <div className="grid min-w-0 gap-4">{items.map(item => {
+    const mine = !readOnly && officer && item.specialistId === user?.id && item.status === 'OPEN';
+    return <article key={item.id} aria-current={item.id === highlightId ? 'true' : undefined} className={`staff-card${item.id === highlightId ? ' !border-red-300 ring-2 ring-red-100' : ''}${mine ? ' !border-amber-300' : ''}`}>
+    <div className="staff-card-heading"><div className="flex flex-wrap items-center gap-2"><StaffStatus value={item.status} />
+      {item.id === highlightId && <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-800">Phiếu đang xem</span>}
+      {mine && <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">Cần bạn trả lời</span>}</div>
+      <time dateTime={item.createdAtUtc} className="text-sm text-slate-500">{dateText(item.createdAtUtc)}</time></div>
     <div className="staff-note"><span className="staff-meta">Câu hỏi tham vấn</span><h3 className="!font-semibold">{item.question}</h3></div>
     {item.answer && <div className="staff-note rounded-lg border border-emerald-100 bg-emerald-50 p-4"><span className="staff-meta">Ý kiến chuyên môn</span><p>{item.answer}</p>{item.dispatchedBy && <p className="mt-2 text-sm font-medium text-emerald-900">{item.willingToTakeOver ? 'Cán bộ tư vấn sẵn sàng tiếp nhận hồ sơ.' : 'Cán bộ tư vấn chỉ góp ý, không đề nghị nhận hồ sơ.'}</p>}</div>}
     {item.decision && <div className="staff-note"><span className="staff-meta">Quyết định</span><p className="font-semibold">{decisionText[item.decision] || item.decision}</p></div>}
     {item.closeReason && <div className="staff-note"><span className="staff-meta">{item.decision ? 'Lý do quyết định' : 'Lý do đóng'}</span><p>{item.closeReason}</p></div>}
-    <dl className="staff-consult-meta"><div><dt>Hồ sơ</dt><dd>{item.applicationCode || <span title={item.applicationId}>Chưa có mã hồ sơ</span>}</dd></div><div><dt>Người hỏi</dt><dd>{personName(item.requestedBy, item.requestedByName)}</dd></div><div><dt>Người được hỏi</dt><dd>{item.specialistId ? personName(item.specialistId, item.specialistName) : 'Chờ chọn cán bộ'}</dd></div>{item.status === 'CLOSED' && item.closedByName && <div><dt>Người đóng</dt><dd>{item.closedByName}</dd></div>}</dl>
+    <dl className="staff-consult-meta"><div><dt>Hồ sơ</dt><dd>{item.applicationCode || <span title={item.applicationId}>Chưa có mã hồ sơ</span>}</dd></div><div><dt>Người hỏi</dt><dd>{who(item.requestedBy, item.requestedByName)}</dd></div><div><dt>Người được hỏi</dt><dd>{item.specialistId ? who(item.specialistId, item.specialistName) : 'Chờ chọn cán bộ'}</dd></div>{item.status === 'CLOSED' && item.closedByName && <div><dt>Người đóng</dt><dd>{item.closedByName}</dd></div>}</dl>
     {dispatcher && item.status === 'ANSWERED' && !canTransfer(item) && <p role="note" className="text-sm text-slate-600">Cán bộ tư vấn chưa đồng ý nhận hồ sơ nên chỉ có thể giữ cán bộ đang phụ trách.</p>}
-    <div className="staff-card-footer">
-    {onViewApplication && <Button variant="outline" onClick={() => onViewApplication(item.applicationId)}>Xem tham vấn cùng hồ sơ</Button>}
-    {officer && item.specialistId === user?.id && item.status === 'OPEN' && can('workflow.consultation.respond') && <Button onClick={() => setAction({ item, kind: 'answer' })}>Trả lời</Button>}
+    {(onViewApplication || dispatcher || responder) && <div className="staff-card-footer">
+    {responder && item.specialistId === user?.id && item.status === 'OPEN' && <Button onClick={() => setAction({ item, kind: 'answer' })}>Trả lời</Button>}
     {dispatcher && item.status === 'PENDING_DISPATCH' && <><Button onClick={() => setAction({ item, kind: 'dispatch' })}>Chọn cán bộ tư vấn</Button><Button variant="outline" onClick={() => setAction({ item, kind: 'DECLINE_REQUEST' })}>Từ chối yêu cầu</Button></>}
     {dispatcher && item.status === 'OPEN' && <Button variant="outline" onClick={() => setAction({ item, kind: 'close' })}>Đóng tham vấn</Button>}
     {dispatcher && item.status === 'ANSWERED' && <><Button variant="outline" onClick={() => setAction({ item, kind: 'KEEP_ASSIGNEE' })}>Giữ cán bộ phụ trách</Button>{canTransfer(item) && <Button onClick={() => setAction({ item, kind: 'TRANSFER_TO_SPECIALIST' })}>Chuyển hồ sơ cho cán bộ tư vấn</Button>}</>}
-    {officer && item.specialistId === user?.id && item.status !== 'CLOSED' && can('workflow.consultation.respond') && <Button variant="outline" onClick={() => setDocuments(item.applicationId)}>Xem tài liệu</Button>}
-  </div></article>)}
+    {responder && item.specialistId === user?.id && item.status !== 'CLOSED' && <Button variant="outline" onClick={() => setDocuments(item.applicationId)}>Xem thông tin hồ sơ</Button>}
+    {onViewApplication && <Button variant="outline" onClick={() => onViewApplication(item)}>Lịch sử tham vấn hồ sơ</Button>}
+  </div>}</article>;
+  })}
     {action && renderForm(action)}
-    {documents && officer && can('workflow.consultation.respond') && <Modal open onOpenChange={open => !open && setDocuments(undefined)} title="Tài liệu tham vấn" className="sm:max-w-4xl"><ConsultationWorkspace applicationId={documents} /></Modal>}
+    {documents && responder && <Modal open onOpenChange={open => !open && setDocuments(undefined)} title="Thông tin hồ sơ tham vấn" className="sm:max-w-4xl"><ConsultationWorkspace applicationId={documents} /></Modal>}
   </div>;
 }
 export function ConsultationPanel({ application }: { application: DispatchApplication }) {
@@ -230,12 +178,18 @@ export function ConsultationsView() {
   // Quản lý cán bộ mở hộp thư thấy ngay các yêu cầu đang chờ điều phối
   const [status, setStatus] = useState(manager ? 'PENDING_DISPATCH' : '');
   const query = useStaffQuery(['inbox', status, page], signal => staffingApi.inbox(page, signal, status), can('workflow.consultation.read'));
-  const [applicationId, setApplicationId] = useState<string>();
+  const [history, setHistory] = useState<Consultation>();
+  const applicationId = history?.applicationId;
   const byApplication = useStaffQuery(['consultations', applicationId], signal => staffingApi.consultations(applicationId!, signal), Boolean(applicationId) && can('workflow.consultation.read'));
   if (!can('workflow.consultation.read')) return <p role="alert">Bạn không có quyền xem tham vấn.</p>;
-  return <section className="staff-workspace"><StaffHeading title="Hộp thư tham vấn chuyên môn" description="Quản lý cán bộ xem và điều phối tham vấn trong phường; cán bộ xem tham vấn mình đã gửi hoặc được giao.">
+  const description = manager
+    ? 'Điều phối yêu cầu tham vấn trong phường: chọn cán bộ tư vấn, từ chối yêu cầu hoặc quyết định sau khi có ý kiến chuyên môn.'
+    : 'Tham vấn bạn đã gửi hoặc được giao trả lời. Phiếu "Cần bạn trả lời" là phiếu đang chờ ý kiến của bạn.';
+  return <section className="staff-workspace"><StaffHeading title="Hộp thư tham vấn chuyên môn" description={description}>
     <label className="grid gap-1 text-sm font-medium">Trạng thái<select className={fieldClass} value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}>{inboxFilters.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}</select></label>
-    <RefreshButton loading={query.isFetching} onClick={() => void query.refetch()} /></StaffHeading><QueryState query={query} empty={!query.data?.items.length} />{!query.isError && !query.isPending && <ConsultationCards items={query.data?.items ?? []} onViewApplication={setApplicationId} />}<Pager page={page} total={query.data?.total ?? 0} setPage={setPage} />
-    {applicationId && <Modal open onOpenChange={v => !v && setApplicationId(undefined)} title="Tham vấn theo hồ sơ"><QueryState query={byApplication} empty={!byApplication.data?.length} />{!byApplication.isError && <ConsultationCards items={byApplication.data ?? []} />}</Modal>}
+    <RefreshButton className="min-h-12" loading={query.isFetching} onClick={() => void query.refetch()} /></StaffHeading><QueryState query={query} empty={!query.data?.items.length} />{!query.isError && !query.isPending && <ConsultationCards items={query.data?.items ?? []} onViewApplication={setHistory} />}<Pager page={page} total={query.data?.total ?? 0} setPage={setPage} />
+    {history && <Modal open onOpenChange={v => !v && setHistory(undefined)} title={`Lịch sử tham vấn · ${history.applicationCode || 'Hồ sơ chưa có mã'}`} className="sm:max-w-3xl">
+      <p role="note" className="mb-4 text-sm leading-6 text-slate-600">Tất cả lượt tham vấn của hồ sơ này, theo thứ tự thời gian. Chỉ để tra cứu: thao tác xử lý thực hiện trên phiếu ở danh sách.</p>
+      <QueryState query={byApplication} empty={!byApplication.data?.length} />{!byApplication.isError && <ConsultationCards items={byApplication.data ?? []} readOnly highlightId={history.id} />}</Modal>}
   </section>;
 }
