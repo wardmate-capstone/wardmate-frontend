@@ -1,4 +1,3 @@
-import { formatFileSize } from '@/lib/utils';
 import { lazy, Suspense, useRef, useState, type ReactNode } from 'react';
 import { displayDocumentFileName } from '@/lib/documentFileName';
 import { formatDateTime } from '@/lib/dateFormat';
@@ -6,7 +5,6 @@ import { Badge, Button, ListSkeleton } from '@/components/ui';
 import { useApplicationContents, useDocumentMutations, useFileVersionDiff, useFileVersions, useOfficerSubmissions } from '@/hooks/useDocumentForms';
 import { documentFormApi, documentFormError, submissionStatusLabel, validateDocumentFile } from '@/lib/api/documentForms';
 import { DocumentFilePreview } from '@/components/documents/DocumentFilePreview';
-import { DocumentAiVerificationCard } from '@/components/documents/DocumentAiVerificationCard';
 import { toast } from '@/components/ui';
 import { useAuthStore } from '@/stores/authStore';
 import { ChatCircleDots, Warning } from '@phosphor-icons/react';
@@ -31,17 +29,11 @@ export type DocumentChecklistGroup = {
 
 const DocxOnlineEditor = lazy(() => import('@/components/documents/DocxOnlineEditor'));
 
-function isSupportedAiDocument(fileName: string): boolean {
-  const lower = fileName.toLowerCase();
-  return lower.endsWith('.pdf') || lower.endsWith('.png') || lower.endsWith('.jpg') || lower.endsWith('.jpeg');
-}
-
 export function OfficerDocumentsPanel({
   applicationId,
   applicationNumber,
   editable,
   readOnly,
-  canVerify = false,
   onComment,
   checklists = [],
   renderTargetComments,
@@ -53,7 +45,6 @@ export function OfficerDocumentsPanel({
   applicationNumber?: string;
   editable: boolean;
   readOnly: boolean;
-  canVerify?: boolean;
   /** Tùy chọn: chỉ dùng khi không có nhận xét ngay tại mục (renderTargetComments). */
   onComment?: (checklistId: string) => void;
   checklists?: DocumentChecklistGroup[];
@@ -124,9 +115,7 @@ export function OfficerDocumentsPanel({
             </Badge>
             {item.submittedAt && <p className="text-xs text-slate-500 mt-1">Ngày gửi: {formatDateTime(item.submittedAt)}</p>}
             {item.officerComment && <p className="whitespace-pre-wrap break-words text-sm mt-1">Ghi chú: {item.officerComment}</p>}
-            <p className="text-sm mt-1">
-              {formatFileSize(item.fileSizeBytes)}{evidence && !evidence.fileExists && ' · Không tìm thấy tệp'}
-            </p>
+            {evidence && !evidence.fileExists && <p className="text-sm mt-1 text-red-700">Không tìm thấy tệp</p>}
           </div>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -229,16 +218,6 @@ export function OfficerDocumentsPanel({
             )}
           </div>
         </div>
-        {canVerify && item.id && isSupportedAiDocument(item.fileName) && (
-          <div className="pt-2 border-t border-slate-100">
-            <DocumentAiVerificationCard
-              applicationId={applicationId}
-              documentId={item.id}
-              fileName={item.fileName}
-            />
-          </div>
-        )}
-
         {isSelected && (
           <div className="mt-3 space-y-3 rounded-xl border border-slate-200 bg-slate-50/80 p-4">
             <div className="flex items-center justify-between border-b border-slate-200 pb-2">
@@ -356,7 +335,7 @@ export function OfficerDocumentsPanel({
         </span>
       )}
     </div>
-    <p className="text-xs text-slate-500">{editable ? 'Bình luận Word hiện trong tờ khai, không thay cho nhận xét yêu cầu bổ sung.' : 'Chỉ xem và tải xuống.'}</p>
+    {!editable && <p className="text-xs text-slate-500">Chỉ xem và tải xuống.</p>}
     {(contents.isPending || submissions.isPending) && <ListSkeleton rows={3} />}
     {(contents.isError || submissions.isError) && <div role="alert"><p>{documentFormError(contents.error || submissions.error)}</p><Button variant="outline" onClick={() => { void contents.refetch(); void submissions.refetch(); }}>Thử tải lại danh sách</Button></div>}
     {renderGroups()}

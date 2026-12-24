@@ -749,7 +749,6 @@ export function OfficerReviewWorkspaceView({
               applicationNumber={application.applicationNumber}
               readOnly={!canEdit}
               editable={editable && !busy}
-              canVerify={canVerifyAi}
               renderTargetComments={(id, title, composerOpen, close) => (
                 <TargetComments
                   idPrefix={`checklist-${id}`}
