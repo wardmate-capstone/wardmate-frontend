@@ -28,6 +28,11 @@ const fields: Record<string, string> = {
 };
 const plain = (key: string) => key.replace(/_/g, '').toLowerCase();
 const UNKNOWN_STATUS = workflowStatusLabel('');
+/** Trường chứa mã tài khoản IAM: hiện tên đăng nhập thay cho ID. */
+const personFields = new Set(['userid', 'officerid', 'assignedofficerid', 'actorid']);
+/** Trường nội bộ (khóa, bộ đếm) không có ý nghĩa với người đọc; vẫn xem được trong "Dữ liệu gốc". */
+const internalFields = new Set(['id', 'assignmentversion']);
+const personId = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
 
 function fieldValue(entity: string, key: string, value: unknown) {
   if (value === undefined || value === null || value === '') return '—';
@@ -44,9 +49,13 @@ export function auditChanges(entity: string, before: Record<string, unknown>, af
   const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])];
   const isHidden = (key: string) => before[key] === '[REDACTED]' || after[key] === '[REDACTED]';
   return {
-    rows: keys.filter(key => !isHidden(key) && plain(key) !== 'id').map(key => ({
-      key, label: fields[plain(key)] ?? key, before: fieldValue(entity, key, before[key]), after: fieldValue(entity, key, after[key]),
-    })),
+    rows: keys.filter(key => !isHidden(key) && !internalFields.has(plain(key))).map(key => {
+      const person = personFields.has(plain(key));
+      return {
+        key, label: fields[plain(key)] ?? key, before: fieldValue(entity, key, before[key]), after: fieldValue(entity, key, after[key]),
+        beforePersonId: person ? personId(before[key]) : undefined, afterPersonId: person ? personId(after[key]) : undefined,
+      };
+    }),
     hidden: keys.filter(isHidden).length,
   };
 }

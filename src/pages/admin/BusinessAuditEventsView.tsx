@@ -7,6 +7,11 @@ import { ActorName, AuditFilterForm, AuditMetadata, AuditPagination, AuditTechni
 
 const actions: Record<string, string> = { INSERT: 'Thêm mới', UPDATE: 'Cập nhật', DELETE: 'Xóa' };
 
+/** Mã tài khoản hiện bằng tên đăng nhập; giá trị khác giữ nguyên dạng chữ. */
+function AuditValue({ text, personId }: { text: string; personId?: string }) {
+  return personId ? <ActorName id={personId} /> : <>{text}</>;
+}
+
 function EventDetail({ event }: { event: BusinessAudit }) {
   const { rows, hidden } = auditChanges(event.entity, event.before, event.after);
   return <div className="space-y-5">
@@ -16,7 +21,7 @@ function EventDetail({ event }: { event: BusinessAudit }) {
     </AuditMetadata>
     {rows.length > 0 && <ul aria-label="Nội dung thay đổi" className="divide-y divide-slate-200 border-y border-slate-200 text-sm">{rows.map(row => <li key={row.key} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2">
       <span className="text-slate-600">{row.label}</span>
-      <span className="min-w-0 break-all">{event.action === 'UPDATE' ? <>{row.before} → <strong className="font-semibold text-slate-950">{row.after}</strong></> : event.action === 'DELETE' ? row.before : row.after}</span>
+      <span className="min-w-0 break-all">{event.action === 'UPDATE' ? <><AuditValue text={row.before} personId={row.beforePersonId} /> → <strong className="font-semibold text-slate-950"><AuditValue text={row.after} personId={row.afterPersonId} /></strong></> : event.action === 'DELETE' ? <AuditValue text={row.before} personId={row.beforePersonId} /> : <AuditValue text={row.after} personId={row.afterPersonId} />}</span>
     </li>)}</ul>}
     {hidden > 0 && <p className="text-sm text-slate-600">{hidden} nội dung được ẩn để bảo mật.</p>}
     <AuditTechnical>
